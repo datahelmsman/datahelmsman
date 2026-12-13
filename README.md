@@ -10,6 +10,16 @@ SQL console, structure editor and dump (Valkey/Redis is planned). See
     task ci             # lint, test, build
     DATACRAFT_PUBLIC_URL=http://localhost:8081 ./bin/datacraft
 
+As a container (`Dockerfile`, `compose.yml`; settings in `.env`, see `.env.example`):
+
+    cp .env.example .env    # set DATACRAFT_PUBLIC_URL and DATACRAFT_SECRET_KEY
+    docker compose up -d --build
+
+The image is a static binary on Alpine, runs as an unprivileged user with a
+read-only root file system, and keeps users, saved connections and SQLite files
+in the `datacraft-data` volume (`/data`). The port is published on 127.0.0.1
+only; put a TLS proxy in front and set `DATACRAFT_PUBLIC_URL` to its address.
+
 Open the page and create an account: **the first account becomes the admin**,
 later accounts wait for the admin to approve them. Then add connections on the
 start page (or set `DATACRAFT_URI` to offer one connection to everybody).

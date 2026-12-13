@@ -1,0 +1,33 @@
+# DataCraft as a container. Configure through .env (see .env.example):
+#   cp .env.example .env && docker compose up -d --build
+services:
+  datacraft:
+    build: .
+    image: datacraft:latest
+    restart: unless-stopped
+    ports:
+      # Bound to localhost; put a TLS proxy in front for other hosts.
+      - "127.0.0.1:${DATACRAFT_PORT:-8081}:8081"
+    environment:
+      DATACRAFT_PUBLIC_URL: ${DATACRAFT_PUBLIC_URL:-http://localhost:8081}
+      DATACRAFT_SECRET_KEY: ${DATACRAFT_SECRET_KEY:-}
+      DATACRAFT_ALLOW_REGISTRATION: ${DATACRAFT_ALLOW_REGISTRATION:-1}
+      DATACRAFT_READ_ONLY: ${DATACRAFT_READ_ONLY:-0}
+      DATACRAFT_NO_DELETE: ${DATACRAFT_NO_DELETE:-0}
+      DATACRAFT_URI: ${DATACRAFT_URI:-}
+      DATACRAFT_BASE_URL: ${DATACRAFT_BASE_URL:-/}
+      DATACRAFT_HEALTH_PATH: ${DATACRAFT_HEALTH_PATH:-/status}
+      DATACRAFT_PAGE_SIZE: ${DATACRAFT_PAGE_SIZE:-10}
+      DATACRAFT_MAX_IMPORT_MB: ${DATACRAFT_MAX_IMPORT_MB:-64}
+      DATACRAFT_DEBUG: ${DATACRAFT_DEBUG:-0}
+    volumes:
+      # Users, saved connections and the key file; SQLite databases live in /data/sqlite.
+      - datacraft-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  datacraft-data:

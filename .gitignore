@@ -35,3 +35,6 @@ go.work.sum
 
 # Dev specific
 .dev
+
+# Local container settings
+/.env

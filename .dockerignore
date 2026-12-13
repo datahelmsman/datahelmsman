@@ -1,0 +1,9 @@
+.git
+.github
+.dev
+bin
+stacks
+Screenshot_*.png
+coverage.*
+*.md
+Taskfile.yml
