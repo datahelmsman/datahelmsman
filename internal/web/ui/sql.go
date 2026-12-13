@@ -1,0 +1,661 @@
+package ui
+
+import (
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/chasefleming/elem-go"
+	"github.com/chasefleming/elem-go/attrs"
+	"github.com/chasefleming/elem-go/htmx"
+)
+
+// SQLSchemaNode is one schema in the explorer. TreeURL returns the fragment
+// with its tables.
+type SQLSchemaNode struct {
+	Name    string
+	TreeURL string
+}
+
+// SQLTableNode is one table or view in the explorer.
+type SQLTableNode struct {
+	Name string
+	View bool
+	URL  string
+}
+
+// SQLNav holds the explorer's entry links; empty URLs are left out.
+type SQLNav struct {
+	ConsoleURL, NewTableURL, DatabasesURL string
+	// DumpURL downloads the whole database (a plain link, not an htmx swap).
+	DumpURL string
+}
+
+func (n SQLNav) render() elem.Node {
+	items := []elem.Node{}
+	for _, entry := range []struct{ label, url string }{
+		{"▶ Console", n.ConsoleURL}, {"+ New table", n.NewTableURL}, {"Databases", n.DatabasesURL},
+	} {
+		if entry.url != "" {
+			items = append(items, elem.Div(nil, swapLink(entry.url, elem.Text(entry.label))))
+		}
+	}
+	if n.DumpURL != "" {
+		items = append(items, elem.Div(nil, elem.A(attrs.Props{attrs.Href: n.DumpURL}, elem.Text("⬇ Dump database"))))
+	}
+	return elem.Div(attrs.Props{attrs.Class: "sql-nav"}, items...)
+}
+
+// SQLWorkspace is the table-oriented layout: an explorer on the left, the
+// working area on the right and a status bar below, loosely after DataGrip.
+// It shares nothing with the document views.
+func SQLWorkspace(connName, kind string, links SQLNav, readOnly bool, schemas []SQLSchemaNode, main elem.Node) elem.Node {
+	eager := len(schemas) == 1
+	nodes := make([]elem.Node, 0, len(schemas))
+	for _, schema := range schemas {
+		props := attrs.Props{attrs.Class: "sql-schema"}
+		trigger := "toggle once"
+		if eager {
+			props["open"] = "true"
+			trigger = "load"
+		}
+		nodes = append(nodes, elem.Details(props,
+			elem.Summary(nil, elem.Text(schema.Name)),
+			elem.Div(attrs.Props{htmx.HXGet: schema.TreeURL, htmx.HXTrigger: trigger, htmx.HXSwap: "innerHTML"},
+				elem.Text("loading…")),
+		))
+	}
+	status := kind
+	if readOnly {
+		status += " · read-only"
+	}
+	return elem.Div(attrs.Props{attrs.Class: "sql-workspace"},
+		elem.Aside(attrs.Props{attrs.Class: "sql-explorer"},
+			elem.Strong(nil, elem.Text(connName)),
+			links.render(),
+			elem.Div(nil, nodes...),
+		),
+		elem.Section(attrs.Props{attrs.Class: "sql-main", attrs.ID: "sql-main"}, main),
+		elem.Footer(attrs.Props{attrs.Class: "sql-status"}, elem.Text(connName+" · "+status)),
+	)
+}
+
+// SQLTree is the fragment listing the tables and views of one schema.
+func SQLTree(tables []SQLTableNode) elem.Node {
+	if len(tables) == 0 {
+		return elem.Em(nil, elem.Text("no tables"))
+	}
+	items := make([]elem.Node, 0, len(tables))
+	for _, table := range tables {
+		label := table.Name
+		if table.View {
+			label += " (view)"
+		}
+		items = append(items, elem.Li(nil, swapLink(table.URL, elem.Text(label))))
+	}
+	return elem.Ul(attrs.Props{attrs.Class: "sql-tree"}, items...)
+}
+
+// SQLWelcome is the working area before a table is opened.
+func SQLWelcome(connName string) elem.Node {
+	return elem.Div(nil,
+		elem.H1(nil, elem.Text(connName)),
+		elem.P(nil, elem.Text("Choose a table in the explorer.")),
+	)
+}
+
+// SQLTab is one tab of the table view.
+type SQLTab struct {
+	Label, URL string
+	Active     bool
+}
+
+func swapLink(url string, children ...elem.Node) elem.Node {
+	return elem.A(attrs.Props{
+		attrs.Href: url, htmx.HXGet: url, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true",
+	}, children...)
+}
+
+// SQLTableHeader shows the table name and its Data | Structure | DDL tabs.
+func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, dumpURL string) elem.Node {
+	title := schema + "." + table
+	if view {
+		title += " (view)"
+	}
+	items := make([]elem.Node, 0, len(tabs))
+	for _, tab := range tabs {
+		class := "sql-tab"
+		if tab.Active {
+			class += " active"
+		}
+		link := swapLink(tab.URL, elem.Text(tab.Label))
+		link.(*elem.Element).Attrs[attrs.Class] = class
+		items = append(items, link)
+	}
+	head := []elem.Node{elem.H1(nil, elem.Text(title))}
+	if dumpURL != "" {
+		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump"}, elem.Text("Dump: "),
+			elem.A(attrs.Props{attrs.Href: dumpURL}, elem.Text("structure + data")), elem.Text(" · "),
+			elem.A(attrs.Props{attrs.Href: dumpURL + "?mode=schema"}, elem.Text("structure")), elem.Text(" · "),
+			elem.A(attrs.Props{attrs.Href: dumpURL + "?mode=data"}, elem.Text("data"))))
+	}
+	if dropAction != "" {
+		kind := "table"
+		if view {
+			kind = "view"
+		}
+		head = append(head, elem.Button(attrs.Props{
+			attrs.Type: "button", htmx.HXDelete: dropAction, htmx.HXTarget: "#sql-error",
+			htmx.HXConfirm: "Drop " + kind + " " + title + "? This deletes its data and cannot be undone.",
+		}, elem.Text("Drop "+kind)))
+	}
+	return elem.Div(attrs.Props{attrs.Class: "sql-head"},
+		elem.Div(attrs.Props{attrs.Class: "sql-title"}, head...),
+		elem.Div(attrs.Props{attrs.ID: "sql-error"}),
+		elem.Div(attrs.Props{attrs.Class: "sql-tabs"}, items...),
+	)
+}
+
+// SQLCell is one displayed value.
+type SQLCell struct {
+	Text                    string
+	Null, Binary, Truncated bool
+}
+
+// SQLGridColumn is a column header; SortURL toggles the sort on it.
+type SQLGridColumn struct {
+	Name, Type string
+	PK         bool
+	SortURL    string
+	// Mark is ▲, ▼ or empty.
+	Mark string
+}
+
+// SQLGrid is the data tab: filter bar, grid and paging.
+type SQLGrid struct {
+	Columns []SQLGridColumn
+	Rows    [][]SQLCell
+	// Action is the table URL the filter form submits to.
+	Action string
+	// Where and Order are the user's filter fragments, Size the page size.
+	Where, Order string
+	Size         int
+	// Hidden carries state that the filter form keeps (sort, dir).
+	Hidden map[string]string
+	// Error is a filter problem to show above the grid.
+	Error string
+	// Summary reads like "1–50 of 1200".
+	Summary          string
+	PrevURL, NextURL string
+	// ReadOnlyNote explains why rows cannot be edited, if so.
+	ReadOnlyNote string
+	// NewURL opens the insert form; empty when inserting is not possible.
+	NewURL string
+	// EditURLs has one entry per row; empty entries have no edit link.
+	EditURLs []string
+}
+
+func filterInput(name, label, value, placeholder string) elem.Node {
+	return elem.Label(attrs.Props{attrs.Class: "sql-filter"},
+		elem.Span(nil, elem.Text(label)),
+		elem.Input(attrs.Props{
+			attrs.Type: "text", attrs.Name: name, attrs.Value: value, attrs.Placeholder: placeholder,
+			"autocomplete": "off", "spellcheck": "false",
+		}),
+	)
+}
+
+// SQLDataView renders the grid with its filter bar.
+func SQLDataView(grid SQLGrid) elem.Node {
+	form := []elem.Node{
+		filterInput("where", "WHERE", grid.Where, "id > 10 AND name LIKE 'a%'"),
+		filterInput("order", "ORDER BY", grid.Order, "created_at DESC"),
+		elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "size", attrs.Value: strconv.Itoa(grid.Size)}),
+	}
+	keys := make([]string, 0, len(grid.Hidden))
+	for key := range grid.Hidden {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		form = append(form, elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: key, attrs.Value: grid.Hidden[key]}))
+	}
+	form = append(form, elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Apply")))
+	filter := elem.Form(attrs.Props{
+		attrs.Method: "get", attrs.Action: grid.Action, attrs.Class: "sql-filterbar",
+		htmx.HXGet: grid.Action, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true",
+	}, form...)
+
+	head := make([]elem.Node, 0, len(grid.Columns)+1)
+	if len(grid.EditURLs) > 0 {
+		head = append(head, elem.Th(nil))
+	}
+	for _, column := range grid.Columns {
+		label := column.Name
+		if column.PK {
+			label = "🔑 " + label
+		}
+		head = append(head, elem.Th(attrs.Props{attrs.Title: column.Type},
+			swapLink(column.SortURL, elem.Text(label+" "+column.Mark)),
+			elem.Br(nil), elem.Small(nil, elem.Text(column.Type)),
+		))
+	}
+	body := make([]elem.Node, 0, len(grid.Rows))
+	for rowIndex, row := range grid.Rows {
+		cells := make([]elem.Node, 0, len(row)+1)
+		if len(grid.EditURLs) > 0 {
+			if url := grid.EditURLs[rowIndex]; url != "" {
+				cells = append(cells, elem.Td(nil, swapLink(url, elem.Text("Edit"))))
+			} else {
+				cells = append(cells, elem.Td(nil))
+			}
+		}
+		for _, cell := range row {
+			class := "tableContent"
+			if cell.Null {
+				class += " sql-null"
+			}
+			if cell.Binary {
+				class += " sql-binary"
+			}
+			cells = append(cells, elem.Td(attrs.Props{attrs.Class: class}, elem.Text(cell.Text)))
+		}
+		body = append(body, elem.Tr(nil, cells...))
+	}
+	paging := []elem.Node{elem.Span(attrs.Props{attrs.Class: "sql-summary"}, elem.Text(grid.Summary))}
+	if grid.NewURL != "" {
+		paging = append([]elem.Node{swapLink(grid.NewURL, elem.Text("+ Row"))}, paging...)
+	}
+	if grid.PrevURL != "" {
+		paging = append(paging, swapLink(grid.PrevURL, elem.Text("◀ Previous")))
+	}
+	if grid.NextURL != "" {
+		paging = append(paging, swapLink(grid.NextURL, elem.Text("Next ▶")))
+	}
+	nodes := []elem.Node{filter}
+	if grid.Error != "" {
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Role: "alert"}, elem.Text(grid.Error)))
+	}
+	if grid.ReadOnlyNote != "" {
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text(grid.ReadOnlyNote)))
+	}
+	nodes = append(nodes,
+		elem.Div(attrs.Props{attrs.Class: "sql-paging"}, paging...),
+		elem.Div(attrs.Props{attrs.Class: "sql-scroll"},
+			elem.Table(nil, elem.THead(nil, elem.Tr(nil, head...)), elem.TBody(nil, body...))),
+	)
+	return elem.Div(nil, nodes...)
+}
+
+// SQLStructureColumn is one row of the structure tab.
+type SQLStructureColumn struct {
+	Name, Type, Default, Extra string
+	Nullable, PK               bool
+}
+
+// SQLStructure is the structure tab: columns, indexes and foreign keys.
+type SQLStructure struct {
+	Columns     []SQLStructureColumn
+	Indexes     [][3]string // name, unique, definition
+	ForeignKeys [][2]string // name, definition
+}
+
+func yesNo(value bool, yes string) string {
+	if value {
+		return yes
+	}
+	return ""
+}
+
+// SQLStructureView renders the structure tab.
+func SQLStructureView(structure SQLStructure) elem.Node {
+	columns := make([]elem.Node, 0, len(structure.Columns))
+	for _, column := range structure.Columns {
+		columns = append(columns, elem.Tr(nil,
+			elem.Td(nil, elem.Text(column.Name)), elem.Td(nil, elem.Text(column.Type)),
+			elem.Td(nil, elem.Text(yesNo(column.Nullable, "NULL"))), elem.Td(nil, elem.Text(yesNo(column.PK, "🔑"))),
+			elem.Td(nil, elem.Text(column.Default)), elem.Td(nil, elem.Text(column.Extra)),
+		))
+	}
+	nodes := []elem.Node{
+		elem.H3(nil, elem.Text("Columns")),
+		elem.Table(nil,
+			elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Name")), elem.Th(nil, elem.Text("Type")), elem.Th(nil, elem.Text("Nullable")),
+				elem.Th(nil, elem.Text("Key")), elem.Th(nil, elem.Text("Default")), elem.Th(nil, elem.Text("Extra")))),
+			elem.TBody(nil, columns...)),
+	}
+	if len(structure.Indexes) > 0 {
+		rows := make([]elem.Node, 0, len(structure.Indexes))
+		for _, index := range structure.Indexes {
+			rows = append(rows, elem.Tr(nil, elem.Td(nil, elem.Text(index[0])), elem.Td(nil, elem.Text(index[1])), elem.Td(nil, elem.Text(index[2]))))
+		}
+		nodes = append(nodes, elem.H3(nil, elem.Text("Indexes")), elem.Table(nil,
+			elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Name")), elem.Th(nil, elem.Text("")), elem.Th(nil, elem.Text("Definition")))),
+			elem.TBody(nil, rows...)))
+	}
+	if len(structure.ForeignKeys) > 0 {
+		rows := make([]elem.Node, 0, len(structure.ForeignKeys))
+		for _, key := range structure.ForeignKeys {
+			rows = append(rows, elem.Tr(nil, elem.Td(nil, elem.Text(key[0])), elem.Td(nil, elem.Text(key[1]))))
+		}
+		nodes = append(nodes, elem.H3(nil, elem.Text("Foreign keys")), elem.Table(nil,
+			elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Name")), elem.Th(nil, elem.Text("Definition")))),
+			elem.TBody(nil, rows...)))
+	}
+	return elem.Div(nil, nodes...)
+}
+
+// SQLDDLView shows the DDL as preformatted text.
+func SQLDDLView(ddl string) elem.Node {
+	return elem.Pre(attrs.Props{attrs.Class: "sql-ddl"}, elem.Code(nil, elem.Text(ddl)))
+}
+
+// SQLField is one input of the record form.
+type SQLField struct {
+	Name, Type, Value string
+	// Null is the initial state of the NULL checkbox.
+	Null bool
+	// Nullable shows the NULL checkbox; HasDefault shows "use default".
+	Nullable, HasDefault bool
+	// ReadOnly fields (the key, binary data) are shown but not submitted.
+	ReadOnly bool
+	// Note explains a read-only field.
+	Note string
+}
+
+// SQLRecordForm inserts or edits one record.
+type SQLRecordForm struct {
+	Heading string
+	// Method is "post" for insert and "put" for update.
+	Method, Action string
+	Fields         []SQLField
+	// Revision and Ret are hidden fields: the conflict token of the loaded
+	// row and the grid view to return to.
+	Revision, Ret string
+	// DeleteAction is empty when deleting is not allowed.
+	DeleteAction string
+	BackURL      string
+	// Insert switches on the "use default" boxes.
+	Insert bool
+}
+
+func checkbox(name, label string, checked bool) elem.Node {
+	props := attrs.Props{attrs.Type: "checkbox", attrs.Name: name, attrs.Value: "on"}
+	if checked {
+		props[attrs.Checked] = "true"
+	}
+	return elem.Label(attrs.Props{attrs.Class: "sql-check"}, elem.Input(props), elem.Text(" "+label))
+}
+
+// SQLRecordFormView renders the record form.
+func SQLRecordFormView(form SQLRecordForm) elem.Node {
+	rows := make([]elem.Node, 0, len(form.Fields))
+	for _, field := range form.Fields {
+		label := elem.Td(nil, elem.Strong(nil, elem.Text(field.Name)), elem.Br(nil), elem.Small(nil, elem.Text(field.Type)))
+		var input elem.Node
+		switch {
+		case field.ReadOnly:
+			input = elem.Td(nil, elem.Pre(attrs.Props{attrs.Class: "sql-readonly"}, elem.Text(field.Value)), elem.Small(nil, elem.Text(field.Note)))
+		default:
+			props := attrs.Props{attrs.Name: "f." + field.Name, attrs.Rows: "1", attrs.Class: "sql-input", "spellcheck": "false"}
+			rowCount := strings.Count(field.Value, "\n") + 1
+			if rowCount > 1 || len(field.Value) > 80 {
+				props[attrs.Rows] = strconv.Itoa(min(rowCount+1, 12))
+			}
+			cell := []elem.Node{elem.Textarea(props, elem.Text(field.Value))}
+			if field.Nullable {
+				cell = append(cell, checkbox("n."+field.Name, "NULL", field.Null))
+			}
+			if form.Insert && field.HasDefault {
+				cell = append(cell, checkbox("d."+field.Name, "default", true))
+			}
+			input = elem.Td(nil, cell...)
+		}
+		rows = append(rows, elem.Tr(nil, label, input))
+	}
+	buttons := []elem.Node{swapLink(form.BackURL, elem.Text("Back"))}
+	for _, field := range form.Fields {
+		if !field.ReadOnly {
+			buttons = []elem.Node{elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save")), swapLink(form.BackURL, elem.Text("Cancel"))}
+			break
+		}
+	}
+	hidden := []elem.Node{
+		elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "revision", attrs.Value: form.Revision}),
+		elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "ret", attrs.Value: form.Ret}),
+	}
+	props := attrs.Props{attrs.Method: "post", attrs.Action: form.Action, htmx.HXTarget: "#sql-error"}
+	if form.Method == "put" {
+		props[htmx.HXPut] = form.Action
+	} else {
+		props[htmx.HXPost] = form.Action
+	}
+	children := append(hidden, elem.Table(attrs.Props{attrs.Class: "sql-record"}, elem.TBody(nil, rows...)), elem.Div(attrs.Props{attrs.Class: "sql-buttons"}, buttons...))
+	nodes := []elem.Node{elem.H2(nil, elem.Text(form.Heading)), elem.Div(attrs.Props{attrs.ID: "sql-error"}), elem.Form(props, children...)}
+	if form.DeleteAction != "" {
+		nodes = append(nodes, elem.Button(attrs.Props{
+			attrs.Type: "button", htmx.HXDelete: form.DeleteAction, htmx.HXTarget: "#sql-error", htmx.HXConfirm: "Delete this record?",
+		}, elem.Text("Delete record")))
+	}
+	return elem.Div(nil, nodes...)
+}
+
+// SQLConsoleForm is the console page: a script box and a result area.
+func SQLConsoleForm(action, script string) elem.Node {
+	area := elem.Textarea(attrs.Props{
+		attrs.Name: "sql", attrs.ID: "sql-text", attrs.Rows: "10", attrs.Class: "sql-input sql-console", "spellcheck": "false",
+		attrs.Placeholder: "SELECT * FROM …;   Ctrl+Enter runs",
+	}, elem.Text(script))
+	form := elem.Form(attrs.Props{
+		attrs.Method: "post", attrs.Action: action, attrs.ID: "console-form",
+		htmx.HXPost: action, htmx.HXTarget: "#console-result", htmx.HXTrigger: "submit, keydown[ctrlKey&&key=='Enter'] from:#sql-text",
+	},
+		area,
+		elem.Div(attrs.Props{attrs.Class: "sql-buttons"},
+			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "run"}, elem.Text("Run")),
+			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "check"}, elem.Text("Check syntax")),
+		),
+	)
+	return elem.Div(nil, elem.H1(nil, elem.Text("Console")), form, elem.Div(attrs.Props{attrs.ID: "console-result"}))
+}
+
+// SQLStatementResult is one statement's outcome in the console.
+type SQLStatementResult struct {
+	Text, Kind string
+	Warnings   []string
+	Columns    []SQLGridColumn
+	Rows       [][]SQLCell
+	HasRows    bool
+	Truncated  bool
+	// Summary is "3 rows · 12 ms" or "1 row affected · 2 ms".
+	Summary string
+	Checked bool
+	Err     string
+}
+
+// SQLConsoleResults renders the outcome of a run.
+func SQLConsoleResults(results []SQLStatementResult) elem.Node {
+	items := make([]elem.Node, 0, len(results))
+	for _, result := range results {
+		card := []elem.Node{elem.Pre(attrs.Props{attrs.Class: "sql-statement"}, elem.Code(nil, elem.Text(result.Text)))}
+		switch {
+		case result.Err != "":
+			card = append(card, elem.P(attrs.Props{attrs.Role: "alert"}, elem.Text(result.Err)))
+		case result.Checked:
+			card = append(card, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("✓ accepted by the server ("+result.Kind+"), not executed")))
+		default:
+			card = append(card, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text(result.Summary)))
+		}
+		if result.HasRows {
+			head := make([]elem.Node, 0, len(result.Columns))
+			for _, column := range result.Columns {
+				head = append(head, elem.Th(nil, elem.Text(column.Name), elem.Br(nil), elem.Small(nil, elem.Text(column.Type))))
+			}
+			body := make([]elem.Node, 0, len(result.Rows))
+			for _, row := range result.Rows {
+				cells := make([]elem.Node, 0, len(row))
+				for _, cell := range row {
+					class := "tableContent"
+					if cell.Null {
+						class += " sql-null"
+					}
+					cells = append(cells, elem.Td(attrs.Props{attrs.Class: class}, elem.Text(cell.Text)))
+				}
+				body = append(body, elem.Tr(nil, cells...))
+			}
+			card = append(card, elem.Div(attrs.Props{attrs.Class: "sql-scroll"},
+				elem.Table(nil, elem.THead(nil, elem.Tr(nil, head...)), elem.TBody(nil, body...))))
+			if result.Truncated {
+				card = append(card, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Only the first rows are shown.")))
+			}
+		}
+		items = append(items, elem.Div(attrs.Props{attrs.Class: "sql-result"}, card...))
+	}
+	return elem.Div(nil, items...)
+}
+
+// SQLConsoleConfirm lists the warnings of a script and asks to run it anyway.
+func SQLConsoleConfirm(action string, warnings []string) elem.Node {
+	items := make([]elem.Node, 0, len(warnings))
+	for _, warning := range warnings {
+		items = append(items, elem.Li(nil, elem.Text(warning)))
+	}
+	return elem.Div(attrs.Props{attrs.Class: "sql-confirm"},
+		elem.P(attrs.Props{attrs.Role: "alert"}, elem.Text("This script contains dangerous statements:")),
+		elem.Ul(nil, items...),
+		elem.Button(attrs.Props{
+			attrs.Type: "button", htmx.HXPost: action, htmx.HXInclude: "#sql-text", htmx.HXVals: `{"mode": "run", "confirmed": "1"}`,
+			htmx.HXTarget: "#console-result",
+		}, elem.Text("Run anyway")),
+	)
+}
+
+// SQLEditorColumn is one row of the table editor.
+type SQLEditorColumn struct {
+	Name, Type, Default string
+	NotNull, PK, Auto   bool
+}
+
+// SQLTableEditor is the "new table" form with an optional SQL preview.
+type SQLTableEditor struct {
+	Action  string
+	Schemas []string
+	Schema  string
+	Name    string
+	Types   []string
+	Columns []SQLEditorColumn
+	// SQL is the previewed statement; Error a problem with the input.
+	SQL, Error string
+	BackURL    string
+}
+
+func editorCheck(name string, checked bool) elem.Node {
+	props := attrs.Props{attrs.Type: "checkbox", attrs.Name: name, attrs.Value: "on"}
+	if checked {
+		props[attrs.Checked] = "true"
+	}
+	return elem.Input(props)
+}
+
+// SQLTableEditorView renders the form; the root element is replaced as a
+// whole when columns are added or the SQL is previewed.
+func SQLTableEditorView(editor SQLTableEditor) elem.Node {
+	options := make([]elem.Node, 0, len(editor.Schemas))
+	for _, schema := range editor.Schemas {
+		props := attrs.Props{attrs.Value: schema}
+		if schema == editor.Schema {
+			props[attrs.Selected] = "true"
+		}
+		options = append(options, elem.Option(props, elem.Text(schema)))
+	}
+	types := make([]elem.Node, 0, len(editor.Types))
+	for _, kind := range editor.Types {
+		types = append(types, elem.Option(attrs.Props{attrs.Value: kind}, elem.Text("")))
+	}
+	rows := make([]elem.Node, 0, len(editor.Columns))
+	for index, column := range editor.Columns {
+		field := func(name string) string { return "c" + strconv.Itoa(index) + "." + name }
+		rows = append(rows, elem.Tr(nil,
+			elem.Td(nil, elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: field("name"), attrs.Value: column.Name, attrs.Placeholder: "column", "autocomplete": "off"})),
+			elem.Td(nil, elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: field("type"), attrs.Value: column.Type, attrs.Placeholder: "type", "list": "sql-types", "autocomplete": "off"})),
+			elem.Td(nil, editorCheck(field("pk"), column.PK)),
+			elem.Td(nil, editorCheck(field("notnull"), column.NotNull)),
+			elem.Td(nil, editorCheck(field("auto"), column.Auto)),
+			elem.Td(nil, elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: field("default"), attrs.Value: column.Default, attrs.Placeholder: "default", "autocomplete": "off"})),
+		))
+	}
+	form := []elem.Node{
+		elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "rows", attrs.Value: strconv.Itoa(len(editor.Columns))}),
+		elem.Div(attrs.Props{attrs.Class: "sql-buttons"},
+			elem.Label(nil, elem.Text("Schema "), elem.Select(attrs.Props{attrs.Name: "schema"}, options...)),
+			elem.Label(nil, elem.Text("Table "), elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Value: editor.Name, attrs.Placeholder: "table name", attrs.Required: "true"})),
+		),
+		elem.Table(attrs.Props{attrs.Class: "sql-record"},
+			elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Column")), elem.Th(nil, elem.Text("Type")), elem.Th(nil, elem.Text("PK")),
+				elem.Th(nil, elem.Text("Not null")), elem.Th(nil, elem.Text("Auto")), elem.Th(nil, elem.Text("Default")))),
+			elem.TBody(nil, rows...)),
+		elem.Datalist(attrs.Props{attrs.ID: "sql-types"}, types...),
+		elem.Div(attrs.Props{attrs.Class: "sql-buttons"},
+			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "addrow"}, elem.Text("+ Column")),
+			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "preview"}, elem.Text("Preview SQL")),
+			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "create"}, elem.Text("Create table")),
+			swapLink(editor.BackURL, elem.Text("Cancel")),
+		),
+	}
+	nodes := []elem.Node{elem.H1(nil, elem.Text("New table"))}
+	if editor.Error != "" {
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Role: "alert"}, elem.Text(editor.Error)))
+	}
+	nodes = append(nodes, elem.Form(attrs.Props{
+		attrs.Method: "post", attrs.Action: editor.Action, htmx.HXPost: editor.Action, htmx.HXTarget: "#table-editor", htmx.HXSwap: "outerHTML",
+	}, form...))
+	if editor.SQL != "" {
+		nodes = append(nodes, elem.Pre(attrs.Props{attrs.Class: "sql-ddl"}, elem.Code(nil, elem.Text(editor.SQL+";"))))
+	}
+	return elem.Div(attrs.Props{attrs.ID: "table-editor"}, nodes...)
+}
+
+// SQLDatabaseRow is one database of a server.
+type SQLDatabaseRow struct {
+	Name, Owner, Size string
+	Current           bool
+	// ConnectAction, DropAction are empty when not allowed.
+	ConnectAction, DropAction string
+}
+
+// SQLDatabasesView lists the databases and offers to create one.
+func SQLDatabasesView(rows []SQLDatabaseRow, createAction string) elem.Node {
+	body := make([]elem.Node, 0, len(rows))
+	for _, row := range rows {
+		actions := []elem.Node{}
+		if row.Current {
+			actions = append(actions, elem.Em(nil, elem.Text("this connection")))
+		} else if row.ConnectAction != "" {
+			actions = append(actions, elem.Button(attrs.Props{
+				attrs.Type: "button", htmx.HXPost: row.ConnectAction, htmx.HXTarget: "#sql-error",
+			}, elem.Text("Add connection")))
+		}
+		if row.DropAction != "" && !row.Current {
+			actions = append(actions, elem.Button(attrs.Props{
+				attrs.Type: "button", htmx.HXDelete: row.DropAction, htmx.HXTarget: "#sql-error",
+				htmx.HXPrompt: "Type the database name to drop it: " + row.Name,
+			}, elem.Text("Drop")))
+		}
+		body = append(body, elem.Tr(nil, elem.Td(nil, elem.Text(row.Name)), elem.Td(nil, elem.Text(row.Owner)), elem.Td(nil, elem.Text(row.Size)), elem.Td(nil, actions...)))
+	}
+	nodes := []elem.Node{
+		elem.H1(nil, elem.Text("Databases")),
+		elem.Div(attrs.Props{attrs.ID: "sql-error"}),
+		elem.Table(nil, elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Name")), elem.Th(nil, elem.Text("Owner")), elem.Th(nil, elem.Text("Size")), elem.Th(nil))),
+			elem.TBody(nil, body...)),
+	}
+	if createAction != "" {
+		nodes = append(nodes, elem.H3(nil, elem.Text("Create database")), elem.Form(attrs.Props{
+			attrs.Method: "post", attrs.Action: createAction, htmx.HXPost: createAction, htmx.HXTarget: "#sql-error",
+		},
+			elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "database name", attrs.Required: "true", "autocomplete": "off"}),
+			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Create")),
+		))
+	}
+	return elem.Div(nil, nodes...)
+}

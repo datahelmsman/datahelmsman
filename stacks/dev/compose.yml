@@ -73,7 +73,27 @@ services:
       retries: 30
       start_period: 5s
 
+  postgres-dev:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: datacraft
+      POSTGRES_PASSWORD: datacraft
+      POSTGRES_DB: datacraft_dev
+    ports:
+      - "127.0.0.1:28030:5432"
+    volumes:
+      - postgres-dev-data:/var/lib/postgresql/data
+      - ./init/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datacraft -d datacraft_dev"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
 volumes:
+  postgres-dev-data:
   mongo-dev-data:
   mongo-test-data:
   mongo-prod-data:

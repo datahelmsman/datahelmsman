@@ -1,9 +1,12 @@
 # DataCraft
 
-Web admin UI for MongoDB as a single Go binary (port of mongo-express), with
-users, roles and per-user or shared connections. See `architecture.md`.
+Web admin UI for MongoDB and SQL databases as a single Go binary (no cgo),
+with users, roles and per-user or shared connections. MongoDB gets a document
+view; PostgreSQL and SQLite get a table view with SQL console, structure
+editor and dump (MySQL/MariaDB, MSSQL and Valkey/Redis are planned). See
+`architecture.md`.
 
-    task dev:stack:up   # development MongoDB servers
+    task dev:stack:up   # development servers: MongoDB x3, PostgreSQL
     task ci             # lint, test, build
     DATACRAFT_PUBLIC_URL=http://localhost:8081 ./bin/datacraft
 
@@ -17,7 +20,8 @@ start page (or set `DATACRAFT_URI` to offer one connection to everybody).
 | `DATACRAFT_CONFIG_DIR` | holds `datacraft.db` (users, connections) and `secret.key`; **back up both together** |
 | `DATACRAFT_SECRET_KEY` | 32-byte key (hex or base64) that encrypts saved URIs and TOTP secrets; default: generated `secret.key` |
 | `DATACRAFT_PUBLIC_URL` | the address users open, e.g. `https://mongo.example.org`; needed for passkeys, `https` also makes the session cookie `Secure` |
-| `DATACRAFT_URI` | a connection named `default`, shared with all users and not editable |
+| `DATACRAFT_URI` | a MongoDB connection named `default`, shared with all users and not editable |
+| `DATACRAFT_SQLITE_DIR` | the only directory SQLite databases may live in; unset disables SQLite connections. A SQLite connection is a file name relative to it |
 | `DATACRAFT_ALLOW_REGISTRATION` | `0` closes registration once an admin exists |
 | `DATACRAFT_BASE_URL` | path prefix when served behind a proxy, e.g. `/mongo/` |
 | `DATACRAFT_HEALTH_PATH` | unauthenticated health check, default `/status` |

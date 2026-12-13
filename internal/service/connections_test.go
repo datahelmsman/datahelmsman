@@ -229,3 +229,59 @@ func TestWithoutStoreConnectionsCannotBeSaved(t *testing.T) {
 		t.Error("connection added although it could not be saved")
 	}
 }
+
+func TestSQLiteConnectionLifecycle(t *testing.T) {
+	pool, _, _ := managed(t)
+	sqlite := config.Connection{Kind: config.KindSQLite, Name: "lite", URI: "app.db"}
+	if err := pool.AddConnection(alice, sqlite); !errors.Is(err, service.ErrBadConnection) {
+		t.Fatalf("without SQLite directory: %v", err)
+	}
+	files := t.TempDir()
+	pool.SetSQLiteDir(files)
+	if err := pool.AddConnection(alice, sqlite); err != nil {
+		t.Fatal(err)
+	}
+	id := idOf(t, pool, alice, "lite")
+	if pool.ConnectionKind(id) != config.KindSQLite {
+		t.Fatalf("kind = %q", pool.ConnectionKind(id))
+	}
+	// The file does not exist yet: opening must fail and must not create it.
+	if err := pool.Ping(t.Context(), id); err == nil {
+		t.Fatal("ping of a missing file succeeded")
+	}
+	if _, err := os.Stat(filepath.Join(files, "app.db")); err == nil {
+		t.Fatal("ping created the file")
+	}
+	if err := os.WriteFile(filepath.Join(files, "app.db"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.Ping(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	if tables, err := pool.SQLTables(t.Context(), id, "main"); err != nil || len(tables) != 0 {
+		t.Fatalf("tables: %v, %v", tables, err)
+	}
+	// Document operations on a SQL connection are refused.
+	if _, err := pool.Databases(t.Context(), id); !errors.Is(err, service.ErrWrongKind) {
+		t.Fatalf("Databases on SQL connection: %v", err)
+	}
+}
+
+func TestEnvConnectionIsMongoForSQLCalls(t *testing.T) {
+	pool, _, _ := managed(t)
+	if _, err := pool.SQLSchemas(t.Context(), "default"); !errors.Is(err, service.ErrWrongKind) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestPostgresConnectionRejectsRiskyOptions(t *testing.T) {
+	pool, _, _ := managed(t)
+	bad := config.Connection{Kind: config.KindPostgres, Name: "pg", URI: "postgres://u:p@h/db?sslrootcert=/etc/passwd"}
+	if err := pool.AddConnection(alice, bad); !errors.Is(err, service.ErrBadConnection) {
+		t.Fatalf("got %v", err)
+	}
+	good := config.Connection{Kind: config.KindPostgres, Name: "pg", URI: "postgres://u:p@h/db?sslmode=disable"}
+	if err := pool.AddConnection(alice, good); err != nil {
+		t.Fatal(err)
+	}
+}

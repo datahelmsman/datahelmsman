@@ -63,6 +63,7 @@ func run() error {
 		return err
 	}
 	pool := service.NewPool(cfg.EnvConnections(), cfg.PageSize)
+	pool.SetSQLiteDir(cfg.SQLiteDir)
 	if err := pool.UseStore(db, box); err != nil {
 		return err
 	}

@@ -32,9 +32,9 @@ tasks:
       - go test -race -coverprofile=coverage.out ./...
 
   test:integration:
-    desc: Run MongoDB integration tests against the development stack
+    desc: Run MongoDB and PostgreSQL integration tests against the development stack
     cmds:
-      - DATACRAFT_TEST_URI="${DATACRAFT_TEST_URI:-mongodb://mymongo:mymongo@localhost:28017/?authSource=admin}" DATACRAFT_TEST_URI_2="${DATACRAFT_TEST_URI_2:-mongodb://mymongo:mymongo@localhost:28018/?authSource=admin}" go test -race -tags=integration ./internal/mongo ./internal/service
+      - DATACRAFT_TEST_PG_URI="${DATACRAFT_TEST_PG_URI:-postgres://datacraft:datacraft@localhost:28030/datacraft_dev?sslmode=disable}" DATACRAFT_TEST_URI="${DATACRAFT_TEST_URI:-mongodb://mymongo:mymongo@localhost:28017/?authSource=admin}" DATACRAFT_TEST_URI_2="${DATACRAFT_TEST_URI_2:-mongodb://mymongo:mymongo@localhost:28018/?authSource=admin}" go test -race -tags=integration ./internal/mongo ./internal/service ./internal/sqldb
 
   build:
     desc: Build the datacraft executable
@@ -51,7 +51,7 @@ tasks:
       - task: build
 
   dev:stack:up:
-    desc: Start the development MongoDB stack (dev, test, prod) and wait until it is healthy
+    desc: Start the development stack (MongoDB dev/test/prod, PostgreSQL) and wait until it is healthy
     dir: stacks/dev
     cmds:
       - docker compose up -d --wait

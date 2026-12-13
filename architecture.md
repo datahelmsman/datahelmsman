@@ -7,13 +7,13 @@ tags: [architecture, web, htmx]
 
 # Architecture
 
-DataCraft is a server-rendered MongoDB admin UI shipped as one Go
-binary. Repository layout and conventions follow `../gompass`.
+DataCraft is a server-rendered admin UI for MongoDB and SQL databases shipped
+as one Go binary. Repository layout and conventions follow `../gompass`.
 
 ## Layering
 
-`web` → `service` → `mongo` (driver). Only `internal/mongo` imports the
-MongoDB driver. `web` depends on a narrow `Backend` interface; `cmd/` wires
+`web` → `service` → `mongo` / `sqldb` (drivers). Only `internal/mongo` imports
+the MongoDB driver and only `internal/sqldb` imports SQL drivers. `web` depends on a narrow `Backend` interface; `cmd/` wires
 everything by hand. Data stays `bson.Raw` until it is displayed.
 
 | Package | Role |
@@ -23,6 +23,7 @@ everything by hand. Data stays `bson.Raw` until it is displayed.
 | `internal/secret` | AES-256-GCM sealing of Mongo URIs and TOTP secrets |
 | `internal/auth` | Accounts: registration with approval, Argon2id passwords, TOTP + recovery codes, passkeys (WebAuthn); `authtest` is a software passkey for tests |
 | `internal/mongo` | Driver wrapper, collection/database copy between servers |
+| `internal/sqldb`, `sqldb/sqlcheck` | `database/sql` access with one `Dialect` per engine; tokenizer, statement splitter and classifier |
 | `internal/query`, `internal/bsonfmt` | Shell-syntax parser and BSON formatting (originally from gompass, which is retired, so they live here) |
 | `internal/tasks` | Registry for long jobs (copy, import) with progress |
 | `internal/service` | Use-cases and the per-connection client pool |
@@ -220,6 +221,134 @@ single-password mode any more.
   admin exists yet, restart after creating one.
 - Anyone who may add connections can point this server at any host.
 
+## SQL databases
+
+Connections have a *kind*: `mongo` (also the value of connections saved before
+SQL existed), `postgres`, `sqlite`. `/c/{id}/` shows the document view for
+Mongo and a separate table workspace for SQL kinds; the two never share a page,
+handler or component. Sharing, ownership, sealed URIs and the read-only flag
+work the same for every kind. Operations on a connection of the wrong kind give
+404 (`ErrWrongKind`).
+
+**Why `database/sql` and no gorm/sqlx.** gorm maps Go structs to tables; here
+the tables are only known at run time and the interesting parts are catalogs,
+quoting, paging and DDL, which gorm hides. sqlx adds struct scanning, which a
+generic grid does not use. So `internal/sqldb` uses `database/sql` with the
+pure-Go drivers `pgx` (stdlib) and `modernc.org/sqlite`, plus a small
+`Dialect` interface per engine: catalog queries, identifier quoting, paging,
+column types, DDL for new tables and the dump. Planned next: MySQL/MariaDB
+(`go-sql-driver/mysql`) and MSSQL (`go-mssqldb`), both pure Go as well.
+
+**Workspace** (`/c/{id}/`): explorer on the left (schemas, then tables and
+views, loaded lazily by htmx), working area right, entries *Console*, *New
+table*, *Databases* (PostgreSQL) and *Dump database*. A table has the tabs
+Data, Structure and DDL; every view state (filter, sort, page) is part of the
+URL. htmx swaps only the working area; full page loads and history restores get
+the whole page.
+
+**Names are never trusted.** Schema, table and column names from the URL or
+form are looked up in the catalog first (`ErrNotFound` if absent) and then
+quoted by the dialect; row keys travel as `k.<column>=<value>` and are matched
+against the primary key columns.
+
+**Data tab.** The WHERE and ORDER BY boxes take SQL fragments. `sqlcheck.Fragment`
+tokenizes them (so `;` inside a string is fine) and refuses `;`, comments,
+unbalanced parentheses, write/session keywords (`INSERT`, `SET`, `INTO`, …) and,
+for ORDER BY, `LIMIT/UNION/…` at the top level. The fragment runs wrapped in
+parentheses inside a read-only context: a read-only transaction on PostgreSQL,
+a separate `mode=ro` handle on SQLite. A column named like a keyword must be
+quoted. Values are formatted for display only (long text cut at 200
+characters, binary shown as size and a hex prefix).
+
+**Records.** Insert, edit and delete need a primary key; tables without one,
+and views, are read-only (the page says so). Values go to the server as text
+parameters and the server converts them (so PostgreSQL's own rules for numbers,
+dates, JSON and arrays apply); a "NULL" box and, for inserts, a "use default"
+box per column. Primary key columns and binary columns are not edited. Saving
+sends only the columns that changed (browsers turn line breaks into CRLF, so
+both sides are normalised first) and checks a revision, the SHA-256 of the row
+as loaded: the row is locked (`SELECT … FOR UPDATE` in PostgreSQL, the write
+lock of an immediate transaction in SQLite), compared and updated in one
+transaction. A mismatch is `ErrConflict`, HTTP 409. Server messages about the
+data (constraint violations, bad numbers) are shown to the user.
+
+**Console and validator** (`sqldb/sqlcheck`, `sqldb/console.go`). A script is
+tokenized (strings, quoted identifiers, comments, PostgreSQL dollar quoting and
+nested comments, MySQL backslash escapes, `CREATE TRIGGER … END`), split at
+semicolons and each statement classified from its leading words: select,
+explain, show, insert, update, delete, DDL, transaction, session, other. `WITH`
+is judged by every word in it, because data-modifying CTEs hide in
+parentheses; `EXPLAIN ANALYZE` by the statement it runs; `SELECT … INTO` is
+DDL. Before running:
+
+- a read-only connection or `DATACRAFT_READ_ONLY` allows only select, explain
+  and show, and runs them where the engine cannot write; `DATACRAFT_NO_DELETE`
+  refuses DELETE, DROP and TRUNCATE;
+- `DELETE`/`UPDATE` without top-level `WHERE`, `DROP`, `TRUNCATE` and
+  `ALTER … DROP` list a warning and need a second request ("Run anyway");
+- the server parses every statement up to the first DDL/transaction/session
+  statement (`Prepare`), so a syntax error in statement 5 stops the script
+  before statement 1 runs. Later statements may depend on earlier DDL and are
+  not checked in advance. "Check syntax" runs only this check;
+- SQLite: `ATTACH`, `DETACH` and `VACUUM INTO` are refused, because the engine
+  runs inside this process and could otherwise open or write any file.
+
+The statements run one after another on a private connection that is thrown
+away afterwards (so `SET search_path`, temporary tables or an open `BEGIN`
+cannot leak to the next user of the pool). The first failing statement stops
+the run. 500 rows per result, 60 s per run. The classifier is a convenience
+and a warning system, not a security boundary for writes: the boundary is the
+read-only context the statements run in and the privileges of the database
+user.
+
+**Tables and databases.** The new-table form builds `CREATE TABLE` from a
+structured description, never from free text: names are quoted, the type must
+be one of a per-dialect list (optionally with `(n)`, `(p,s)` or `[]`), a
+default is a number, a known function (`now()`, `CURRENT_TIMESTAMP`, …) or text
+that becomes a quoted literal. "Preview SQL" shows the statement. Dropping a
+table or view asks for confirmation. *Databases* (PostgreSQL) lists the server's
+databases, creates and drops them (dropping needs the name typed; the database
+of the current connection cannot be dropped) and can save a connection to
+another database on the same server with the same credentials. For SQLite,
+"create database" is the *create the file* box when adding a connection (a new
+empty file with mode 0600, never over an existing one) and "Delete file" removes
+file, journal files and connection (refused while another connection uses the
+file).
+
+**SQLite files** live only inside `DATACRAFT_SQLITE_DIR`. The location is a
+relative name; `..`, absolute paths and odd characters are refused when saved,
+and when opening the path is cleaned, symlinks are resolved and containment is
+checked again, so a link inside the directory cannot lead out. The DSN is built
+by the program, so users cannot add `file:` URIs or pragmas, and a missing file
+is never created by merely opening it. The directory is shared by all users of
+the instance: their connections are separate, but they name files in one
+namespace.
+
+**PostgreSQL URIs** must be URLs and may only use `sslmode`, `connect_timeout`,
+`application_name`, `search_path` and `target_session_attrs`, so a URI cannot
+read local files (`sslrootcert`, service files). A read-only connection starts
+every session with `default_transaction_read_only`.
+
+**Dump** (`sqldb/dump.go`). Streams a SQL script of a table, a schema or the
+whole database, as structure + data, structure only or data only, inside one
+read-only, repeatable-read transaction (consistent, constant memory). Values
+are quoted by the server (`quote_nullable(col::text)` in PostgreSQL, `quote(col)`
+in SQLite), with date style, time zone, float digits and interval style pinned
+for the session, so nothing depends on client-side formatting. Rows come as
+batched `INSERT`s (500 per statement) in primary key order. Order of the script,
+PostgreSQL: schemas, sequences, tables (without foreign keys), data, identity
+and sequence positions, indexes, foreign keys, views; identity columns
+`GENERATED ALWAYS` are loaded with `OVERRIDING SYSTEM VALUE`, generated columns
+are left out. SQLite: foreign keys off, tables as stored, data, indexes and
+triggers, `sqlite_sequence`, views. The tests dump the fixtures, restore the
+script into an empty database and require the second dump to equal the first.
+A failure after the download started appends `-- ERROR: …` so the file does not
+look complete.
+
+Not in v1: triggers, procedures, grants, extensions, comments, ownership,
+`OWNED BY` of sequences, partitioned and foreign tables, materialized views
+(PostgreSQL); relation diagrams; MySQL/MariaDB, MSSQL, Valkey/Redis.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as
@@ -247,6 +376,8 @@ without transactions. Deleting does not check a revision.
 
 ## TODO (not yet implemented)
 
-OIDC (not planned). Password reset by email (there is no mail sending; an
+MySQL/MariaDB and MSSQL dialects (the `Dialect` interface is ready for them),
+Valkey/Redis as a separate key-browser UI, relation diagrams, saved console
+scripts and history, a UI for the visual design. OIDC (not planned). Password reset by email (there is no mail sending; an
 admin resets). A UI to move connections between owners. Sessions survive no
 restart.

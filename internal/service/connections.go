@@ -12,6 +12,7 @@ import (
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/secret"
+	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/store"
 )
 
@@ -73,7 +74,7 @@ func (p *Pool) UseStore(db *store.Store, box *secret.Box) error {
 			continue
 		}
 		p.connections = append(p.connections, config.Connection{
-			ID: record.ID, Owner: record.Owner, Name: record.Name, URI: uri, ReadOnly: record.ReadOnly, Shared: record.Shared,
+			ID: record.ID, Owner: record.Owner, Kind: record.Kind, Name: record.Name, URI: uri, ReadOnly: record.ReadOnly, Shared: record.Shared,
 		})
 	}
 	return nil
@@ -141,11 +142,18 @@ func (p *Pool) IsFixed(id string) bool {
 // AddConnection saves a new connection owned by the principal.
 func (p *Pool) AddConnection(pr Principal, c config.Connection) error {
 	c.Name = strings.TrimSpace(c.Name)
+	c.Kind = c.EffectiveKind()
 	if err := c.Validate(); err != nil {
+		return fmt.Errorf("%w: %w", ErrBadConnection, err)
+	}
+	if err := sqldb.ValidateTarget(c.Kind, c.URI); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if c.Kind == config.KindSQLite && p.sqliteDir == "" {
+		return fmt.Errorf("%w: %w", ErrBadConnection, sqldb.ErrSQLiteDisabled)
+	}
 	if slices.ContainsFunc(p.connections, func(o config.Connection) bool { return o.Owner == pr.ID && o.Name == c.Name }) {
 		return fmt.Errorf("%w: you already have a connection named %q", ErrAlreadyExists, c.Name)
 	}
@@ -178,6 +186,9 @@ func (p *Pool) UpdateConnection(pr Principal, id, uri string, readOnly, shared b
 	}
 	next.ReadOnly, next.Shared = readOnly, shared
 	if err := next.Validate(); err != nil {
+		return fmt.Errorf("%w: %w", ErrBadConnection, err)
+	}
+	if err := sqldb.ValidateTarget(next.Kind, next.URI); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
 	if err := p.persist(next); err != nil {
@@ -227,13 +238,17 @@ func (p *Pool) persist(c config.Connection) error {
 		return err
 	}
 	return p.store.PutConnection(store.Connection{
-		ID: c.ID, Owner: c.Owner, Name: c.Name, URI: sealed, ReadOnly: c.ReadOnly, Shared: c.Shared, CreatedAt: time.Now().UTC(),
+		ID: c.ID, Owner: c.Owner, Kind: c.Kind, Name: c.Name, URI: sealed, ReadOnly: c.ReadOnly, Shared: c.Shared, CreatedAt: time.Now().UTC(),
 	})
 }
 
 // dropClient forgets the cached client so the next use reconnects with the
 // current settings. The caller holds p.mu.
 func (p *Pool) dropClient(id string) {
+	if db, ok := p.sqlDBs[id]; ok {
+		delete(p.sqlDBs, id)
+		go func() { _ = db.Close() }()
+	}
 	client, ok := p.clients[id]
 	if !ok {
 		return

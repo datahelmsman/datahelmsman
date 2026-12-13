@@ -19,6 +19,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/auth"
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/service"
+	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 	"github.com/datahelmsman/datahelmsman/internal/web/ui"
 )
@@ -32,6 +33,28 @@ type Backend interface {
 	AllConnections(pr service.Principal) ([]service.ConnectionView, error)
 	CanUse(pr service.Principal, id string) bool
 	ConnectionName(id string) string
+	ConnectionKind(id string) string
+	SQLSchemas(ctx context.Context, conn string) ([]string, error)
+	SQLTables(ctx context.Context, conn, schema string) ([]sqldb.Table, error)
+	SQLRead(ctx context.Context, conn, schema, table string, request sqldb.ReadRequest) (sqldb.Result, error)
+	SQLDescribe(ctx context.Context, conn, schema, table string) (sqldb.TableInfo, error)
+	SQLColumns(ctx context.Context, conn, schema, table string) (sqldb.TableInfo, error)
+	SQLConsole(ctx context.Context, conn string, request sqldb.ConsoleRequest) (sqldb.ConsoleResult, error)
+	SQLColumnTypes(ctx context.Context, conn string) ([]string, error)
+	SQLDump(ctx context.Context, conn string, w io.Writer, request sqldb.DumpRequest) error
+	SQLPreviewTable(ctx context.Context, conn string, spec sqldb.TableSpec) (string, error)
+	SQLCreateTable(ctx context.Context, conn string, spec sqldb.TableSpec) (string, error)
+	SQLDropTable(ctx context.Context, conn, schema, table string) error
+	SQLDatabases(ctx context.Context, conn string) ([]sqldb.DatabaseInfo, error)
+	SQLCreateDatabase(ctx context.Context, conn, name string) error
+	SQLDropDatabase(ctx context.Context, conn, name string) error
+	AddDerivedConnection(pr service.Principal, sourceID, database string) error
+	CreateSQLiteDatabase(pr service.Principal, c config.Connection) error
+	DeleteSQLiteDatabase(pr service.Principal, id string) error
+	SQLRow(ctx context.Context, conn, schema, table string, key map[string]string) (sqldb.Row, error)
+	SQLInsert(ctx context.Context, conn, schema, table string, values map[string]sqldb.FieldValue) error
+	SQLUpdate(ctx context.Context, conn, schema, table string, key map[string]string, revision string, values map[string]sqldb.FieldValue) error
+	SQLDelete(ctx context.Context, conn, schema, table string, key map[string]string) error
 	Ping(ctx context.Context, name string) error
 	Healthy(ctx context.Context) error
 	Databases(ctx context.Context, conn string) ([]string, error)
@@ -168,7 +191,26 @@ func New(backend Backend, opts Options) http.Handler {
 	route("POST /connections", server.writable(server.addConnection))
 	route("PUT /c/{conn}", server.writable(server.updateConnection))
 	route("DELETE /c/{conn}", server.writable(server.removeConnection))
-	route("GET /c/{conn}/{$}", server.databases)
+	route("GET /c/{conn}/{$}", server.connectionHome)
+	route("GET /c/{conn}/sqltree/{schema}", server.sqlTree)
+	route("GET /c/{conn}/new-table", server.sqlNewTablePage)
+	route("POST /c/{conn}/new-table", server.writable(server.sqlNewTable))
+	route("DELETE /c/{conn}/sql/{schema}/{table}", server.writable(server.sqlDropTable))
+	route("GET /c/{conn}/databases", server.sqlDatabasesPage)
+	route("POST /c/{conn}/databases", server.writable(server.sqlCreateDatabase))
+	route("DELETE /c/{conn}/databases/{name}", server.writable(server.sqlDropDatabase))
+	route("POST /c/{conn}/databases/{name}/connect", server.writable(server.sqlConnectDatabase))
+	route("DELETE /c/{conn}/file", server.writable(server.deleteSQLiteFile))
+	route("GET /c/{conn}/console", server.sqlConsolePage)
+	route("GET /c/{conn}/dump", server.sqlDump)
+	route("GET /c/{conn}/sql/{schema}/{table}/dump", server.sqlDump)
+	route("POST /c/{conn}/console", server.sqlConsoleRun)
+	route("GET /c/{conn}/sql/{schema}/{table}", server.sqlTable)
+	route("GET /c/{conn}/sql/{schema}/{table}/new", server.sqlNewForm)
+	route("POST /c/{conn}/sql/{schema}/{table}/rows", server.writable(server.sqlInsert))
+	route("GET /c/{conn}/sql/{schema}/{table}/row", server.sqlRowForm)
+	route("PUT /c/{conn}/sql/{schema}/{table}/row", server.writable(server.sqlUpdate))
+	route("DELETE /c/{conn}/sql/{schema}/{table}/row", server.writable(server.sqlDelete))
 	route("GET /c/{conn}/db/{db}", server.collections)
 	route("GET /c/{conn}/db/{db}/{coll}", server.collection)
 	route("GET /c/{conn}/db/{db}/{coll}/export", server.export(exportLines))

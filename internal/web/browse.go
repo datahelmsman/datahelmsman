@@ -57,7 +57,7 @@ func (s *Server) crumbs(conn, database, collection string) elem.Node {
 // they matched a configured connection.
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error, conn, database string) {
 	switch {
-	case errors.Is(err, service.ErrUnknownConnection):
+	case errors.Is(err, service.ErrUnknownConnection), errors.Is(err, service.ErrWrongKind):
 		http.Error(w, "unknown connection", http.StatusNotFound)
 	case errors.Is(err, service.ErrDatabaseNotFound):
 		http.Redirect(w, r, s.connURL(conn), http.StatusFound)

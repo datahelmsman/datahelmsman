@@ -1,0 +1,344 @@
+package web
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/chasefleming/elem-go"
+
+	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/service"
+	"github.com/datahelmsman/datahelmsman/internal/sqldb"
+	"github.com/datahelmsman/datahelmsman/internal/web/ui"
+)
+
+const defaultSQLPageSize = 50
+
+// connectionHome opens the start page of a connection: the document view for
+// MongoDB, the table workspace for SQL engines. The two never share a page.
+func (s *Server) connectionHome(w http.ResponseWriter, r *http.Request) {
+	if config.IsSQL(s.backend.ConnectionKind(r.PathValue("conn"))) {
+		name := s.backend.ConnectionName(r.PathValue("conn"))
+		s.sqlPage(w, r, name, ui.SQLWelcome(name))
+		return
+	}
+	s.databases(w, r)
+}
+
+func (s *Server) sqlTreeURL(conn, schema string) string {
+	return s.url("c/" + url.PathEscape(conn) + "/sqltree/" + url.PathEscape(schema))
+}
+
+func (s *Server) sqlTableURL(conn, schema, table string) string {
+	return s.url("c/" + url.PathEscape(conn) + "/sql/" + url.PathEscape(schema) + "/" + url.PathEscape(table))
+}
+
+// isFragmentRequest tells htmx swaps (which want only the working area) from
+// full page loads, including htmx history restores.
+func isFragmentRequest(r *http.Request) bool {
+	return r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true"
+}
+
+// sqlPage renders main inside the workspace, or alone for htmx swaps.
+func (s *Server) sqlPage(w http.ResponseWriter, r *http.Request, title string, main elem.Node) {
+	w.Header().Add("Vary", "HX-Request")
+	if isFragmentRequest(r) {
+		render(w, http.StatusOK, ui.InjectCSRF(main, s.sessions.get(w, r).CSRF).Render())
+		return
+	}
+	conn := r.PathValue("conn")
+	schemas, err := s.backend.SQLSchemas(r.Context(), conn)
+	if err != nil {
+		s.sqlFail(w, r, err, conn)
+		return
+	}
+	nodes := make([]ui.SQLSchemaNode, 0, len(schemas))
+	for _, schema := range schemas {
+		nodes = append(nodes, ui.SQLSchemaNode{Name: schema, TreeURL: s.sqlTreeURL(conn, schema)})
+	}
+	name := s.backend.ConnectionName(conn)
+	readOnly := s.opts.ReadOnly
+	for _, view := range s.backend.VisibleConnections(s.principal(r)) {
+		if view.ID == conn {
+			readOnly = readOnly || view.ReadOnly
+		}
+	}
+	kind := s.backend.ConnectionKind(conn)
+	links := ui.SQLNav{ConsoleURL: s.consoleURL(conn), DumpURL: s.url("c/" + url.PathEscape(conn) + "/dump")}
+	if !readOnly {
+		links.NewTableURL = s.url("c/" + url.PathEscape(conn) + "/new-table")
+	}
+	if sqldb.KindHasDatabases(kind) {
+		links.DatabasesURL = s.url("c/" + url.PathEscape(conn) + "/databases")
+	}
+	s.page(w, r, http.StatusOK, title, ui.SQLWorkspace(name, kind, links, readOnly, nodes, main))
+}
+
+func (s *Server) sqlTree(w http.ResponseWriter, r *http.Request) {
+	conn, schema := r.PathValue("conn"), r.PathValue("schema")
+	tables, err := s.backend.SQLTables(r.Context(), conn, schema)
+	if err != nil {
+		s.sqlFail(w, r, err, conn)
+		return
+	}
+	nodes := make([]ui.SQLTableNode, 0, len(tables))
+	for _, table := range tables {
+		nodes = append(nodes, ui.SQLTableNode{Name: table.Name, View: table.View, URL: s.sqlTableURL(conn, schema, table.Name)})
+	}
+	render(w, http.StatusOK, ui.SQLTree(nodes).Render())
+}
+
+// sqlView is the state of the table page, carried in the query string so
+// that every view is a bookmarkable, reloadable URL.
+type sqlView struct {
+	tab, where, order, sort string
+	desc                    bool
+	page, size              int
+}
+
+func parseSQLView(values url.Values) sqlView {
+	view := sqlView{
+		tab: values.Get("tab"), where: strings.TrimSpace(values.Get("where")), order: strings.TrimSpace(values.Get("order")),
+		sort: values.Get("sort"), desc: values.Get("dir") == "desc", page: 1, size: defaultSQLPageSize,
+	}
+	if view.tab != "structure" && view.tab != "ddl" {
+		view.tab = "data"
+	}
+	if n, err := strconv.Atoi(values.Get("page")); err == nil && n > 0 {
+		view.page = n
+	}
+	if n, err := strconv.Atoi(values.Get("size")); err == nil && n > 0 {
+		view.size = min(n, sqldb.MaxPageSize)
+	}
+	return view
+}
+
+// values encodes the view, leaving out defaults to keep URLs short.
+func (v sqlView) values() url.Values {
+	values := url.Values{}
+	if v.tab != "data" {
+		values.Set("tab", v.tab)
+	}
+	if v.where != "" {
+		values.Set("where", v.where)
+	}
+	if v.order != "" {
+		values.Set("order", v.order)
+	}
+	if v.sort != "" {
+		values.Set("sort", v.sort)
+		if v.desc {
+			values.Set("dir", "desc")
+		}
+	}
+	if v.page > 1 {
+		values.Set("page", strconv.Itoa(v.page))
+	}
+	if v.size != defaultSQLPageSize {
+		values.Set("size", strconv.Itoa(v.size))
+	}
+	return values
+}
+
+func withQuery(base string, values url.Values) string {
+	if len(values) == 0 {
+		return base
+	}
+	return base + "?" + values.Encode()
+}
+
+func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
+	conn, schema, table := r.PathValue("conn"), r.PathValue("schema"), r.PathValue("table")
+	view := parseSQLView(r.URL.Query())
+	base := s.sqlTableURL(conn, schema, table)
+
+	var body elem.Node
+	var isView bool
+	switch view.tab {
+	case "structure", "ddl":
+		info, err := s.backend.SQLDescribe(r.Context(), conn, schema, table)
+		if err != nil {
+			s.sqlFail(w, r, err, conn)
+			return
+		}
+		isView = info.Table.View
+		if view.tab == "ddl" {
+			body = ui.SQLDDLView(info.DDL)
+		} else {
+			body = ui.SQLStructureView(structureView(info))
+		}
+	default:
+		result, err := s.backend.SQLRead(r.Context(), conn, schema, table, sqldb.ReadRequest{
+			Where: view.where, OrderBy: view.order, Limit: view.size, Offset: (view.page - 1) * view.size,
+			Sort: sortKeys(view),
+		})
+		grid := s.grid(base, view, result)
+		if !s.sqlConnReadOnly(r, conn) {
+			s.gridEditing(&grid, base, view, result)
+		}
+		switch {
+		case errors.Is(err, sqldb.ErrBadFilter):
+			grid.Error = err.Error()
+		case err != nil:
+			s.sqlFail(w, r, err, conn)
+			return
+		}
+		body = ui.SQLDataView(grid)
+		// The data tab does not load the table info; ask the listing.
+		isView = s.isView(r, conn, schema, table)
+	}
+	tabs := []ui.SQLTab{
+		{Label: "Data", URL: base, Active: view.tab == "data"},
+		{Label: "Structure", URL: withQuery(base, url.Values{"tab": {"structure"}}), Active: view.tab == "structure"},
+		{Label: "DDL", URL: withQuery(base, url.Values{"tab": {"ddl"}}), Active: view.tab == "ddl"},
+	}
+	drop := ""
+	if !s.sqlConnReadOnly(r, conn) && !s.opts.NoDelete {
+		drop = base
+	}
+	s.sqlPage(w, r, schema+"."+table, elem.Div(nil, ui.SQLTableHeader(schema, table, isView, tabs, drop, base+"/dump"), body))
+}
+
+func (s *Server) isView(r *http.Request, conn, schema, table string) bool {
+	tables, err := s.backend.SQLTables(r.Context(), conn, schema)
+	if err != nil {
+		return false
+	}
+	for _, candidate := range tables {
+		if candidate.Name == table {
+			return candidate.View
+		}
+	}
+	return false
+}
+
+func sortKeys(view sqlView) []sqldb.SortKey {
+	if view.sort == "" {
+		return nil
+	}
+	return []sqldb.SortKey{{Column: view.sort, Desc: view.desc}}
+}
+
+func (s *Server) grid(base string, view sqlView, result sqldb.Result) ui.SQLGrid {
+	grid := ui.SQLGrid{Action: base, Where: view.where, Order: view.order, Size: view.size, Hidden: map[string]string{}}
+	if view.sort != "" {
+		grid.Hidden["sort"] = view.sort
+		if view.desc {
+			grid.Hidden["dir"] = "desc"
+		}
+	}
+	for _, column := range result.Columns {
+		next := view
+		next.page = 1
+		mark := ""
+		if view.sort == column.Name {
+			next.desc = !view.desc
+			mark = "▲"
+			if view.desc {
+				mark = "▼"
+			}
+		} else {
+			next.sort, next.desc = column.Name, false
+		}
+		grid.Columns = append(grid.Columns, ui.SQLGridColumn{
+			Name: column.Name, Type: column.Type, PK: column.PK > 0, SortURL: withQuery(base, next.values()), Mark: mark,
+		})
+	}
+	for _, row := range result.Rows {
+		cells := make([]ui.SQLCell, len(row))
+		for index, cell := range row {
+			cells[index] = ui.SQLCell{Text: cell.Text, Null: cell.Null, Binary: cell.Binary, Truncated: cell.Truncated}
+		}
+		grid.Rows = append(grid.Rows, cells)
+	}
+	offset := (view.page - 1) * view.size
+	switch {
+	case len(result.Rows) == 0:
+		grid.Summary = "no rows"
+	default:
+		grid.Summary = strconv.Itoa(offset+1) + "–" + strconv.Itoa(offset+len(result.Rows)) + " of " + strconv.FormatInt(result.Total, 10)
+	}
+	if view.page > 1 {
+		prev := view
+		prev.page--
+		grid.PrevURL = withQuery(base, prev.values())
+	}
+	if int64(offset+len(result.Rows)) < result.Total {
+		next := view
+		next.page++
+		grid.NextURL = withQuery(base, next.values())
+	}
+	return grid
+}
+
+func structureView(info sqldb.TableInfo) ui.SQLStructure {
+	var structure ui.SQLStructure
+	for _, column := range info.Columns {
+		item := ui.SQLStructureColumn{Name: column.Name, Type: column.Type, Nullable: column.Nullable, PK: column.PK > 0, Extra: column.Extra}
+		if column.Default != nil {
+			item.Default = *column.Default
+		}
+		structure.Columns = append(structure.Columns, item)
+	}
+	for _, index := range info.Indexes {
+		unique := ""
+		if index.Unique {
+			unique = "unique"
+		}
+		structure.Indexes = append(structure.Indexes, [3]string{index.Name, unique, index.Definition})
+	}
+	for _, key := range info.ForeignKeys {
+		structure.ForeignKeys = append(structure.ForeignKeys, [2]string{key.Name, key.Definition})
+	}
+	return structure
+}
+
+// sqlFail maps service errors to responses. Driver messages can name hosts
+// or paths, so they are logged but not shown.
+func (s *Server) sqlFail(w http.ResponseWriter, r *http.Request, err error, conn string) {
+	switch {
+	case errors.Is(err, service.ErrUnknownConnection), errors.Is(err, service.ErrWrongKind), errors.Is(err, sqldb.ErrNotFound):
+		http.Error(w, "not found", http.StatusNotFound)
+	default:
+		slog.Error("sql request failed", "path", r.URL.Path, "connection", conn, "error", err)
+		http.Error(w, "could not reach the database", http.StatusBadGateway)
+	}
+}
+
+// gridEditing adds the insert button and per-row edit links when the table
+// has a primary key; otherwise it says why rows are read-only.
+func (s *Server) gridEditing(grid *ui.SQLGrid, base string, view sqlView, result sqldb.Result) {
+	var pk []string
+	for _, column := range result.Columns {
+		if column.PK > 0 {
+			pk = append(pk, column.Name)
+		}
+	}
+	if len(pk) == 0 {
+		grid.ReadOnlyNote = "Rows are read-only: this table has no primary key."
+		return
+	}
+	// Key columns are listed in key order, which scanRows also used.
+	sort.SliceStable(pk, func(i, j int) bool { return pkPosition(result.Columns, pk[i]) < pkPosition(result.Columns, pk[j]) })
+	grid.NewURL = withQuery(base+"/new", url.Values{"ret": {view.values().Encode()}})
+	grid.EditURLs = make([]string, len(result.Rows))
+	for index := range result.Rows {
+		if index < len(result.Keys) && result.Keys[index] != nil {
+			grid.EditURLs[index] = s.rowURL(base, pk, result.Keys[index], view)
+		}
+	}
+}
+
+func pkPosition(columns []sqldb.Column, name string) int {
+	for _, column := range columns {
+		if column.Name == name {
+			return column.PK
+		}
+	}
+	return 0
+}

@@ -65,6 +65,8 @@ func Page(baseURL, title, csrfToken string, nav *Nav, content elem.Node) *elem.E
 // ConnectionRow is one connection as displayed in the list.
 type ConnectionRow struct {
 	ID, Name string
+	// Kind is the engine, for example "postgres".
+	Kind     string
 	URI      string // already redacted
 	ReadOnly bool
 	Shared   bool
@@ -76,11 +78,17 @@ type ConnectionRow struct {
 	Owner string
 	// EditURL and DeleteAction are empty when the action is not allowed.
 	EditURL, DeleteAction string
+	// DeleteFileAction deletes a SQLite database file together with the
+	// connection; empty when not allowed.
+	DeleteFileAction string
 }
 
 func connectionItem(baseURL string, row ConnectionRow, withLink bool) elem.Node {
 	status := "status-" + row.ID
 	note := ""
+	if row.Kind != "" {
+		note += " [" + row.Kind + "]"
+	}
 	if row.ReadOnly {
 		note += " [read-only]"
 	}
@@ -114,6 +122,9 @@ func connectionItem(baseURL string, row ConnectionRow, withLink bool) elem.Node 
 	if row.DeleteAction != "" {
 		children = append(children, elem.Text(" "), DropButton(row.DeleteAction, "Remove", "Remove connection "+row.Name+"? The server itself is not touched."))
 	}
+	if row.DeleteFileAction != "" {
+		children = append(children, elem.Text(" "), DropButton(row.DeleteFileAction, "Delete file", "Delete the database file of "+row.Name+" and its data? This cannot be undone."))
+	}
 	return elem.Li(nil, children...)
 }
 
@@ -131,7 +142,7 @@ func Connections(baseURL string, rows []ConnectionRow, addAction string) elem.No
 		page = append(page, elem.Ul(nil, items...))
 	}
 	if addAction != "" {
-		page = append(page, elem.H2(nil, elem.Text("Add connection")), ConnectionForm("post", addAction, "", false, false))
+		page = append(page, elem.H2(nil, elem.Text("Add connection")), ConnectionForm("post", addAction, "", "", false, false))
 	}
 	return elem.Div(nil, page...)
 }
@@ -148,10 +159,10 @@ func AdminConnections(rows []ConnectionRow) elem.Node {
 
 // ConnectionForm adds (name empty) or edits a connection. When editing, the
 // stored URI is never shown; leaving the field empty keeps it.
-func ConnectionForm(method, action, name string, readOnly, shared bool) elem.Node {
+func ConnectionForm(method, action, name, kind string, readOnly, shared bool) elem.Node {
 	editing := name != ""
 	nameProps := attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "name", attrs.Required: "true"}
-	uriProps := attrs.Props{attrs.Type: "text", attrs.Name: "uri", attrs.Placeholder: "mongodb://user:password@host:27017/?authSource=admin", attrs.Size: "60", "autocomplete": "off"}
+	uriProps := attrs.Props{attrs.Type: "text", attrs.Name: "uri", attrs.Placeholder: "mongodb://user:password@host:27017/?authSource=admin", attrs.Size: "60", "autocomplete": "off", attrs.ID: "uri"}
 	if editing {
 		nameProps[attrs.Value] = name
 		nameProps["readonly"] = "true"
@@ -166,9 +177,12 @@ func ConnectionForm(method, action, name string, readOnly, shared bool) elem.Nod
 		}
 		return []elem.Node{elem.Input(props), elem.Label(attrs.Props{attrs.For: name}, elem.Text(label))}
 	}
-	children := []elem.Node{elem.Input(nameProps), elem.Input(uriProps)}
+	children := []elem.Node{kindSelect(editing, kind), elem.Input(nameProps), elem.Input(uriProps), elem.Span(attrs.Props{attrs.Class: "hint", attrs.ID: "uri-hint"})}
 	children = append(children, checkbox("read_only", "Read-only", readOnly)...)
 	children = append(children, checkbox("shared", "Share with all users", shared)...)
+	if !editing {
+		children = append(children, checkbox("create", "SQLite: create the file if it does not exist yet", false)...)
+	}
 	children = append(children, elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save")))
 	return actionForm(method, action, children...)
 }
@@ -180,4 +194,33 @@ func PingResult(err error) elem.Node {
 		return elem.Text("unreachable")
 	}
 	return elem.Text("ok")
+}
+
+// kindHints tell the user what the location field expects per kind.
+var kindHints = []struct{ Kind, Label, Placeholder string }{
+	{"mongo", "MongoDB", "mongodb://user:password@host:27017/?authSource=admin"},
+	{"postgres", "PostgreSQL", "postgres://user:password@host:5432/dbname?sslmode=disable"},
+	{"sqlite", "SQLite", "file name inside the SQLite directory, e.g. app.db"},
+}
+
+// kindSelect lets the user pick the engine when adding; it is fixed when
+// editing. The option text carries an example of the location format, so no
+// script is needed to switch placeholders.
+func kindSelect(editing bool, kind string) elem.Node {
+	if kind == "" {
+		kind = "mongo"
+	}
+	options := make([]elem.Node, 0, len(kindHints))
+	for _, hint := range kindHints {
+		props := attrs.Props{attrs.Value: hint.Kind}
+		if hint.Kind == kind {
+			props[attrs.Selected] = "true"
+		}
+		options = append(options, elem.Option(props, elem.Text(hint.Label+" – "+hint.Placeholder)))
+	}
+	props := attrs.Props{attrs.Name: "kind", attrs.ID: "kind"}
+	if editing {
+		props["disabled"] = "true"
+	}
+	return elem.Select(props, options...)
 }

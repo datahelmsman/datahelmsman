@@ -17,18 +17,27 @@ import (
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/service"
+	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
 
 type fakeBackend struct {
-	connections []config.Connection
-	ping        func(ctx context.Context, name string) error
-	healthy     error
-	databases   []string
-	collections []string
-	documents   func(request service.DocumentsRequest) (service.DocumentsResult, error)
-	err         error
+	connections  []config.Connection
+	ping         func(ctx context.Context, name string) error
+	healthy      error
+	databases    []string
+	collections  []string
+	documents    func(request service.DocumentsRequest) (service.DocumentsResult, error)
+	err          error
+	sqlTables    []sqldb.Table
+	sqlRead      func(sqldb.ReadRequest) (sqldb.Result, error)
+	sqlInfo      sqldb.TableInfo
+	sqlRow       sqldb.Row
+	console      func(sqldb.ConsoleRequest) (sqldb.ConsoleResult, error)
+	sqlDatabases []sqldb.DatabaseInfo
+	ddlErr       error // returned by table preview and creation only
+	dump         func(io.Writer) error
 
 	document     func(id string) (bson.Raw, error)
 	writes       *[]string // records "op:args" for write calls
@@ -196,6 +205,125 @@ func (f fakeBackend) AllConnections(pr service.Principal) ([]service.ConnectionV
 func (f fakeBackend) CanUse(_ service.Principal, id string) bool { return !f.deny[id] }
 
 func (f fakeBackend) ConnectionName(id string) string { return id }
+
+func (f fakeBackend) ConnectionKind(id string) string {
+	for _, c := range f.connections {
+		if c.ID == id || c.Name == id {
+			return c.EffectiveKind()
+		}
+	}
+	return config.KindMongo
+}
+
+func (f fakeBackend) SQLSchemas(context.Context, string) ([]string, error) {
+	return []string{"main"}, f.err
+}
+
+func (f fakeBackend) SQLRead(_ context.Context, _, _, _ string, request sqldb.ReadRequest) (sqldb.Result, error) {
+	if f.sqlRead != nil {
+		return f.sqlRead(request)
+	}
+	return sqldb.Result{}, f.err
+}
+
+func (f fakeBackend) SQLDescribe(context.Context, string, string, string) (sqldb.TableInfo, error) {
+	return f.sqlInfo, f.err
+}
+
+func (f fakeBackend) SQLConsole(_ context.Context, _ string, request sqldb.ConsoleRequest) (sqldb.ConsoleResult, error) {
+	f.record(fmt.Sprintf("sqlconsole:%q:confirmed=%v:check=%v:ro=%v:nodelete=%v", request.SQL, request.Confirmed, request.CheckOnly, request.ReadOnly, request.NoDelete))
+	if f.console != nil {
+		return f.console(request)
+	}
+	return sqldb.ConsoleResult{}, f.err
+}
+
+func (f fakeBackend) SQLDump(_ context.Context, _ string, w io.Writer, request sqldb.DumpRequest) error {
+	f.record(fmt.Sprintf("sqldump:%+v", request))
+	if f.dump != nil {
+		return f.dump(w)
+	}
+	_, _ = io.WriteString(w, "-- dump\n")
+	return f.err
+}
+
+func (f fakeBackend) SQLColumnTypes(context.Context, string) ([]string, error) {
+	return []string{"integer", "text"}, f.err
+}
+
+func (f fakeBackend) SQLPreviewTable(_ context.Context, _ string, spec sqldb.TableSpec) (string, error) {
+	f.record(fmt.Sprintf("sqlpreview:%+v", spec))
+	if f.ddlErr != nil {
+		return "", f.ddlErr
+	}
+	return "CREATE TABLE " + spec.Name, f.err
+}
+
+func (f fakeBackend) SQLCreateTable(_ context.Context, _ string, spec sqldb.TableSpec) (string, error) {
+	f.record(fmt.Sprintf("sqlcreate:%+v", spec))
+	return "CREATE TABLE " + spec.Name, errors.Join(f.ddlErr, f.err)
+}
+
+func (f fakeBackend) SQLDropTable(_ context.Context, _, schema, table string) error {
+	f.record("sqldrop:" + schema + "." + table)
+	return f.err
+}
+
+func (f fakeBackend) SQLDatabases(context.Context, string) ([]sqldb.DatabaseInfo, error) {
+	return f.sqlDatabases, f.err
+}
+
+func (f fakeBackend) SQLCreateDatabase(_ context.Context, _, name string) error {
+	f.record("sqlcreatedb:" + name)
+	return f.err
+}
+
+func (f fakeBackend) SQLDropDatabase(_ context.Context, _, name string) error {
+	f.record("sqldropdb:" + name)
+	return f.err
+}
+
+func (f fakeBackend) AddDerivedConnection(_ service.Principal, source, database string) error {
+	f.record("derive:" + source + ":" + database)
+	return f.err
+}
+
+func (f fakeBackend) CreateSQLiteDatabase(_ service.Principal, c config.Connection) error {
+	f.record("createsqlite:" + c.URI)
+	return f.err
+}
+
+func (f fakeBackend) DeleteSQLiteDatabase(_ service.Principal, id string) error {
+	f.record("deletesqlite:" + id)
+	return f.err
+}
+
+func (f fakeBackend) SQLColumns(context.Context, string, string, string) (sqldb.TableInfo, error) {
+	return f.sqlInfo, f.err
+}
+
+func (f fakeBackend) SQLRow(context.Context, string, string, string, map[string]string) (sqldb.Row, error) {
+	return f.sqlRow, f.err
+}
+
+func (f fakeBackend) SQLInsert(_ context.Context, _, _, table string, values map[string]sqldb.FieldValue) error {
+	f.record(fmt.Sprintf("sqlinsert:%s:%v", table, values))
+	return f.err
+}
+
+func (f fakeBackend) SQLUpdate(_ context.Context, _, _, table string, key map[string]string, revision string, values map[string]sqldb.FieldValue) error {
+	f.record(fmt.Sprintf("sqlupdate:%s:%v:%s:%v", table, key, revision, values))
+	return f.err
+}
+
+func (f fakeBackend) SQLDelete(_ context.Context, _, _, table string, key map[string]string) error {
+	f.record(fmt.Sprintf("sqldelete:%s:%v", table, key))
+	return f.err
+}
+
+func (f fakeBackend) SQLTables(context.Context, string, string) ([]sqldb.Table, error) {
+	return f.sqlTables, f.err
+}
 
 func (f fakeBackend) Ping(ctx context.Context, name string) error {
 	if f.ping == nil {

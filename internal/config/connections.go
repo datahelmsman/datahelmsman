@@ -4,17 +4,36 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
-// Connection is a saved MongoDB server. URI may contain credentials and must
+// Kind names the database engine a connection talks to.
+const (
+	KindMongo    = "mongo"
+	KindPostgres = "postgres"
+	KindSQLite   = "sqlite"
+)
+
+// Kinds lists the supported kinds in the order the form offers them.
+var Kinds = []string{KindMongo, KindPostgres, KindSQLite}
+
+// IsSQL reports whether kind is a table-oriented engine; those get their own
+// UI, separate from the document-oriented one.
+func IsSQL(kind string) bool { return kind != KindMongo && kind != "" }
+
+// Connection is a saved database server. URI may contain credentials and must
 // never be rendered; use Redacted for display.
 type Connection struct {
 	// ID is the stable identifier used in URLs. Names are only unique per
 	// owner, so they cannot serve as identifiers.
 	ID string `json:"id,omitempty"`
 	// Owner is the user id of the creator; empty for the environment connection.
-	Owner    string `json:"owner,omitempty"`
+	Owner string `json:"owner,omitempty"`
+	// Kind is the engine; empty means MongoDB (connections saved before SQL
+	// support existed).
+	Kind     string `json:"kind,omitempty"`
 	Name     string `json:"name"`
 	URI      string `json:"uri"`
 	ReadOnly bool   `json:"read_only"`
@@ -30,12 +49,32 @@ func (c Connection) Validate() error {
 	if strings.ContainsAny(c.Name, "/?#%") {
 		return errors.New("name must not contain / ? # %")
 	}
-	parsed, err := url.Parse(c.URI)
+	switch c.EffectiveKind() {
+	case KindMongo:
+		return validateURL(c.URI, "mongodb://, mongodb+srv://", "mongodb", "mongodb+srv")
+	case KindPostgres:
+		return validateURL(c.URI, "postgres:// or postgresql://", "postgres", "postgresql")
+	case KindSQLite:
+		return validateSQLiteName(c.URI)
+	}
+	return fmt.Errorf("unsupported kind %q", c.Kind)
+}
+
+// EffectiveKind returns the kind with the legacy empty value resolved.
+func (c Connection) EffectiveKind() string {
+	if c.Kind == "" {
+		return KindMongo
+	}
+	return c.Kind
+}
+
+func validateURL(raw, want string, schemes ...string) error {
+	parsed, err := url.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("uri: %w", err)
 	}
-	if parsed.Scheme != "mongodb" && parsed.Scheme != "mongodb+srv" {
-		return errors.New("uri must start with mongodb:// or mongodb+srv://")
+	if !slices.Contains(schemes, parsed.Scheme) {
+		return fmt.Errorf("uri must start with %s", want)
 	}
 	if parsed.Host == "" {
 		return errors.New("uri has no host")
@@ -43,8 +82,31 @@ func (c Connection) Validate() error {
 	return nil
 }
 
+// validateSQLiteName checks the cheap, syntactic part of a SQLite location:
+// a plain relative file name. The directory containment is enforced again,
+// with symlinks resolved, when the file is opened.
+func validateSQLiteName(name string) error {
+	switch {
+	case strings.TrimSpace(name) == "":
+		return errors.New("file name is required")
+	case strings.ContainsAny(name, "\\\x00?#:"):
+		return errors.New("file name contains forbidden characters")
+	case filepath.IsAbs(name) || strings.HasPrefix(name, "/"):
+		return errors.New("file name must be relative to the SQLite directory")
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == ".." || part == "." || part == "" {
+			return errors.New("file name must not contain empty, . or .. parts")
+		}
+	}
+	return nil
+}
+
 // Redacted returns the URI with the password removed, safe for display.
 func (c Connection) Redacted() string {
+	if c.EffectiveKind() == KindSQLite {
+		return c.URI
+	}
 	parsed, err := url.Parse(c.URI)
 	if err != nil {
 		return ""

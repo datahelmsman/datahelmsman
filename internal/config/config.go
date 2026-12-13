@@ -24,6 +24,7 @@ const (
 	envRO     = "DATACRAFT_READ_ONLY"
 	envNoDel  = "DATACRAFT_NO_DELETE"
 	envMaxMB  = "DATACRAFT_MAX_IMPORT_MB"
+	envSQLite = "DATACRAFT_SQLITE_DIR"
 )
 
 // Config holds runtime settings.
@@ -34,6 +35,9 @@ type Config struct {
 	Dir string
 	// InitialURI, when set, is offered as the connection named "default".
 	InitialURI string
+	// SQLiteDir is the only directory SQLite connections may use. Empty
+	// disables SQLite connections.
+	SQLiteDir string
 	// Debug enables debug logging.
 	Debug bool
 	// AllowRegistration lets visitors create accounts that an admin approves.
@@ -89,6 +93,7 @@ func FromEnv() (Config, error) {
 		NoDelete:          os.Getenv(envNoDel) == "1",
 		AllowRegistration: os.Getenv(envReg) != "0",
 		SecretKey:         os.Getenv(envKey),
+		SQLiteDir:         os.Getenv(envSQLite),
 		PublicURL:         strings.TrimRight(os.Getenv(envPublic), "/"),
 		BaseURL:           getenv(envBase, "/"),
 		HealthPath:        getenv(envHealth, "/status"),

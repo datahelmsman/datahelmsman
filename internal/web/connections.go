@@ -15,7 +15,7 @@ import (
 // service decides who may do that, so they skip the "may use" check.
 func managesConnection(pattern string) bool {
 	switch pattern {
-	case "PUT /c/{conn}", "DELETE /c/{conn}", "GET /c/{conn}/edit":
+	case "PUT /c/{conn}", "DELETE /c/{conn}", "GET /c/{conn}/edit", "DELETE /c/{conn}/file":
 		return true
 	}
 	return false
@@ -43,7 +43,7 @@ func (s *Server) connectionRows(views []service.ConnectionView) []ui.ConnectionR
 	rows := make([]ui.ConnectionRow, 0, len(views))
 	for _, view := range views {
 		row := ui.ConnectionRow{
-			ID: view.ID, Name: view.Name, URI: view.Redacted(), ReadOnly: view.ReadOnly, Shared: view.Shared,
+			ID: view.ID, Kind: view.EffectiveKind(), Name: view.Name, URI: view.Redacted(), ReadOnly: view.ReadOnly, Shared: view.Shared,
 			Fixed: view.Fixed, Owner: view.OwnerEmail, Mine: view.Mine,
 		}
 		base := strings.TrimSuffix(s.connURL(view.ID), "/")
@@ -52,6 +52,9 @@ func (s *Server) connectionRows(views []service.ConnectionView) []ui.ConnectionR
 		}
 		if !s.opts.ReadOnly && !s.opts.NoDelete && view.CanDelete {
 			row.DeleteAction = base
+			if view.EffectiveKind() == config.KindSQLite && !view.ReadOnly {
+				row.DeleteFileAction = base + "/file"
+			}
 		}
 		rows = append(rows, row)
 	}
@@ -59,12 +62,19 @@ func (s *Server) connectionRows(views []service.ConnectionView) []ui.ConnectionR
 }
 
 func (s *Server) addConnection(w http.ResponseWriter, r *http.Request) {
-	err := s.backend.AddConnection(s.principal(r), config.Connection{
+	connection := config.Connection{
+		Kind:     r.PostFormValue("kind"),
 		Name:     strings.TrimSpace(r.PostFormValue("name")),
 		URI:      strings.TrimSpace(r.PostFormValue("uri")),
 		ReadOnly: r.PostFormValue("read_only") != "",
 		Shared:   r.PostFormValue("shared") != "",
-	})
+	}
+	var err error
+	if connection.Kind == config.KindSQLite && r.PostFormValue("create") != "" {
+		err = s.backend.CreateSQLiteDatabase(s.principal(r), connection)
+	} else {
+		err = s.backend.AddConnection(s.principal(r), connection)
+	}
 	s.finish(w, r, err, "", "", "", s.url("/"), s.url("/"), "Connection saved!")
 }
 
@@ -103,7 +113,7 @@ func (s *Server) editConnectionPage(w http.ResponseWriter, r *http.Request) {
 			elem.H1(nil, elem.Text("Edit connection "+view.Name)),
 			elem.P(nil, elem.Text("Current server: "+view.Redacted())),
 			ui.ErrorSlot(),
-			ui.ConnectionForm("put", action, view.Name, view.ReadOnly, view.Shared),
+			ui.ConnectionForm("put", action, view.Name, view.EffectiveKind(), view.ReadOnly, view.Shared),
 		))
 		return
 	}

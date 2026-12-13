@@ -32,3 +32,40 @@ func TestStoreRoundTrip(t *testing.T) {
 		t.Fatalf("Delete() = %v %v", deleted, err)
 	}
 }
+
+func TestConnectionKinds(t *testing.T) {
+	good := []Connection{
+		{Name: "pg", Kind: KindPostgres, URI: "postgres://u:pw@h:5432/db"},
+		{Name: "pg2", Kind: KindPostgres, URI: "postgresql://u@h/db"},
+		{Name: "lite", Kind: KindSQLite, URI: "app.db"},
+		{Name: "lite2", Kind: KindSQLite, URI: "team/app.db"},
+	}
+	for _, c := range good {
+		if err := c.Validate(); err != nil {
+			t.Errorf("%+v: %v", c, err)
+		}
+	}
+	bad := []Connection{
+		{Name: "x", Kind: KindPostgres, URI: "mongodb://h"},
+		{Name: "x", Kind: KindMongo, URI: "postgres://h"},
+		{Name: "x", Kind: "oracle", URI: "oracle://h"},
+		{Name: "x", Kind: KindSQLite, URI: ""},
+		{Name: "x", Kind: KindSQLite, URI: "../app.db"},
+		{Name: "x", Kind: KindSQLite, URI: "a/../../app.db"},
+		{Name: "x", Kind: KindSQLite, URI: "/etc/passwd"},
+		{Name: "x", Kind: KindSQLite, URI: "file:app.db?mode=memory"},
+		{Name: "x", Kind: KindSQLite, URI: "a\\b.db"},
+		{Name: "x", Kind: KindSQLite, URI: "a//b.db"},
+	}
+	for _, c := range bad {
+		if c.Validate() == nil {
+			t.Errorf("%+v: want an error", c)
+		}
+	}
+	if (Connection{Name: "pg", Kind: KindPostgres, URI: "postgres://u:pw@h/db"}).Redacted() == "postgres://u:pw@h/db" {
+		t.Error("postgres password not redacted")
+	}
+	if (Connection{}).EffectiveKind() != KindMongo || !IsSQL(KindSQLite) || IsSQL("") || IsSQL(KindMongo) {
+		t.Error("kind helpers")
+	}
+}

@@ -71,3 +71,41 @@ nav .brand { font-weight: 700; }
 .narrow { max-width: 26rem; }
 .narrow form { flex-direction: column; align-items: stretch; }
 td.actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+
+/* SQL workspace (table-oriented UI, loosely after DataGrip) */
+.sql-workspace { display: grid; grid-template-columns: 17rem 1fr; grid-template-rows: 1fr auto; gap: 0 1rem; min-height: 60vh; }
+.sql-explorer { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; overflow: auto; }
+.sql-explorer summary { cursor: pointer; font-weight: 600; margin-top: .5rem; }
+.sql-tree { border: 0; background: none; margin: .25rem 0 0; }
+.sql-tree li { border: 0; padding: .15rem .25rem; font-family: var(--mono); font-size: .85rem; }
+.sql-main { min-width: 0; }
+.sql-status { grid-column: 1 / -1; margin-top: .75rem; color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); padding-top: .4rem; }
+.sql-head h1 { margin: 0 0 .5rem; font-family: var(--mono); font-size: 1.15rem; }
+.sql-tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: .75rem; }
+.sql-tab { padding: .35rem .8rem; color: var(--muted); border-bottom: 2px solid transparent; }
+.sql-tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.sql-filterbar { display: flex; gap: .75rem; align-items: end; flex-wrap: wrap; margin-bottom: .5rem; }
+.sql-filter { display: flex; flex-direction: column; flex: 1 1 18rem; font-size: .75rem; color: var(--muted); }
+.sql-filter input { font-family: var(--mono); width: 100%; box-sizing: border-box; }
+.sql-paging { display: flex; gap: 1rem; align-items: center; margin: .25rem 0 .5rem; color: var(--muted); font-size: .85rem; }
+.sql-scroll { overflow: auto; max-height: 70vh; }
+.sql-scroll th small { font-weight: 400; text-transform: none; color: var(--muted); }
+.sql-null { color: var(--muted); font-style: italic; }
+.sql-binary { color: var(--muted); }
+.sql-ddl { background: var(--code); padding: .75rem 1rem; border-radius: 8px; overflow: auto; font-family: var(--mono); font-size: .85rem; }
+[role=alert] { color: var(--danger); background: var(--danger-bg); padding: .5rem .75rem; border-radius: 6px; }
+.sql-record td { vertical-align: top; white-space: normal; }
+.sql-input { width: 100%; box-sizing: border-box; min-width: 24rem; }
+.sql-check { margin-left: .75rem; font-size: .8rem; color: var(--muted); }
+.sql-readonly { margin: 0; font-family: var(--mono); white-space: pre-wrap; }
+.sql-buttons { display: flex; gap: 1rem; align-items: center; margin: .75rem 0; }
+.sql-nav { margin: .5rem 0; font-weight: 600; }
+.sql-console { font-family: var(--mono); min-height: 12rem; }
+.sql-result { margin: 1rem 0; border-left: 3px solid var(--line); padding-left: .75rem; }
+.sql-statement { margin: 0 0 .25rem; background: var(--code); padding: .4rem .6rem; border-radius: 6px; overflow: auto; font-family: var(--mono); font-size: .85rem; }
+.hint { color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+.sql-confirm { border: 1px solid var(--danger); border-radius: 8px; padding: .5rem 1rem; margin: 1rem 0; }
+.sql-title { display: flex; align-items: center; gap: 1rem; }
+.sql-title button { margin-left: auto; }
+.sql-dump { margin-left: auto; font-size: .85rem; color: var(--muted); }
+.sql-title .sql-dump + button { margin-left: 0; }

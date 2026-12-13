@@ -10,6 +10,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/mongo"
 	"github.com/datahelmsman/datahelmsman/internal/secret"
+	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/store"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 )
@@ -17,11 +18,17 @@ import (
 // ErrUnknownConnection reports a connection name that is not configured.
 var ErrUnknownConnection = errors.New("unknown connection")
 
+// ErrWrongKind reports an operation on a connection of another engine kind,
+// for example a document view of a PostgreSQL connection.
+var ErrWrongKind = errors.New("connection has a different kind")
+
 // Pool lazily connects to the configured servers and reuses the clients.
 type Pool struct {
 	mu          sync.Mutex
 	connections []config.Connection
 	clients     map[string]*mongo.Client
+	sqlDBs      map[string]*sqldb.DB
+	sqliteDir   string
 	pageSize    int64
 	store       *store.Store
 	box         *secret.Box
@@ -49,6 +56,7 @@ func NewPool(connections []config.Connection, pageSize int64) *Pool {
 	return &Pool{
 		connections: connections,
 		clients:     make(map[string]*mongo.Client),
+		sqlDBs:      make(map[string]*sqldb.DB),
 		pageSize:    pageSize,
 		tasks:       tasks.NewRegistry(nil),
 		background:  background,
@@ -84,10 +92,59 @@ func (p *Pool) snapshot() []config.Connection {
 	return append([]config.Connection(nil), p.connections...)
 }
 
+// SetSQLiteDir enables SQLite connections inside dir.
+func (p *Pool) SetSQLiteDir(dir string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sqliteDir = dir
+}
+
 // Ping connects to the named server if needed and verifies it responds.
 func (p *Pool) Ping(ctx context.Context, name string) error {
+	if config.IsSQL(p.connection(name).Kind) {
+		db, err := p.sqlDB(ctx, name)
+		if err != nil {
+			return err
+		}
+		return db.Ping(ctx)
+	}
 	_, err := p.client(ctx, name)
 	return err
+}
+
+// ConnectionKind returns the engine kind of a connection ("" if unknown).
+func (p *Pool) ConnectionKind(id string) string {
+	c := p.connection(id)
+	if c.ID == "" {
+		return ""
+	}
+	return c.EffectiveKind()
+}
+
+// sqlDB returns the open SQL connection, opening it on first use.
+func (p *Pool) sqlDB(ctx context.Context, id string) (*sqldb.DB, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if db, ok := p.sqlDBs[id]; ok {
+		return db, nil
+	}
+	for _, connection := range p.connections {
+		if connection.ID != id {
+			continue
+		}
+		if !config.IsSQL(connection.Kind) {
+			return nil, fmt.Errorf("%w: %q is not a SQL connection", ErrWrongKind, connection.Name)
+		}
+		db, err := sqldb.Open(ctx, connection.Kind, connection.URI, sqldb.Options{
+			ReadOnly: connection.ReadOnly, SQLiteDir: p.sqliteDir,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("connection %q: %w", connection.Name, err)
+		}
+		p.sqlDBs[id] = db
+		return db, nil
+	}
+	return nil, fmt.Errorf("%w: %q", ErrUnknownConnection, id)
 }
 
 func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
@@ -99,6 +156,9 @@ func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
 	for _, connection := range p.connections {
 		if connection.ID != name {
 			continue
+		}
+		if config.IsSQL(connection.Kind) {
+			return nil, fmt.Errorf("%w: %q is not a MongoDB connection", ErrWrongKind, connection.Name)
 		}
 		client, err := mongo.Connect(ctx, connection.URI)
 		if err != nil {
@@ -122,6 +182,12 @@ func (p *Pool) Close(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("close %q: %w", name, err))
 		}
 		delete(p.clients, name)
+	}
+	for id, db := range p.sqlDBs {
+		if err := db.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("close %q: %w", id, err))
+		}
+		delete(p.sqlDBs, id)
 	}
 	return errors.Join(errs...)
 }
