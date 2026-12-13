@@ -85,6 +85,12 @@ type CollectionPage struct {
 	Manage elem.Node
 	// ActionLabel is "Edit" or "View" depending on read-only mode.
 	ActionLabel string
+	// Table selects the table view; the default is the document view.
+	Table bool
+	// Docs holds the documents of the page for the document view.
+	Docs []DocCard
+	// DocumentsURL and TableURL switch between the two views.
+	DocumentsURL, TableURL string
 }
 
 var searchTypes = []struct{ Value, Label string }{
@@ -130,6 +136,9 @@ func searchForm(page CollectionPage) elem.Node {
 		elem.Label(attrs.Props{attrs.For: "runAggregate"}, elem.Text("Aggregate")),
 		elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Find")),
 	}
+	if page.Table {
+		children = append(children, elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "view", attrs.Value: "table"}))
+	}
 	for column, direction := range form.Sort {
 		children = append(children, elem.Input(attrs.Props{
 			attrs.Type: "hidden", attrs.Name: "sort[" + column + "]", attrs.Value: strconv.Itoa(direction),
@@ -152,19 +161,50 @@ func Results(page CollectionPage) elem.Node {
 		children = append(children, elem.P(attrs.Props{attrs.Role: "alert"}, elem.Text(page.Error)))
 	} else {
 		children = append(children,
-			elem.P(nil, elem.Text(strconv.FormatInt(page.Count, 10)+" documents"+rangeText(page))),
-			table(page),
+			elem.Div(attrs.Props{attrs.Class: "viewbar"},
+				elem.Span(nil, elem.Text(strconv.FormatInt(page.Count, 10)+" documents"+rangeText(page))),
+				viewSwitch(page)),
+			resultBody(page),
 			pager(page),
 		)
 	}
 	return elem.Div(attrs.Props{attrs.ID: "results"}, children...)
 }
 
+func viewSwitch(page CollectionPage) elem.Node {
+	link := func(label, url string, active bool) elem.Node {
+		props := attrs.Props{attrs.Href: url, htmx.HXGet: url, htmx.HXTarget: "#results", htmx.HXPushURL: "true"}
+		if active {
+			props[attrs.Class] = "active"
+			props["aria-current"] = "true"
+		}
+		return elem.A(props, elem.Text(label))
+	}
+	return elem.Span(attrs.Props{attrs.Class: "viewswitch"},
+		link("Documents", page.DocumentsURL, !page.Table), link("Table", page.TableURL, page.Table))
+}
+
+func resultBody(page CollectionPage) elem.Node {
+	if page.Table {
+		return table(page)
+	}
+	cards := make([]elem.Node, 0, len(page.Docs))
+	for _, doc := range page.Docs {
+		children := []elem.Node{doc.Body}
+		if doc.Href != "" {
+			children = append(children, elem.A(attrs.Props{attrs.Href: doc.Href, attrs.Class: "mdoc-edit"}, elem.Text(page.ActionLabel)))
+		}
+		cards = append(cards, elem.Div(attrs.Props{attrs.ID: doc.ID, attrs.Class: "mcard"}, children...))
+	}
+	return elem.Div(attrs.Props{attrs.Class: "mcards"}, cards...)
+}
+
 func rangeText(page CollectionPage) string {
-	if len(page.Rows) == 0 {
+	shown := max(len(page.Rows), len(page.Docs))
+	if shown == 0 {
 		return ""
 	}
-	return ", showing " + strconv.FormatInt(page.Skip+1, 10) + "–" + strconv.FormatInt(page.Skip+int64(len(page.Rows)), 10)
+	return ", showing " + strconv.FormatInt(page.Skip+1, 10) + "–" + strconv.FormatInt(page.Skip+int64(shown), 10)
 }
 
 func table(page CollectionPage) elem.Node {

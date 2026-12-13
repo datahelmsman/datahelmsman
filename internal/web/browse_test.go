@@ -80,7 +80,7 @@ func TestCollectionViewRendersRowsSortAndPaging(t *testing.T) {
 	}}
 	c := newClient(t, backend, web.Options{})
 
-	response, body := c.get("/c/dev/db/app/things?sort%5BtestItem%5D=-1&skip=2&query=%7BtestItem%3A1%7D&runAggregate=on&key=k&value=v&type=n")
+	response, body := c.get("/c/dev/db/app/things?view=table&sort%5BtestItem%5D=-1&skip=2&query=%7BtestItem%3A1%7D&runAggregate=on&key=k&value=v&type=n")
 	expectStatus(t, response, http.StatusOK)
 
 	if want := (service.DocumentsRequest{Key: "k", Value: "v", Type: "n", Query: "{testItem:1}", Aggregate: true, Sort: bson.D{{Key: "testItem", Value: int32(-1)}}, Skip: 2}); fmt.Sprint(seen) != fmt.Sprint(want) {
@@ -126,5 +126,36 @@ func TestCollectionViewShowsBadQueryAsError(t *testing.T) {
 	expectStatus(t, response, http.StatusBadRequest)
 	if !strings.Contains(body, "unexpected") || !strings.Contains(body, `id="results"`) {
 		t.Fatalf("body = %s", body)
+	}
+}
+
+func TestCollectionDefaultsToDocumentView(t *testing.T) {
+	backend := fakeBackend{documents: func(service.DocumentsRequest) (service.DocumentsResult, error) {
+		return service.DocumentsResult{
+			Items: []bson.Raw{rawDoc(t, bson.D{
+				{Key: "_id", Value: int32(1)}, {Key: "name", Value: "<Ada>"},
+				{Key: "profile", Value: bson.D{{Key: "lang", Value: "en"}, {Key: "tags", Value: bson.A{"a", "b"}}}},
+			})},
+			Count: 1, Limit: 20,
+		}, nil
+	}}
+	c := newClient(t, backend, web.Options{})
+	response, body := c.get("/c/dev/db/app/things")
+	expectStatus(t, response, http.StatusOK)
+	for _, want := range []string{
+		`class="mcard"`, `<span class="mkey">name</span>`, `&lt;Ada&gt;`, // escaped
+		`<details class="mgroup"><summary><span class="mkey">profile</span>: <span class="mtype">Object (2 fields)</span>`,
+		`Array (2)`, `view=table`, `1 documents, showing 1–1`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in %s", want, body)
+		}
+	}
+	if strings.Contains(body, "<th") && strings.Contains(body, `data-column=`) {
+		t.Error("the document view must not render the table")
+	}
+	_, table := c.get("/c/dev/db/app/things?view=table")
+	if !strings.Contains(table, `data-column="name"`) || strings.Contains(table, `class="mcard"`) {
+		t.Error("view=table must render the table")
 	}
 }

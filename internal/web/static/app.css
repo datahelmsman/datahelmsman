@@ -109,3 +109,25 @@ td.actions { display: flex; gap: .4rem; flex-wrap: wrap; }
 .sql-title button { margin-left: auto; }
 .sql-dump { margin-left: auto; font-size: .85rem; color: var(--muted); }
 .sql-title .sql-dump + button { margin-left: 0; }
+
+/* Mongo document view (after MongoDB Compass) */
+.viewbar { display: flex; justify-content: space-between; align-items: center; margin: .5rem 0; color: var(--muted); }
+.viewswitch a { display: inline-block; padding: .2rem .7rem; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.viewswitch a:first-child { border-radius: 6px 0 0 6px; }
+.viewswitch a:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.viewswitch a.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+.mcards { display: flex; flex-direction: column; gap: .6rem; }
+.mcard { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .9rem; }
+.mcard:hover { border-color: var(--accent); }
+.mdoc { font-family: var(--mono); font-size: .85rem; line-height: 1.55; }
+.mdoc .mchildren { margin-left: 1.2rem; border-left: 1px solid var(--line); padding-left: .8rem; }
+.mdoc summary { cursor: pointer; }
+.mdoc .mkey { color: var(--muted); }
+.mdoc .mtype, .mdoc .mmore { color: var(--muted); font-style: italic; }
+.mdoc .mval { overflow-wrap: anywhere; }
+.mdoc .syn-string { color: #7ec27e; }
+.mdoc .syn-number { color: #6cb6ff; }
+.mdoc .syn-bool { color: #e5a14a; }
+.mdoc .syn-null { color: var(--muted); }
+.mdoc .syn-type { color: #c792ea; }
+.mdoc-edit { position: absolute; top: .5rem; right: .8rem; font-size: .8rem; }
