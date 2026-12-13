@@ -125,7 +125,7 @@ func (d *DB) Console(ctx context.Context, request ConsoleRequest) (ConsoleResult
 
 	var run runner = conn
 	if readOnly {
-		tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		tx, err := conn.BeginTx(ctx, d.readOnlyTx(sql.LevelDefault))
 		if err != nil {
 			return ConsoleResult{}, fmt.Errorf("begin read-only transaction: %w", err)
 		}
@@ -136,7 +136,7 @@ func (d *DB) Console(ctx context.Context, request ConsoleRequest) (ConsoleResult
 	if request.CheckOnly {
 		for _, statement := range statements {
 			result := StatementResult{Text: statement.Text, Kind: statement.Kind.String(), Warnings: statement.Warnings, Affected: -1}
-			if err := checkSyntax(ctx, conn, statement.Text); err != nil {
+			if err := d.checkSyntax(ctx, conn, statement.Text); err != nil {
 				result.Err = err.Error()
 			} else {
 				result.Checked = true
@@ -153,7 +153,7 @@ func (d *DB) Console(ctx context.Context, request ConsoleRequest) (ConsoleResult
 		if changesContext(statement.Kind) {
 			break
 		}
-		if err := checkSyntax(ctx, conn, statement.Text); err != nil {
+		if err := d.checkSyntax(ctx, conn, statement.Text); err != nil {
 			result := StatementResult{Text: statement.Text, Kind: statement.Kind.String(), Affected: -1, Err: err.Error()}
 			out.Results = []StatementResult{result}
 			return out, nil
@@ -186,9 +186,19 @@ func forbidsDelete(statement sqlcheck.Statement) bool {
 }
 
 // checkSyntax asks the server to parse a statement without running it.
-func checkSyntax(ctx context.Context, conn *sql.Conn, text string) error {
+// Errors that only say the engine cannot prepare this kind of statement are
+// not syntax errors and are ignored.
+func (d *DB) checkSyntax(ctx context.Context, conn *sql.Conn, text string) error {
+	if custom, ok := d.dialect.(interface {
+		checkSyntax(context.Context, *sql.Conn, string) error
+	}); ok {
+		return custom.checkSyntax(ctx, conn, text)
+	}
 	prepared, err := conn.PrepareContext(ctx, text)
 	if err != nil {
+		if skipper, ok := d.dialect.(interface{ skipSyntaxError(error) bool }); ok && skipper.skipSyntaxError(err) {
+			return nil
+		}
 		return err
 	}
 	return prepared.Close()

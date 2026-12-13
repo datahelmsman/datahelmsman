@@ -99,6 +99,12 @@ func Open(ctx context.Context, kind, target string, opts Options) (*DB, error) {
 	case "postgres":
 		db.dialect = postgresDialect{}
 		db.sql, err = openPostgres(target, opts)
+	case "mysql", "mariadb":
+		db.dialect = mysqlDialect{maria: kind == "mariadb"}
+		db.sql, err = openMySQL(target, opts, kind == "mariadb")
+	case "mssql":
+		db.dialect = mssqlDialect{}
+		db.sql, err = openMSSQL(target)
 	default:
 		return nil, fmt.Errorf("%w: %q", ErrUnsupportedKind, kind)
 	}
@@ -183,7 +189,7 @@ func (d *DB) readOnly(ctx context.Context, fn func(Querier) error) error {
 	if d.read != nil {
 		return fn(d.read)
 	}
-	tx, err := d.sql.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := d.sql.BeginTx(ctx, d.readOnlyTx(sql.LevelDefault))
 	if err != nil {
 		return fmt.Errorf("begin read-only transaction: %w", err)
 	}
@@ -191,11 +197,26 @@ func (d *DB) readOnly(ctx context.Context, fn func(Querier) error) error {
 	return fn(tx)
 }
 
+// readOnlyTx returns the transaction options for reading. Engines without
+// read-only transactions (SQL Server) get an ordinary one; callers always
+// roll it back, and write statements are refused before they get that far.
+func (d *DB) readOnlyTx(isolation sql.IsolationLevel) *sql.TxOptions {
+	_, unsupported := d.dialect.(interface{ noReadOnlyTx() })
+	return &sql.TxOptions{ReadOnly: !unsupported, Isolation: isolation}
+}
+
 // ValidateTarget checks a connection location for kinds with rules beyond
 // plain syntax, so a bad URI is refused when it is saved, not when used.
 func ValidateTarget(kind, target string) error {
-	if kind == "postgres" {
+	switch kind {
+	case "postgres":
 		_, err := pgxParse(target, false)
+		return err
+	case "mysql", "mariadb":
+		_, err := mysqlParse(target, false, kind == "mariadb")
+		return err
+	case "mssql":
+		_, err := mssqlParse(target)
 		return err
 	}
 	return nil
@@ -203,4 +224,6 @@ func ValidateTarget(kind, target string) error {
 
 // KindHasDatabases reports whether servers of this kind host several
 // databases that can be listed, created and dropped.
-func KindHasDatabases(kind string) bool { return kind == "postgres" }
+func KindHasDatabases(kind string) bool {
+	return kind == "postgres" || kind == "mysql" || kind == "mariadb" || kind == "mssql"
+}

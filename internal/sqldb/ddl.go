@@ -60,7 +60,7 @@ func ValidName(name string) error {
 	return nil
 }
 
-var typeShape = regexp.MustCompile(`^([A-Za-z][A-Za-z ]*?)\s*(\(\s*\d{1,5}\s*(,\s*\d{1,5}\s*)?\))?\s*(\[\])?$`)
+var typeShape = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9 ]*?)\s*(\(\s*(\d{1,5}|[Mm][Aa][Xx])\s*(,\s*\d{1,5}\s*)?\))?\s*(\[\])?$`)
 
 // CheckType validates a column type against the dialect's list and returns
 // its normalised text.
@@ -80,10 +80,10 @@ func CheckType(dialect Dialect, text string) (string, error) {
 	if !found {
 		return "", fmt.Errorf("%w: type %q is not offered for this database", ErrBadSpec, base)
 	}
-	if match[4] != "" && dialect.Kind() != "postgres" {
+	if match[5] != "" && dialect.Kind() != "postgres" {
 		return "", fmt.Errorf("%w: array types are only available in PostgreSQL", ErrBadSpec)
 	}
-	return base + strings.ReplaceAll(match[2], " ", "") + match[4], nil
+	return base + strings.ToLower(strings.ReplaceAll(match[2], " ", "")) + match[5], nil
 }
 
 var numberLiteral = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
@@ -105,7 +105,11 @@ func defaultSQL(dialect Dialect, text string) (string, error) {
 	if strings.ContainsRune(text, 0) {
 		return "", fmt.Errorf("%w: default contains a NUL character", ErrBadSpec)
 	}
-	return "'" + strings.ReplaceAll(text, "'", "''") + "'", nil
+	prefix := ""
+	if p, ok := dialect.(interface{ stringLiteralPrefix() string }); ok {
+		prefix = p.stringLiteralPrefix()
+	}
+	return prefix + "'" + strings.ReplaceAll(text, "'", "''") + "'", nil
 }
 
 // BuildCreateTable renders the CREATE TABLE statement for spec without

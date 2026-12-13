@@ -70,6 +70,27 @@ func revisionOf(values []any) string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
+// selectList is the column list of row reads. Engines whose driver cannot
+// hand some column types over as text convert them in the query.
+func (d *DB) selectList(info TableInfo) string {
+	if custom, ok := d.dialect.(interface{ selectList(TableInfo) string }); ok {
+		return custom.selectList(info)
+	}
+	return "*"
+}
+
+// lockedSelect reads the row for condition and locks it until the end of the
+// transaction.
+func (d *DB) lockedSelect(info TableInfo, condition string) string {
+	table := d.dialect.QuoteTable(info.Table.Schema, info.Table.Name)
+	if custom, ok := d.dialect.(interface {
+		lockedSelect(string, string, string) string
+	}); ok {
+		return custom.lockedSelect(d.selectList(info), table, condition)
+	}
+	return "SELECT " + d.selectList(info) + " FROM " + table + " WHERE " + condition + d.dialect.LockSuffix()
+}
+
 // keyCondition builds "pk1 = $n AND pk2 = $n+1" for the given key, which must
 // contain exactly the primary key columns. start is the first placeholder.
 func (d *DB) keyCondition(info TableInfo, key map[string]string, start int) (string, []any, error) {
@@ -88,7 +109,11 @@ func (d *DB) keyCondition(info TableInfo, key map[string]string, start int) (str
 			return "", nil, fmt.Errorf("%w: key lacks column %q", ErrNotFound, column.Name)
 		}
 		parts = append(parts, d.dialect.QuoteIdent(column.Name)+" = "+d.dialect.Placeholder(start+index))
-		args = append(args, value)
+		if convert, ok := d.dialect.(interface{ keyArg(Column, string) any }); ok {
+			args = append(args, convert.keyArg(column, value))
+		} else {
+			args = append(args, value)
+		}
 	}
 	return strings.Join(parts, " AND "), args, nil
 }
@@ -103,7 +128,7 @@ func (d *DB) Row(ctx context.Context, schema, table string, key map[string]strin
 	if err != nil {
 		return Row{}, err
 	}
-	rows, err := d.sql.QueryContext(ctx, "SELECT * FROM "+d.dialect.QuoteTable(schema, table)+" WHERE "+condition, args...)
+	rows, err := d.sql.QueryContext(ctx, "SELECT "+d.selectList(info)+" FROM "+d.dialect.QuoteTable(schema, table)+" WHERE "+condition, args...)
 	if err != nil {
 		return Row{}, fmt.Errorf("load row: %w", err)
 	}
@@ -203,6 +228,9 @@ func (d *DB) Insert(ctx context.Context, schema, table string, values map[string
 		marks = append(marks, d.dialect.Placeholder(len(args)))
 	}
 	statement := "INSERT INTO " + d.dialect.QuoteTable(schema, table) + " DEFAULT VALUES"
+	if empty, ok := d.dialect.(interface{ emptyInsert(string) string }); ok {
+		statement = empty.emptyInsert(d.dialect.QuoteTable(schema, table))
+	}
 	if len(names) > 0 {
 		statement = "INSERT INTO " + d.dialect.QuoteTable(schema, table) + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ")"
 	}
@@ -268,7 +296,7 @@ func (d *DB) checkRevision(ctx context.Context, tx *sql.Tx, info TableInfo, key 
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT * FROM "+d.dialect.QuoteTable(info.Table.Schema, info.Table.Name)+" WHERE "+condition+d.dialect.LockSuffix(), args...)
+	rows, err := tx.QueryContext(ctx, d.lockedSelect(info, condition), args...)
 	if err != nil {
 		return fmt.Errorf("lock row: %w", err)
 	}

@@ -39,7 +39,13 @@ func Fragment(text string, opts Options, order bool) error {
 		return fmt.Errorf("%w: %w", ErrFragment, err)
 	}
 	depth := 0
+	previous := ""
 	for _, token := range tokens {
+		if token.Kind == Space {
+			continue
+		}
+		before := previous
+		previous = strings.ToUpper(token.Text)
 		switch token.Kind {
 		case Comment:
 			return fmt.Errorf("%w: comments", ErrFragment)
@@ -59,6 +65,9 @@ func Fragment(text string, opts Options, order bool) error {
 			upper := strings.ToUpper(token.Text)
 			if forbidden[upper] {
 				return fmt.Errorf("%w: %s", ErrFragment, upper)
+			}
+			if upper == "VALUE" && before == "NEXT" { // NEXT VALUE FOR advances a sequence
+				return fmt.Errorf("%w: NEXT VALUE", ErrFragment)
 			}
 			if order && depth == 0 && shapeWords[upper] {
 				return fmt.Errorf("%w: %s", ErrFragment, upper)

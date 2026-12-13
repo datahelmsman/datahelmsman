@@ -102,6 +102,19 @@ func TestDerivedConnectionKeepsCredentialsAndChangesDatabase(t *testing.T) {
 			t.Fatalf("derived: %+v", view.Connection)
 		}
 	}
+	// SQL Server names the database in a query option; the path is an instance.
+	if err := pool.AddConnection(alice, config.Connection{Kind: config.KindMSSQL, Name: "ms", URI: "sqlserver://u:pw@h:1433/INST?database=one&encrypt=disable"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.AddDerivedConnection(alice, idOf(t, pool, alice, "ms"), "two"); err != nil {
+		t.Fatal(err)
+	}
+	msDerived := idOf(t, pool, alice, "ms - two")
+	for _, view := range pool.VisibleConnections(alice) {
+		if view.ID == msDerived && view.URI != "sqlserver://u:pw@h:1433/INST?database=two&encrypt=disable" {
+			t.Fatalf("derived sqlserver: %s", view.URI)
+		}
+	}
 	if err := pool.AddDerivedConnection(bob, id, "x"); !errors.Is(err, service.ErrUnknownConnection) {
 		t.Fatalf("stranger: %v", err)
 	}

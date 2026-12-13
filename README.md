@@ -2,11 +2,11 @@
 
 Web admin UI for MongoDB and SQL databases as a single Go binary (no cgo),
 with users, roles and per-user or shared connections. MongoDB gets a document
-view; PostgreSQL and SQLite get a table view with SQL console, structure
-editor and dump (MySQL/MariaDB, MSSQL and Valkey/Redis are planned). See
+view; PostgreSQL, MySQL, MariaDB, SQL Server and SQLite get a table view with
+SQL console, structure editor and dump (Valkey/Redis is planned). See
 `architecture.md`.
 
-    task dev:stack:up   # development servers: MongoDB x3, PostgreSQL
+    task dev:stack:up   # development servers: MongoDB x3, PostgreSQL, MySQL, MariaDB, SQL Server
     task ci             # lint, test, build
     DATACRAFT_PUBLIC_URL=http://localhost:8081 ./bin/datacraft
 

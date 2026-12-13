@@ -37,6 +37,10 @@ func TestConnectionKinds(t *testing.T) {
 	good := []Connection{
 		{Name: "pg", Kind: KindPostgres, URI: "postgres://u:pw@h:5432/db"},
 		{Name: "pg2", Kind: KindPostgres, URI: "postgresql://u@h/db"},
+		{Name: "my", Kind: KindMySQL, URI: "mysql://u:pw@h:3306/db"},
+		{Name: "maria", Kind: KindMariaDB, URI: "mariadb://u@h/db"},
+		{Name: "ms", Kind: KindMSSQL, URI: "sqlserver://u:pw@h:1433?database=db"},
+		{Name: "ms2", Kind: KindMSSQL, URI: "mssql://u@h"},
 		{Name: "lite", Kind: KindSQLite, URI: "app.db"},
 		{Name: "lite2", Kind: KindSQLite, URI: "team/app.db"},
 	}
@@ -49,6 +53,8 @@ func TestConnectionKinds(t *testing.T) {
 		{Name: "x", Kind: KindPostgres, URI: "mongodb://h"},
 		{Name: "x", Kind: KindMongo, URI: "postgres://h"},
 		{Name: "x", Kind: "oracle", URI: "oracle://h"},
+		{Name: "x", Kind: KindMySQL, URI: "postgres://h/db"},
+		{Name: "x", Kind: KindMSSQL, URI: "mysql://h/db"},
 		{Name: "x", Kind: KindSQLite, URI: ""},
 		{Name: "x", Kind: KindSQLite, URI: "../app.db"},
 		{Name: "x", Kind: KindSQLite, URI: "a/../../app.db"},

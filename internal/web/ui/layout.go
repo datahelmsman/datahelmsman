@@ -200,6 +200,9 @@ func PingResult(err error) elem.Node {
 var kindHints = []struct{ Kind, Label, Placeholder string }{
 	{"mongo", "MongoDB", "mongodb://user:password@host:27017/?authSource=admin"},
 	{"postgres", "PostgreSQL", "postgres://user:password@host:5432/dbname?sslmode=disable"},
+	{"mysql", "MySQL", "mysql://user:password@host:3306/dbname"},
+	{"mariadb", "MariaDB", "mariadb://user:password@host:3306/dbname"},
+	{"mssql", "SQL Server", "sqlserver://user:password@host:1433?database=dbname&encrypt=true"},
 	{"sqlite", "SQLite", "file name inside the SQLite directory, e.g. app.db"},
 }
 

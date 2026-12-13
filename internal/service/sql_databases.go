@@ -96,7 +96,13 @@ func (p *Pool) AddDerivedConnection(pr Principal, sourceID, database string) err
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
-	parsed.Path, parsed.RawPath = "/"+database, ""
+	if source.Kind == config.KindMSSQL { // the database is a query option, the path names an instance
+		query := parsed.Query()
+		query.Set("database", database)
+		parsed.RawQuery = query.Encode()
+	} else {
+		parsed.Path, parsed.RawPath = "/"+database, ""
+	}
 	return p.AddConnection(pr, config.Connection{
 		Kind: source.Kind, Name: source.Name + " - " + database, URI: parsed.String(), ReadOnly: source.ReadOnly,
 	})

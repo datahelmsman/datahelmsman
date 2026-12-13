@@ -224,7 +224,7 @@ single-password mode any more.
 ## SQL databases
 
 Connections have a *kind*: `mongo` (also the value of connections saved before
-SQL existed), `postgres`, `sqlite`. `/c/{id}/` shows the document view for
+SQL existed), `postgres`, `mysql`, `mariadb`, `mssql`, `sqlite`. `/c/{id}/` shows the document view for
 Mongo and a separate table workspace for SQL kinds; the two never share a page,
 handler or component. Sharing, ownership, sealed URIs and the read-only flag
 work the same for every kind. Operations on a connection of the wrong kind give
@@ -234,14 +234,28 @@ work the same for every kind. Operations on a connection of the wrong kind give
 the tables are only known at run time and the interesting parts are catalogs,
 quoting, paging and DDL, which gorm hides. sqlx adds struct scanning, which a
 generic grid does not use. So `internal/sqldb` uses `database/sql` with the
-pure-Go drivers `pgx` (stdlib) and `modernc.org/sqlite`, plus a small
-`Dialect` interface per engine: catalog queries, identifier quoting, paging,
-column types, DDL for new tables and the dump. Planned next: MySQL/MariaDB
-(`go-sql-driver/mysql`) and MSSQL (`go-mssqldb`), both pure Go as well.
+pure-Go drivers `pgx` (stdlib), `go-sql-driver/mysql` (MySQL and MariaDB),
+`microsoft/go-mssqldb` and `modernc.org/sqlite`, plus a small `Dialect`
+interface per engine: catalog queries, identifier quoting, paging, column
+types, DDL for new tables and the dump. What only some engines have is an
+optional interface the dialect may implement (database administration, dump,
+a custom column list, a lock hint, a syntax check); the shared code asks for
+it with a type assertion instead of testing the engine name.
+
+| | PostgreSQL | MySQL / MariaDB | SQL Server | SQLite |
+| --- | --- | --- | --- | --- |
+| Schemas | schemas | databases (a database is the schema) | schemas of one database | `main` |
+| Quoting, parameters | `"x"`, `$1` | `` `x` ``, `?` | `[x]`, `@p1` | `"x"`, `?` |
+| Paging | `LIMIT/OFFSET` | `LIMIT/OFFSET` | `OFFSET…FETCH` (adds `ORDER BY (SELECT NULL)` when unordered) | `LIMIT/OFFSET` |
+| Reads cannot write | read-only transaction | read-only transaction | none: the classifier refuses writes, the transaction is rolled back | separate `mode=ro` handle |
+| Row lock for edits | `FOR UPDATE` | `FOR UPDATE` | `WITH (UPDLOCK, ROWLOCK, HOLDLOCK)` | immediate transaction |
+| Syntax check | `Prepare` | `Prepare` (error 1295 ignored) | `sp_describe_first_result_set` (the driver prepares lazily) | `Prepare` |
+| DDL source | catalogs | `SHOW CREATE TABLE` | catalogs | `sqlite_master` |
+| Server side literals for the dump | `quote_nullable()` | `QUOTE()`, hex for binary | `CONVERT`/`REPLACE` | `quote()` |
 
 **Workspace** (`/c/{id}/`): explorer on the left (schemas, then tables and
 views, loaded lazily by htmx), working area right, entries *Console*, *New
-table*, *Databases* (PostgreSQL) and *Dump database*. A table has the tabs
+table*, *Databases* (PostgreSQL, MySQL, MariaDB, SQL Server) and *Dump database*. A table has the tabs
 Data, Structure and DDL; every view state (filter, sort, page) is part of the
 URL. htmx swaps only the working area; full page loads and history restores get
 the whole page.
@@ -256,8 +270,11 @@ tokenizes them (so `;` inside a string is fine) and refuses `;`, comments,
 unbalanced parentheses, write/session keywords (`INSERT`, `SET`, `INTO`, …) and,
 for ORDER BY, `LIMIT/UNION/…` at the top level. The fragment runs wrapped in
 parentheses inside a read-only context: a read-only transaction on PostgreSQL,
-a separate `mode=ro` handle on SQLite. A column named like a keyword must be
-quoted. Values are formatted for display only (long text cut at 200
+a separate `mode=ro` handle on SQLite. SQL Server has no read-only
+transactions: there the read runs in a transaction that is always rolled back,
+and the fragment check additionally refuses `NEXT VALUE FOR` (a sequence is not
+rolled back). A column named like a keyword must be quoted. In MySQL/MariaDB `#`
+starts a comment and `/*! … */` (which the server executes) is refused. Values are formatted for display only (long text cut at 200
 characters, binary shown as size and a hex prefix).
 
 **Records.** Insert, edit and delete need a primary key; tables without one,
@@ -267,9 +284,11 @@ dates, JSON and arrays apply); a "NULL" box and, for inserts, a "use default"
 box per column. Primary key columns and binary columns are not edited. Saving
 sends only the columns that changed (browsers turn line breaks into CRLF, so
 both sides are normalised first) and checks a revision, the SHA-256 of the row
-as loaded: the row is locked (`SELECT … FOR UPDATE` in PostgreSQL, the write
-lock of an immediate transaction in SQLite), compared and updated in one
-transaction. A mismatch is `ErrConflict`, HTTP 409. Server messages about the
+as loaded: the row is locked (`SELECT … FOR UPDATE` in PostgreSQL and MySQL,
+`UPDLOCK` in SQL Server, the write lock of an immediate transaction in SQLite),
+compared and updated in one transaction. MySQL compares a string with an integer
+column as floating point, which cannot tell `BIGINT` keys above 2^53 apart, so
+integer keys are sent as numbers there. A mismatch is `ErrConflict`, HTTP 409. Server messages about the
 data (constraint violations, bad numbers) are shown to the user.
 
 **Console and validator** (`sqldb/sqlcheck`, `sqldb/console.go`). A script is
@@ -287,7 +306,9 @@ DDL. Before running:
 - `DELETE`/`UPDATE` without top-level `WHERE`, `DROP`, `TRUNCATE` and
   `ALTER … DROP` list a warning and need a second request ("Run anyway");
 - the server parses every statement up to the first DDL/transaction/session
-  statement (`Prepare`), so a syntax error in statement 5 stops the script
+  statement (`Prepare`; SQL Server: `sp_describe_first_result_set`, which also
+  resolves names but cannot see variables or temporary tables of earlier
+  statements, so those errors are ignored), so a syntax error in statement 5 stops the script
   before statement 1 runs. Later statements may depend on earlier DDL and are
   not checked in advance. "Check syntax" runs only this check;
 - SQLite: `ATTACH`, `DETACH` and `VACUUM INTO` are refused, because the engine
@@ -306,8 +327,8 @@ structured description, never from free text: names are quoted, the type must
 be one of a per-dialect list (optionally with `(n)`, `(p,s)` or `[]`), a
 default is a number, a known function (`now()`, `CURRENT_TIMESTAMP`, …) or text
 that becomes a quoted literal. "Preview SQL" shows the statement. Dropping a
-table or view asks for confirmation. *Databases* (PostgreSQL) lists the server's
-databases, creates and drops them (dropping needs the name typed; the database
+table or view asks for confirmation. *Databases* (PostgreSQL, MySQL, MariaDB,
+SQL Server) lists the server's databases, creates and drops them (dropping needs the name typed; the database
 of the current connection cannot be dropped) and can save a connection to
 another database on the same server with the same credentials. For SQLite,
 "create database" is the *create the file* box when adding a connection (a new
@@ -329,6 +350,19 @@ namespace.
 read local files (`sslrootcert`, service files). A read-only connection starts
 every session with `default_transaction_read_only`.
 
+**MySQL, MariaDB and SQL Server URIs** are URLs too. MySQL/MariaDB accept
+`mysql://` or `mariadb://` with `tls` (`true`, `false`, `skip-verify`,
+`preferred`) and `timeout`; SQL Server accepts `sqlserver://` or `mssql://`
+(the path is an instance name) with `database`, `encrypt`,
+`TrustServerCertificate` and `connection timeout`. Everything else is refused:
+the drivers offer options that read local files (`allowAllFiles`, certificate
+paths), run several statements per call (`multiStatements`) or use custom
+dialers. `LOAD DATA LOCAL` is refused by the driver. A read-only MySQL/MariaDB
+connection sets `transaction_read_only` (`tx_read_only` on MariaDB) for every
+session; SQL Server has no such setting. For SQL Server the "derived
+connection" of the databases page sets `?database=`, for the others it replaces
+the URI path.
+
 **Dump** (`sqldb/dump.go`). Streams a SQL script of a table, a schema or the
 whole database, as structure + data, structure only or data only, inside one
 read-only, repeatable-read transaction (consistent, constant memory). Values
@@ -345,9 +379,28 @@ script into an empty database and require the second dump to equal the first.
 A failure after the download started appends `-- ERROR: …` so the file does not
 look complete.
 
+MySQL and MariaDB: `CREATE DATABASE IF NOT EXISTS`/`USE` per database, tables
+from `SHOW CREATE TABLE` (so indexes, foreign keys and the `AUTO_INCREMENT`
+counter come with them), data with `FOREIGN_KEY_CHECKS` and `UNIQUE_CHECKS`
+off, views rebuilt from `information_schema.views` without the schema
+qualifiers and the definer (so a dump can be restored under another database
+name). Values are `QUOTE()`d; binary and spatial columns are hex (`X'…'`), `BIT`
+is a bit string, the session runs in UTC. SQL Server: schemas, tables rebuilt
+from the catalogs (identity, defaults, computed columns, primary key, unique and
+check constraints), data wrapped in `SET IDENTITY_INSERT`, then
+`DBCC CHECKIDENT … RESEED`, plain indexes, foreign keys, and views through
+`EXEC(N'CREATE VIEW …')` because `CREATE VIEW` must start a batch. The script
+reads with READ COMMITTED (snapshot isolation is not always enabled), so rows
+written during the dump can make tables disagree with each other. Columns of
+type `timestamp`/`rowversion` and `sql_variant` are left out and noted in the
+script; computed columns are recreated, their values are not dumped.
+
 Not in v1: triggers, procedures, grants, extensions, comments, ownership,
 `OWNED BY` of sequences, partitioned and foreign tables, materialized views
-(PostgreSQL); relation diagrams; MySQL/MariaDB, MSSQL, Valkey/Redis.
+(PostgreSQL); MySQL: events, stored routines, triggers, partitions beyond what
+`SHOW CREATE TABLE` prints, sequences (MariaDB); SQL Server: triggers, synonyms,
+sequences, user-defined types, columnstore/XML/spatial indexes, full-text,
+temporal and in-memory tables; relation diagrams; Valkey/Redis.
 
 ## Optimistic concurrency
 
@@ -376,7 +429,6 @@ without transactions. Deleting does not check a revision.
 
 ## TODO (not yet implemented)
 
-MySQL/MariaDB and MSSQL dialects (the `Dialect` interface is ready for them),
 Valkey/Redis as a separate key-browser UI, relation diagrams, saved console
 scripts and history, a UI for the visual design. OIDC (not planned). Password reset by email (there is no mail sending; an
 admin resets). A UI to move connections between owners. Sessions survive no

@@ -59,7 +59,11 @@ func (d *DB) Dump(ctx context.Context, w io.Writer, request DumpRequest) error {
 	if d.read != nil {
 		handle = d.read
 	}
-	tx, err := handle.BeginTx(ctx, &sql.TxOptions{ReadOnly: d.dialect.Kind() != "sqlite", Isolation: dumpIsolation(d.dialect)})
+	options := d.readOnlyTx(dumpIsolation(d.dialect))
+	if d.dialect.Kind() == "sqlite" {
+		options.ReadOnly = false
+	}
+	tx, err := handle.BeginTx(ctx, options)
 	if err != nil {
 		return fmt.Errorf("begin dump: %w", err)
 	}
@@ -132,9 +136,19 @@ func (d *DB) Dump(ctx context.Context, w io.Writer, request DumpRequest) error {
 		out.statements(statements)
 	}
 	if !request.SchemaOnly {
+		framed, _ := dump.(interface {
+			before(TableInfo) []string
+			after(TableInfo) []string
+		})
 		for _, info := range infos {
+			if framed != nil {
+				out.statements(framed.before(info))
+			}
 			if err := d.dumpRows(ctx, tx, dump, out, info); err != nil {
 				return err
+			}
+			if framed != nil {
+				out.statements(framed.after(info))
 			}
 		}
 	}

@@ -55,7 +55,7 @@ func TestBuildCreateTableRejectsInjectionAndNonsense(t *testing.T) {
 		{Name: "t", Columns: []ColumnSpec{{Name: "a", Type: "text", AutoIncrement: true}}},
 	}
 	for _, spec := range bad {
-		for _, dialect := range []Dialect{sqliteDialect{}, postgresDialect{}} {
+		for _, dialect := range []Dialect{sqliteDialect{}, postgresDialect{}, mysqlDialect{}} {
 			if sql, err := buildCreateTable(dialect, spec); !errors.Is(err, ErrBadSpec) {
 				t.Errorf("%s %+v: got %q, %v", dialect.Kind(), spec, sql, err)
 			}

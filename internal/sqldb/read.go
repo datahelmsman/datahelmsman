@@ -93,7 +93,7 @@ func (d *DB) Read(ctx context.Context, schema, table string, request ReadRequest
 		if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+from+where).Scan(&result.Total); err != nil {
 			return filterError(err)
 		}
-		paged := "SELECT * FROM " + from + where + order + d.dialect.Page(limit, offset, order != "")
+		paged := "SELECT " + d.selectList(info) + " FROM " + from + where + order + d.dialect.Page(limit, offset, order != "")
 		rows, err := q.QueryContext(ctx, paged)
 		if err != nil {
 			return filterError(err)

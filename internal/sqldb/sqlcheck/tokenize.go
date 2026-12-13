@@ -45,6 +45,10 @@ type Options struct {
 	Brackets bool
 }
 
+// ErrExecutableComment reports a MySQL /*! ... */ comment: the server runs
+// its content, so it cannot be treated as a comment.
+var ErrExecutableComment = errors.New("executable comments (/*! ... */) are not supported")
+
 // ErrUnterminated reports a string, identifier or comment without its end.
 var ErrUnterminated = errors.New("unterminated string, identifier or comment")
 
@@ -71,6 +75,14 @@ func Tokenize(src string, opts Options) ([]Token, error) {
 				end += n
 			}
 			emit(Space, end)
+		case ch == '#' && opts.Backticks:
+			end := strings.IndexByte(rest, '\n')
+			if end < 0 {
+				end = len(rest)
+			}
+			emit(Comment, pos+end)
+		case opts.Backticks && (strings.HasPrefix(rest, "/*!") || strings.HasPrefix(rest, "/*M!")):
+			return nil, fmt.Errorf("%w at offset %d", ErrExecutableComment, pos)
 		case strings.HasPrefix(rest, "--"):
 			end := strings.IndexByte(rest, '\n')
 			if end < 0 {

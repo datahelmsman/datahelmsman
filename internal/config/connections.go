@@ -13,11 +13,14 @@ import (
 const (
 	KindMongo    = "mongo"
 	KindPostgres = "postgres"
+	KindMySQL    = "mysql"
+	KindMariaDB  = "mariadb"
+	KindMSSQL    = "mssql"
 	KindSQLite   = "sqlite"
 )
 
 // Kinds lists the supported kinds in the order the form offers them.
-var Kinds = []string{KindMongo, KindPostgres, KindSQLite}
+var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindSQLite}
 
 // IsSQL reports whether kind is a table-oriented engine; those get their own
 // UI, separate from the document-oriented one.
@@ -54,6 +57,10 @@ func (c Connection) Validate() error {
 		return validateURL(c.URI, "mongodb://, mongodb+srv://", "mongodb", "mongodb+srv")
 	case KindPostgres:
 		return validateURL(c.URI, "postgres:// or postgresql://", "postgres", "postgresql")
+	case KindMySQL, KindMariaDB:
+		return validateURL(c.URI, "mysql:// or mariadb://", "mysql", "mariadb")
+	case KindMSSQL:
+		return validateURL(c.URI, "sqlserver:// or mssql://", "sqlserver", "mssql")
 	case KindSQLite:
 		return validateSQLiteName(c.URI)
 	}

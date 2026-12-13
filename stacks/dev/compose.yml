@@ -92,7 +92,79 @@ services:
       retries: 30
       start_period: 5s
 
+  mysql-dev:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: datacraft
+      MYSQL_DATABASE: datacraft_dev
+      MYSQL_USER: datacraft
+      MYSQL_PASSWORD: datacraft
+    ports:
+      - "127.0.0.1:28031:3306"
+    volumes:
+      - mysql-dev-data:/var/lib/mysql
+      - ./init/mysql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -pdatacraft --silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+
+  mariadb-dev:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: datacraft
+      MARIADB_DATABASE: datacraft_dev
+      MARIADB_USER: datacraft
+      MARIADB_PASSWORD: datacraft
+    ports:
+      - "127.0.0.1:28032:3306"
+    volumes:
+      - mariadb-dev-data:/var/lib/mysql
+      - ./init/mysql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "healthcheck.sh --connect --innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+
+  mssql-dev:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "DataCraft#Sa1"
+    ports:
+      - "127.0.0.1:28033:1433"
+    volumes:
+      - mssql-dev-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 15s
+
+  # SQL Server has no init directory: this one-shot service loads the
+  # fixtures (it can run again, the script rebuilds them).
+  mssql-dev-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      mssql-dev:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["/opt/mssql-tools18/bin/sqlcmd", "-C", "-b", "-f", "65001", "-S", "mssql-dev", "-U", "sa", "-P", "DataCraft#Sa1", "-i", "/init/01-fixtures.sql"]
+    volumes:
+      - ./init/mssql:/init:ro
+
 volumes:
+  mssql-dev-data:
+  mysql-dev-data:
+  mariadb-dev-data:
   postgres-dev-data:
   mongo-dev-data:
   mongo-test-data:

@@ -197,3 +197,21 @@ func FuzzSplit(f *testing.F) {
 		}
 	})
 }
+
+func TestFragmentSequencesAndHashComments(t *testing.T) {
+	if err := Fragment("id = NEXT VALUE FOR s", Options{Brackets: true}, false); err == nil {
+		t.Error("NEXT VALUE FOR advances a sequence")
+	}
+	if err := Fragment("next = 1 AND value = 2", Options{Brackets: true}, false); err != nil {
+		t.Errorf("separate words are fine: %v", err)
+	}
+	if err := Fragment("a = 1 # note", Options{Backticks: true}, false); err == nil {
+		t.Error("# starts a MySQL comment")
+	}
+	if err := Fragment("a = 1 # note", Options{}, false); err != nil {
+		t.Errorf("# is an ordinary character elsewhere: %v", err)
+	}
+	if _, err := Tokenize("SELECT 1 /*M!100100 , 2 */", Options{Backticks: true}); !errors.Is(err, ErrExecutableComment) {
+		t.Errorf("MariaDB executable comment: %v", err)
+	}
+}
