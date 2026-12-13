@@ -1,0 +1,79 @@
+name: go-mymongo-admin
+
+services:
+  mongo-dev:
+    image: mongo:8.2
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: mymongo
+      MONGO_INITDB_ROOT_PASSWORD: mymongo
+      MONGO_INITDB_DATABASE: mymongo_dev
+    ports:
+      - "127.0.0.1:28017:27017"
+    volumes:
+      - mongo-dev-data:/data/db
+      - ./init/dev:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --username mymongo --password mymongo
+          --authenticationDatabase admin
+          --eval "quit(db.adminCommand('ping').ok ? 0 : 1)"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  mongo-test:
+    image: mongo:8.2
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: mymongo
+      MONGO_INITDB_ROOT_PASSWORD: mymongo
+      MONGO_INITDB_DATABASE: test_user
+    ports:
+      - "127.0.0.1:28018:27017"
+    volumes:
+      - mongo-test-data:/data/db
+      - ./init/test:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --username mymongo --password mymongo
+          --authenticationDatabase admin
+          --eval "quit(db.adminCommand('ping').ok ? 0 : 1)"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  mongo-prod:
+    image: mongo:8.2
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: mymongo
+      MONGO_INITDB_ROOT_PASSWORD: mymongo
+      MONGO_INITDB_DATABASE: prod_user
+    ports:
+      - "127.0.0.1:28019:27017"
+    volumes:
+      - mongo-prod-data:/data/db
+      - ./init/prod:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --username mymongo --password mymongo
+          --authenticationDatabase admin
+          --eval "quit(db.adminCommand('ping').ok ? 0 : 1)"
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+volumes:
+  mongo-dev-data:
+  mongo-test-data:
+  mongo-prod-data:

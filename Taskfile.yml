@@ -1,0 +1,69 @@
+version: '3'
+
+vars:
+  BINARY_PATH: bin/go-mymongo-admin
+  GOLANGCI_LINT_VERSION: v2.15.0
+
+tasks:
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+
+  setup:
+    desc: Install local development tools
+    cmds:
+      - go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}}
+
+  format:
+    desc: Format Go code and tidy module dependencies
+    cmds:
+      - golangci-lint fmt ./...
+      - go mod tidy
+
+  lint:
+    desc: Run golangci-lint with the repository configuration
+    cmds:
+      - golangci-lint run ./...
+
+  test:
+    desc: Run the test suite with the race detector and coverage
+    cmds:
+      - go test -race -coverprofile=coverage.out ./...
+
+  test:integration:
+    desc: Run MongoDB integration tests against the development stack
+    cmds:
+      - MYMONGO_TEST_URI="${MYMONGO_TEST_URI:-mongodb://mymongo:mymongo@localhost:28017/?authSource=admin}" MYMONGO_TEST_URI_2="${MYMONGO_TEST_URI_2:-mongodb://mymongo:mymongo@localhost:28018/?authSource=admin}" go test -race -tags=integration ./internal/mongo ./internal/service
+
+  build:
+    desc: Build the go-mymongo-admin executable
+    cmds:
+      - mkdir -p bin
+      - go build -o {{.BINARY_PATH}} ./cmd/go-mymongo-admin
+
+  ci:
+    desc: Run the checks required by continuous integration
+    cmds:
+      - go mod verify
+      - task: lint
+      - task: test
+      - task: build
+
+  dev:stack:up:
+    desc: Start the development MongoDB stack (dev, test, prod) and wait until it is healthy
+    dir: stacks/dev
+    cmds:
+      - docker compose up -d --wait
+
+  dev:stack:down:
+    desc: Stop the development MongoDB stack without deleting its data
+    dir: stacks/dev
+    cmds:
+      - docker compose down
+
+  clean:
+    desc: Remove generated build and test artifacts
+    cmds:
+      - rm -rf bin
+      - rm -f coverage.out

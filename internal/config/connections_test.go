@@ -1,0 +1,34 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestConnectionValidateAndRedact(t *testing.T) {
+	good := Connection{Name: "dev", URI: "mongodb://u:pw@h:27017/?authSource=admin"}
+	if err := good.Validate(); err != nil {
+		t.Fatalf("Validate() = %v", err)
+	}
+	if strings.Contains(good.Redacted(), "pw") {
+		t.Fatalf("Redacted() = %q leaks password", good.Redacted())
+	}
+	for _, bad := range []Connection{{URI: good.URI}, {Name: "a/b", URI: good.URI}, {Name: "x", URI: "http://h"}, {Name: "x", URI: "mongodb://"}} {
+		if bad.Validate() == nil {
+			t.Errorf("Validate(%+v) = nil, want error", bad)
+		}
+	}
+}
+
+func TestStoreRoundTrip(t *testing.T) {
+	store := NewStoreAt(t.TempDir() + "/c.json")
+	if _, err := store.Upsert(Connection{Name: "a", URI: "mongodb://h"}); err != nil {
+		t.Fatal(err)
+	}
+	if found, ok, err := store.Find("a"); err != nil || !ok || found.URI != "mongodb://h" {
+		t.Fatalf("Find() = %+v %v %v", found, ok, err)
+	}
+	if deleted, err := store.Delete("a"); err != nil || !deleted {
+		t.Fatalf("Delete() = %v %v", deleted, err)
+	}
+}

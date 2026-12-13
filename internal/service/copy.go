@@ -1,0 +1,98 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/datahelmsman/datahelmsman/internal/mongo"
+	"github.com/datahelmsman/datahelmsman/internal/tasks"
+)
+
+// CopyRequest describes copying a database or one collection between
+// connections (or within one connection to a different database).
+type CopyRequest struct {
+	SourceConn, SourceDB string
+	// Collection selects one collection; empty copies the whole database.
+	Collection       string
+	DestConn, DestDB string
+	// Overwrite allows replacing existing destination collections of the
+	// same name. Without it an existing collection aborts the copy.
+	Overwrite bool
+}
+
+// StartCopy validates the request and starts the copy in the background. The
+// returned id identifies the task in Tasks. Documents are copied as raw BSON.
+func (p *Pool) StartCopy(ctx context.Context, request CopyRequest) (int, error) {
+	if err := ValidateDatabaseName(request.DestDB); err != nil {
+		return 0, err
+	}
+	source, err := p.client(ctx, request.SourceConn)
+	if err != nil {
+		return 0, err
+	}
+	destination, err := p.writeClient(ctx, request.DestConn)
+	if err != nil {
+		return 0, err
+	}
+	if p.sameServer(request.SourceConn, request.DestConn) && request.SourceDB == request.DestDB {
+		// The copy drops the destination collection first; with the same
+		// source that would destroy the data being copied.
+		return 0, fmt.Errorf("%w: choose a different database or connection", ErrSameTarget)
+	}
+
+	var names []string
+	if request.Collection != "" {
+		if err := requireCollection(ctx, source, request.SourceDB, request.Collection); err != nil {
+			return 0, err
+		}
+		names = []string{request.Collection}
+	} else if names, err = collectionsOf(ctx, source, request.SourceDB); err != nil {
+		return 0, err
+	}
+
+	if !request.Overwrite {
+		if existing, err := destination.ListCollections(ctx, request.DestDB); err == nil {
+			var clashes []string
+			for _, name := range names {
+				if slices.Contains(existing, name) {
+					clashes = append(clashes, name)
+				}
+			}
+			if len(clashes) > 0 {
+				return 0, fmt.Errorf("%w: %v in %q (tick overwrite to replace)", ErrAlreadyExists, clashes, request.DestDB)
+			}
+		}
+	}
+
+	description := fmt.Sprintf("Copy %s.%s to %s.%s", request.SourceConn, request.SourceDB, request.DestConn, request.DestDB)
+	if request.Collection != "" {
+		description = fmt.Sprintf("Copy %s.%s.%s to %s.%s", request.SourceConn, request.SourceDB, request.Collection, request.DestConn, request.DestDB)
+	}
+	id, progress := p.tasks.Start(description)
+	taskCtx, cancel := context.WithCancel(p.background)
+	p.tasks.RegisterCancel(id, cancel)
+	p.workers.Add(1)
+	go func() {
+		defer p.workers.Done()
+		defer cancel()
+		p.tasks.Finish(id, runCopy(taskCtx, source, destination, request, names, id, p.tasks, progress))
+	}()
+	return id, nil
+}
+
+func runCopy(ctx context.Context, source, destination *mongo.Client, request CopyRequest, names []string, id int, registry *tasks.Registry, progress tasks.Progress) error {
+	for _, name := range names {
+		registry.Update(id, name, 0, -1)
+		if err := mongo.CopyCollection(ctx, source, destination, request.SourceDB, request.DestDB, name, progress); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Tasks returns the background tasks, newest first.
+func (p *Pool) Tasks() []tasks.Task { return p.tasks.Snapshot() }
+
+// CancelTask aborts a running task and reports whether it was running.
+func (p *Pool) CancelTask(id int) bool { return p.tasks.Cancel(id) }
