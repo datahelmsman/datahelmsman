@@ -65,8 +65,21 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error, conn, d
 		http.Redirect(w, r, s.dbURL(conn, database), http.StatusFound)
 	default:
 		slog.Error("request failed", "path", r.URL.Path, "error", err)
-		http.Error(w, "could not reach the database", http.StatusBadGateway)
+		s.unreachable(w, r, conn)
 	}
+}
+
+// unreachable explains in the normal layout that the server did not answer.
+// Driver messages can name hosts or paths, so they stay in the log.
+func (s *Server) unreachable(w http.ResponseWriter, r *http.Request, conn string) {
+	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true" {
+		http.Error(w, "could not reach the database", http.StatusBadGateway)
+		return
+	}
+	s.page(w, r, http.StatusBadGateway, "Connection failed", elem.Div(nil,
+		elem.H2(nil, elem.Text("Cannot connect to "+s.backend.ConnectionName(conn))),
+		elem.P(nil, elem.Text("The server did not answer or refused the login. Check the address and credentials of the connection; the server log has the details.")),
+		elem.P(nil, elem.A(attrs.Props{attrs.Href: s.url("connections")}, elem.Text("Back to connections")))))
 }
 
 func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, title string, content elem.Node) {
@@ -173,6 +186,8 @@ func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
+	view.Table = values.Get("view") == "table"
+	view.DocumentsURL, view.TableURL = viewURL(base, values, ""), viewURL(base, values, "table")
 	if s.opts.ReadOnly {
 		view.ActionLabel = "View"
 	} else {
@@ -204,6 +219,23 @@ func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 	s.page(w, r, status, collection, ui.Collection(view))
 }
 
+// viewURL is the collection URL with the same search and the given view
+// ("" is the document view, the default).
+func viewURL(base string, values url.Values, view string) string {
+	next := url.Values{}
+	for key, list := range values {
+		next[key] = list
+	}
+	next.Del("view")
+	if view != "" {
+		next.Set("view", view)
+	}
+	if len(next) == 0 {
+		return base
+	}
+	return base + "?" + next.Encode()
+}
+
 // fill converts a result page into table rows and pager links.
 func (s *Server) fill(view *ui.CollectionPage, result service.DocumentsResult, values url.Values, query string) {
 	seen := map[string]int{}
@@ -220,6 +252,17 @@ func (s *Server) fill(view *ui.CollectionPage, result service.DocumentsResult, v
 		}
 	}
 	for index, document := range result.Items {
+		if !view.Table {
+			card := ui.DocCard{ID: rowID(document, index), Body: ui.DocumentBody(document, s.opts.MaxPropSize)}
+			if id, err := service.DocumentID(document); err == nil {
+				card.Href = view.URL + "/" + url.PathEscape(id)
+				if query != "" {
+					card.Href += "?" + query
+				}
+			}
+			view.Docs = append(view.Docs, card)
+			continue
+		}
 		row := ui.Row{ID: rowID(document, index), Cells: make([]string, len(view.Columns))}
 		if id, err := service.DocumentID(document); err == nil {
 			row.Href = view.URL + "/" + url.PathEscape(id)

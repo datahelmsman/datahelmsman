@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	driver "go.mongodb.org/mongo-driver/v2/mongo"
@@ -23,7 +24,7 @@ func Connect(ctx context.Context, uri string) (*Client, error) {
 		return nil, errors.New("connect to MongoDB: empty URI")
 	}
 
-	client, err := driver.Connect(options.Client().ApplyURI(uri))
+	client, err := driver.Connect(options.Client().ApplyURI(uri).SetServerSelectionTimeout(10 * time.Second))
 	if err != nil {
 		return nil, fmt.Errorf("connect to MongoDB: %w", err)
 	}

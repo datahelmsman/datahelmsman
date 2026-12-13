@@ -306,7 +306,7 @@ func (s *Server) sqlFail(w http.ResponseWriter, r *http.Request, err error, conn
 		http.Error(w, "not found", http.StatusNotFound)
 	default:
 		slog.Error("sql request failed", "path", r.URL.Path, "connection", conn, "error", err)
-		http.Error(w, "could not reach the database", http.StatusBadGateway)
+		s.unreachable(w, r, conn)
 	}
 }
 
