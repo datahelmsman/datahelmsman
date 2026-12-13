@@ -54,7 +54,7 @@ func SQLWorkspace(connName, kind string, links SQLNav, readOnly bool, schemas []
 	nodes := make([]elem.Node, 0, len(schemas))
 	for _, schema := range schemas {
 		props := attrs.Props{attrs.Class: "sql-schema"}
-		trigger := "toggle once"
+		trigger := "toggle from:closest details once" // toggle does not bubble
 		if eager {
 			props["open"] = "true"
 			trigger = "load"

@@ -43,3 +43,13 @@ func TestMSSQLQuotingAndPaging(t *testing.T) {
 		t.Fatalf("text literal: %s", got)
 	}
 }
+
+func TestMSSQLTypeAliases(t *testing.T) {
+	got, err := CheckType(mssqlDialect{}, "Integer")
+	if err != nil || got != "int" {
+		t.Fatalf("integer: %q %v", got, err)
+	}
+	if got, err := CheckType(mssqlDialect{}, "double precision"); err != nil || got != "float" {
+		t.Fatalf("double precision: %q %v", got, err)
+	}
+}

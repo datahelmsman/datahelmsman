@@ -61,6 +61,11 @@ func (mssqlDialect) lockedSelect(list, table, condition string) string {
 // noReadOnlyTx marks that SQL Server has no read-only transactions.
 func (mssqlDialect) noReadOnlyTx() {}
 
+// typeAliases lets users type the names other engines use.
+func (mssqlDialect) typeAliases() map[string]string {
+	return map[string]string{"integer": "int", "boolean": "bit", "bool": "bit", "double": "float", "double precision": "float"}
+}
+
 func (mssqlDialect) stringLiteralPrefix() string { return "N" }
 
 func (mssqlDialect) ColumnTypes() []string {

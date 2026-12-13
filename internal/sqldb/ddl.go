@@ -70,6 +70,11 @@ func CheckType(dialect Dialect, text string) (string, error) {
 		return "", fmt.Errorf("%w: type %q is not valid", ErrBadSpec, text)
 	}
 	base := strings.Join(strings.Fields(strings.ToLower(match[1])), " ")
+	if aliases, ok := dialect.(interface{ typeAliases() map[string]string }); ok {
+		if canonical, ok := aliases.typeAliases()[base]; ok {
+			base = canonical
+		}
+	}
 	found := false
 	for _, allowed := range dialect.ColumnTypes() {
 		if base == allowed {
