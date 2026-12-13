@@ -166,3 +166,16 @@ func TestPasskeysAreHiddenWhenNotConfigured(t *testing.T) {
 		t.Error("sign-in page offers passkeys")
 	}
 }
+
+func TestPasskeyButtonsCarryThePublicOrigin(t *testing.T) {
+	opts, _ := accounts(t)
+	opts.PublicOrigin = passkeyOrigin
+	c := newClient(t, fakeBackend{}, opts)
+	if _, page := c.get("/login"); !strings.Contains(page, `data-origin="`+passkeyOrigin+`"`) {
+		t.Errorf("sign-in button lacks the origin: %s", page)
+	}
+	c.register(adminEmail, goodPass)
+	if _, page := c.get("/account"); !strings.Contains(page, `data-origin="`+passkeyOrigin+`"`) {
+		t.Errorf("account button lacks the origin")
+	}
+}

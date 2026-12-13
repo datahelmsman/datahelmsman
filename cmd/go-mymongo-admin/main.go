@@ -84,6 +84,7 @@ func run() error {
 			AllowRegistration: cfg.AllowRegistration,
 			TwoFactor:         true,
 			Passkeys:          rpID != "",
+			PublicOrigin:      origin,
 			SecureCookies:     cfg.SecureCookies(),
 			BaseURL:           cfg.BaseURL,
 			HealthPath:        cfg.HealthPath,

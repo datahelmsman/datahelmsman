@@ -67,9 +67,15 @@
     if (box) box.hidden = true;
     try {
       if (!window.PublicKeyCredential) throw new Error('This browser does not support passkeys.');
+      // Passkeys belong to one address. Say so instead of letting the browser
+      // answer with "invalid domain".
+      const origin = button.dataset.origin;
+      if (origin && origin !== location.origin) {
+        throw new Error('Passkeys only work at ' + origin + ' (you opened ' + location.origin + '). Open the page there and try again.');
+      }
       await (button.dataset.passkey === 'register' ? register : login)(button);
     } catch (error) {
-      if (box) { box.textContent = error.name === 'NotAllowedError' ? 'The request was cancelled.' : error.message; box.hidden = false; }
+      if (box) { box.textContent = error.name === 'NotAllowedError' ? 'The request was cancelled.' : error.name === 'SecurityError' ? 'The browser refused this address for passkeys. Use the address set in MYMONGO_PUBLIC_URL.' : error.message; box.hidden = false; }
     }
   });
 })();

@@ -33,7 +33,7 @@ func hidden(name, value string) elem.Node {
 }
 
 // PasskeyLogin carries the URLs of the passkey sign-in ceremony.
-type PasskeyLogin struct{ BeginURL, FinishURL string }
+type PasskeyLogin struct{ BeginURL, FinishURL, Origin string }
 
 // SignIn renders the sign-in form with the hints password managers look for.
 func SignIn(action, registerURL, csrfToken, message string, canRegister bool, passkey *PasskeyLogin) elem.Node {
@@ -45,7 +45,7 @@ func SignIn(action, registerURL, csrfToken, message string, canRegister bool, pa
 	if passkey != nil {
 		links = append(links,
 			elem.Div(attrs.Props{attrs.ID: "passkey-error", attrs.Role: "alert", "hidden": "true"}),
-			elem.Button(attrs.Props{attrs.Type: "button", "data-passkey": "login", "data-begin": passkey.BeginURL, "data-finish": passkey.FinishURL}, elem.Text("Sign in with a passkey")))
+			elem.Button(attrs.Props{attrs.Type: "button", "data-passkey": "login", "data-begin": passkey.BeginURL, "data-finish": passkey.FinishURL, "data-origin": passkey.Origin}, elem.Text("Sign in with a passkey")))
 	}
 	if canRegister {
 		links = append(links, elem.P(nil, elem.A(attrs.Props{attrs.Href: registerURL}, elem.Text("Create an account"))))
@@ -160,6 +160,7 @@ type Passkeys struct {
 	Available           bool
 	Rows                []PasskeyRow
 	BeginURL, FinishURL string
+	Origin              string
 }
 
 func passkeySection(p Passkeys) []elem.Node {
@@ -184,7 +185,7 @@ func passkeySection(p Passkeys) []elem.Node {
 		elem.Div(attrs.Props{attrs.ID: "passkey-error", attrs.Role: "alert", "hidden": "true"}),
 		elem.Div(attrs.Props{attrs.Class: "inline"},
 			elem.Input(attrs.Props{attrs.Type: "text", attrs.ID: "passkey-name", attrs.Placeholder: "name, for example Laptop", attrs.Value: "", "maxlength": "60"}),
-			elem.Button(attrs.Props{attrs.Type: "button", "data-passkey": "register", "data-begin": p.BeginURL, "data-finish": p.FinishURL}, elem.Text("Add a passkey"))),
+			elem.Button(attrs.Props{attrs.Type: "button", "data-passkey": "register", "data-begin": p.BeginURL, "data-finish": p.FinishURL, "data-origin": p.Origin}, elem.Text("Add a passkey"))),
 	)
 }
 

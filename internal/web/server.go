@@ -79,6 +79,9 @@ type Options struct {
 	TwoFactor bool
 	// Passkeys offers WebAuthn sign-in; the Accounts service must be configured for it.
 	Passkeys bool
+	// PublicOrigin is the origin passkeys are bound to (scheme://host[:port]).
+	// Pages opened under another address cannot use passkeys and say so.
+	PublicOrigin string
 	// SecureCookies marks the session cookie Secure (https behind a proxy).
 	SecureCookies bool
 	// BaseURL is the path prefix, starting and ending with "/". Empty means "/".

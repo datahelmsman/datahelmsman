@@ -87,7 +87,7 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	s.authPage(w, r, "Sign in", func(session *Session, message string) elem.Node {
 		var passkey *ui.PasskeyLogin
 		if s.opts.Passkeys {
-			passkey = &ui.PasskeyLogin{BeginURL: s.url("login/passkey/begin"), FinishURL: s.url("login/passkey/finish")}
+			passkey = &ui.PasskeyLogin{BeginURL: s.url("login/passkey/begin"), FinishURL: s.url("login/passkey/finish"), Origin: s.opts.PublicOrigin}
 		}
 		return ui.SignIn(s.url("login"), s.url("register"), session.CSRF, message, s.opts.AllowRegistration, passkey)
 	})
@@ -199,7 +199,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		Available: s.opts.TwoFactor, Enabled: user.TOTPEnabled, CodesLeft: auth.RecoveryCodesLeft(user),
 		SetupAction: s.url("account/2fa/setup"), DisableAction: s.url("account/2fa/disable"), RecoveryAction: s.url("account/2fa/recovery"),
 	}
-	passkeys := ui.Passkeys{Available: s.opts.Passkeys, BeginURL: s.url("account/passkeys/begin"), FinishURL: s.url("account/passkeys/finish")}
+	passkeys := ui.Passkeys{Available: s.opts.Passkeys, BeginURL: s.url("account/passkeys/begin"), FinishURL: s.url("account/passkeys/finish"), Origin: s.opts.PublicOrigin}
 	for _, passkey := range user.Passkeys {
 		row := ui.PasskeyRow{Name: passkey.Name, Created: passkey.CreatedAt.Format("2006-01-02"), DeleteAction: s.url("account/passkeys/" + passkey.ID)}
 		if !passkey.LastUsedAt.IsZero() {
