@@ -22,9 +22,9 @@ import (
 const integrationTimeout = 15 * time.Second
 
 func TestClientAgainstDevelopmentMongoDB(t *testing.T) {
-	uri := os.Getenv("MYMONGO_TEST_URI")
+	uri := os.Getenv("DATACRAFT_TEST_URI")
 	if uri == "" {
-		t.Skip("MYMONGO_TEST_URI is not set")
+		t.Skip("DATACRAFT_TEST_URI is not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout)
@@ -126,9 +126,9 @@ func TestClientAgainstDevelopmentMongoDB(t *testing.T) {
 }
 
 func TestConnectHonorsCancelledContext(t *testing.T) {
-	uri := os.Getenv("MYMONGO_TEST_URI")
+	uri := os.Getenv("DATACRAFT_TEST_URI")
 	if uri == "" {
-		t.Skip("MYMONGO_TEST_URI is not set")
+		t.Skip("DATACRAFT_TEST_URI is not set")
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -146,9 +146,9 @@ func TestConnectHonorsCancelledContext(t *testing.T) {
 }
 
 func TestClientPagingAndCountsAgainstDevelopmentMongoDB(t *testing.T) {
-	uri := os.Getenv("MYMONGO_TEST_URI")
+	uri := os.Getenv("DATACRAFT_TEST_URI")
 	if uri == "" {
-		t.Skip("MYMONGO_TEST_URI is not set")
+		t.Skip("DATACRAFT_TEST_URI is not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout)
@@ -263,9 +263,9 @@ func TestClientPagingAndCountsAgainstDevelopmentMongoDB(t *testing.T) {
 }
 
 func TestClientWritesIndexesAndExplainAgainstDevelopmentMongoDB(t *testing.T) {
-	uri := os.Getenv("MYMONGO_TEST_URI")
+	uri := os.Getenv("DATACRAFT_TEST_URI")
 	if uri == "" {
-		t.Skip("MYMONGO_TEST_URI is not set")
+		t.Skip("DATACRAFT_TEST_URI is not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout)
@@ -384,10 +384,10 @@ func mustValue(t *testing.T, value string) bson.RawValue {
 }
 
 func TestCopyCollectionAndDatabaseWithPrefix(t *testing.T) {
-	sourceURI := os.Getenv("MYMONGO_TEST_URI")
-	destinationURI := os.Getenv("MYMONGO_TEST_URI2")
+	sourceURI := os.Getenv("DATACRAFT_TEST_URI")
+	destinationURI := os.Getenv("DATACRAFT_TEST_URI2")
 	if sourceURI == "" || destinationURI == "" {
-		t.Skip("MYMONGO_TEST_URI or MYMONGO_TEST_URI2 is not set")
+		t.Skip("DATACRAFT_TEST_URI or DATACRAFT_TEST_URI2 is not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -477,9 +477,9 @@ func TestCopyCollectionAndDatabaseWithPrefix(t *testing.T) {
 }
 
 func TestServerStatus(t *testing.T) {
-	uri := os.Getenv("MYMONGO_TEST_URI")
+	uri := os.Getenv("DATACRAFT_TEST_URI")
 	if uri == "" {
-		t.Skip("MYMONGO_TEST_URI is not set")
+		t.Skip("DATACRAFT_TEST_URI is not set")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout)
 	defer cancel()

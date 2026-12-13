@@ -1,4 +1,4 @@
-// Command go-mymongo-admin serves a web admin UI for MongoDB servers.
+// Command datacraft serves a web admin UI for MongoDB servers.
 package main
 
 import (
@@ -21,7 +21,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("go-mymongo-admin failed", "error", err)
+		slog.Error("datacraft failed", "error", err)
 		os.Exit(1)
 	}
 }
@@ -56,7 +56,7 @@ func run() error {
 		return err
 	}
 	if rpID != "" {
-		authOptions.WebAuthn = &auth.WebAuthnConfig{RPID: rpID, Name: "go-mymongo-admin", Origins: []string{origin}}
+		authOptions.WebAuthn = &auth.WebAuthnConfig{RPID: rpID, Name: "DataCraft", Origins: []string{origin}}
 	}
 	accounts, err := auth.New(db, authOptions)
 	if err != nil {

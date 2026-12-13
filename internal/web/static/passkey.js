@@ -75,7 +75,7 @@
       }
       await (button.dataset.passkey === 'register' ? register : login)(button);
     } catch (error) {
-      if (box) { box.textContent = error.name === 'NotAllowedError' ? 'The request was cancelled.' : error.name === 'SecurityError' ? 'The browser refused this address for passkeys. Use the address set in MYMONGO_PUBLIC_URL.' : error.message; box.hidden = false; }
+      if (box) { box.textContent = error.name === 'NotAllowedError' ? 'The request was cancelled.' : error.name === 'SecurityError' ? 'The browser refused this address for passkeys. Use the address set in DATACRAFT_PUBLIC_URL.' : error.message; box.hidden = false; }
     }
   });
 })();

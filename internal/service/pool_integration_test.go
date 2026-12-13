@@ -29,9 +29,9 @@ const testDB = "mymongo_service_test"
 // mongo-express test setup, and returns a pool connected to the same server.
 func fixture(t *testing.T) (*service.Pool, *driver.Collection) {
 	t.Helper()
-	uri := os.Getenv("MYMONGO_TEST_URI")
+	uri := os.Getenv("DATACRAFT_TEST_URI")
 	if uri == "" {
-		t.Skip("MYMONGO_TEST_URI is not set")
+		t.Skip("DATACRAFT_TEST_URI is not set")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -275,9 +275,9 @@ func TestEditRoundTripAgainstRealMongo(t *testing.T) {
 // secondURI is a second MongoDB server for copy tests.
 func secondURI(t *testing.T) string {
 	t.Helper()
-	uri := os.Getenv("MYMONGO_TEST_URI_2")
+	uri := os.Getenv("DATACRAFT_TEST_URI_2")
 	if uri == "" {
-		t.Skip("MYMONGO_TEST_URI_2 is not set")
+		t.Skip("DATACRAFT_TEST_URI_2 is not set")
 	}
 	return uri
 }
@@ -373,9 +373,9 @@ func TestAdministrationAgainstRealMongo(t *testing.T) {
 }
 
 func TestReadOnlyConnectionRefusesWrites(t *testing.T) {
-	uri := os.Getenv("MYMONGO_TEST_URI")
+	uri := os.Getenv("DATACRAFT_TEST_URI")
 	if uri == "" {
-		t.Skip("MYMONGO_TEST_URI is not set")
+		t.Skip("DATACRAFT_TEST_URI is not set")
 	}
 	pool := service.NewPool([]config.Connection{{Name: "ro", URI: uri, ReadOnly: true}}, 10)
 	t.Cleanup(func() { _ = pool.Close(context.Background()) })
@@ -408,7 +408,7 @@ func TestCopyBetweenServers(t *testing.T) {
 	}
 
 	pool := service.NewPool([]config.Connection{
-		{Name: "one", URI: os.Getenv("MYMONGO_TEST_URI")}, {Name: "two", URI: uri2}, {Name: "two-again", URI: uri2},
+		{Name: "one", URI: os.Getenv("DATACRAFT_TEST_URI")}, {Name: "two", URI: uri2}, {Name: "two-again", URI: uri2},
 	}, 10)
 	t.Cleanup(func() { _ = pool.Close(context.Background()) })
 	_ = first
@@ -594,7 +594,7 @@ func TestExportImportRoundTripAgainstRealMongo(t *testing.T) {
 func TestTasksAreVisibleToTheirOwnerAndAdminsOnly(t *testing.T) {
 	pool, _ := fixture(t)
 	second := secondURI(t)
-	pool2 := service.NewPool([]config.Connection{{Name: "a", URI: os.Getenv("MYMONGO_TEST_URI")}, {Name: "b", URI: second}}, 10)
+	pool2 := service.NewPool([]config.Connection{{Name: "a", URI: os.Getenv("DATACRAFT_TEST_URI")}, {Name: "b", URI: second}}, 10)
 	t.Cleanup(func() { _ = pool2.Close(context.Background()) })
 	_ = pool
 	id, err := pool2.StartCopy(context.Background(), service.CopyRequest{SourceConn: "a", SourceDB: testDB, Collection: "items", DestConn: "b", DestDB: testDB + "_owned", Owner: "alice", Overwrite: true})

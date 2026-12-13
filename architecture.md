@@ -7,7 +7,7 @@ tags: [architecture, web, htmx]
 
 # Architecture
 
-go-mymongo-admin is a server-rendered MongoDB admin UI shipped as one Go
+DataCraft is a server-rendered MongoDB admin UI shipped as one Go
 binary. Repository layout and conventions follow `../gompass`.
 
 ## Layering
@@ -82,7 +82,7 @@ restored. Saving, deleting and adding return to the collection view with the
 same filter/sort/page (`HX-Redirect` for htmx, 302 otherwise) and show a flash.
 Not yet: optimistic concurrency (replace matches on `_id` only).
 
-Read-only and no-delete mode (`MYMONGO_READ_ONLY=1`, `MYMONGO_NO_DELETE=1`) are
+Read-only and no-delete mode (`DATACRAFT_READ_ONLY=1`, `DATACRAFT_NO_DELETE=1`) are
 enforced per write route via `Server.writable`, not just by hiding buttons.
 
 ## Administration and copying
@@ -131,7 +131,7 @@ validated first; a damaged file inserts nothing. Inserts are ordered batches;
 a failure part-way (e.g. duplicate `_id`) reports how far it got. Round trip
 canonical export → import is byte-identical (integration-tested). CSV cannot be
 imported (the flattening and type guessing would be lossy) and is refused with
-an explanation. Upload size is capped by `MYMONGO_MAX_IMPORT_MB` (default 64),
+an explanation. Upload size is capped by `DATACRAFT_MAX_IMPORT_MB` (default 64),
 enforced as a request-body limit.
 
 CSV text cells that a spreadsheet would read as a formula (first character
@@ -167,7 +167,7 @@ over `length`) and the average chunk size of the current page.
 
 ## Users, roles and connections
 
-Accounts live in `internal/store` (bbolt file `mymongo.db` in the config
+Accounts live in `internal/store` (bbolt file `datacraft.db` in the config
 directory, mode 0600). Authentication is always on; there is no anonymous or
 single-password mode any more.
 
@@ -176,7 +176,7 @@ single-password mode any more.
   created as active admin (decided inside the creating transaction, so two
   simultaneous first registrations cannot both become admin). Every other
   account starts `pending` and cannot sign in until an admin approves it.
-  `MYMONGO_ALLOW_REGISTRATION=0` closes registration after the first admin.
+  `DATACRAFT_ALLOW_REGISTRATION=0` closes registration after the first admin.
   The last active admin cannot be disabled, demoted or deleted.
 - **Admin pages** (`/admin/users`, `/admin/connections`): approve, disable,
   change role, delete, reset password (random temporary password shown once;
@@ -195,7 +195,7 @@ single-password mode any more.
   recovery codes needs the password. Sign-in with a password parks the session
   in a "second factor pending" state (5 minutes, 5 wrong codes) that grants no
   access.
-- **Passkeys** (optional, need `MYMONGO_PUBLIC_URL`): discoverable credentials
+- **Passkeys** (optional, need `DATACRAFT_PUBLIC_URL`): discoverable credentials
   with user verification required, so a passkey is a complete sign-in on its
   own. The ceremony state lives in the session and works once. This is the one
   place that needs JavaScript (`static/passkey.js`, ~80 lines, no build): the
@@ -204,14 +204,14 @@ single-password mode any more.
   random id. A connection is *private* or *shared* with all active users.
   Owners edit it; owners and admins delete it. Admins do **not** get to use
   other users' private connections (they can only see and delete them in
-  `/admin/connections`). The `MYMONGO_URI` connection is `default`, shared and
+  `/admin/connections`). The `DATACRAFT_URI` connection is `default`, shared and
   fixed. Access is checked once per request by `withConnection` before any
   handler runs; an unknown id and someone else's private id both give 404.
   Copy needs both ends usable. Tasks belong to the user who started them
   (admins see all).
 - **URIs** (they contain passwords) are sealed with AES-256-GCM, bound to the
   connection id, before they reach the database. The key comes from
-  `MYMONGO_SECRET_KEY` (hex or base64, 32 bytes) or from `secret.key` in the
+  `DATACRAFT_SECRET_KEY` (hex or base64, 32 bytes) or from `secret.key` in the
   config dir, created on first start. **Back up the key with the database**;
   without it saved connections cannot be read (they are skipped with a log
   line, the service still starts). Lists and forms only show redacted URIs.
@@ -240,7 +240,7 @@ without transactions. Deleting does not check a revision.
 - Rate limits on sign-in, registration, second factor and passkey requests
   (10 / 15 min) and the sign-in pages (100 / 15 min) per peer address;
   forwarded headers are not trusted.
-- Health check (`MYMONGO_HEALTH_PATH`, default `/status`) is outside the gate;
+- Health check (`DATACRAFT_HEALTH_PATH`, default `/status`) is outside the gate;
   503 when no configured server is reachable.
 - Redirect targets are built from `BaseURL` only, never from the request.
 - Static assets are served without authentication (deliberate deviation).

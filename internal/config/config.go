@@ -11,19 +11,19 @@ import (
 
 // Environment variable names read by FromEnv.
 const (
-	envListen = "MYMONGO_LISTEN"
-	envDir    = "MYMONGO_CONFIG_DIR"
-	envURI    = "MYMONGO_URI"
-	envDebug  = "MYMONGO_DEBUG"
-	envReg    = "MYMONGO_ALLOW_REGISTRATION"
-	envKey    = "MYMONGO_SECRET_KEY"
-	envPublic = "MYMONGO_PUBLIC_URL"
-	envBase   = "MYMONGO_BASE_URL"
-	envHealth = "MYMONGO_HEALTH_PATH"
-	envPage   = "MYMONGO_PAGE_SIZE"
-	envRO     = "MYMONGO_READ_ONLY"
-	envNoDel  = "MYMONGO_NO_DELETE"
-	envMaxMB  = "MYMONGO_MAX_IMPORT_MB"
+	envListen = "DATACRAFT_LISTEN"
+	envDir    = "DATACRAFT_CONFIG_DIR"
+	envURI    = "DATACRAFT_URI"
+	envDebug  = "DATACRAFT_DEBUG"
+	envReg    = "DATACRAFT_ALLOW_REGISTRATION"
+	envKey    = "DATACRAFT_SECRET_KEY"
+	envPublic = "DATACRAFT_PUBLIC_URL"
+	envBase   = "DATACRAFT_BASE_URL"
+	envHealth = "DATACRAFT_HEALTH_PATH"
+	envPage   = "DATACRAFT_PAGE_SIZE"
+	envRO     = "DATACRAFT_READ_ONLY"
+	envNoDel  = "DATACRAFT_NO_DELETE"
+	envMaxMB  = "DATACRAFT_MAX_IMPORT_MB"
 )
 
 // Config holds runtime settings.
@@ -137,7 +137,7 @@ func (c Config) KeyPath() string {
 	return filepath.Join(c.Dir, "secret.key")
 }
 
-// EnvConnections returns the connection offered by MYMONGO_URI, if any. It is
+// EnvConnections returns the connection offered by DATACRAFT_URI, if any. It is
 // shared with every user and cannot be edited in the UI.
 func (c Config) EnvConnections() []Connection {
 	if c.InitialURI == "" {
@@ -155,7 +155,7 @@ func getenv(key, fallback string) string {
 
 // DatabasePath is the file of the embedded user database.
 func (c Config) DatabasePath() string {
-	return filepath.Join(c.Dir, "mymongo.db")
+	return filepath.Join(c.Dir, "datacraft.db")
 }
 
 // WebAuthn derives the passkey relying-party id (the host name) and the

@@ -24,7 +24,7 @@ var (
 	ErrNoSetup      = errors.New("start the setup again")
 	ErrAlreadyOn    = errors.New("two-factor authentication is already on")
 	ErrNotEnabled   = errors.New("two-factor authentication is not on")
-	totpIssuer      = "go-mymongo-admin"
+	totpIssuer      = "DataCraft"
 	totpOptions     = totp.ValidateOpts{Period: 30, Skew: 1, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1}
 	recoveryAlpha   = "abcdefghjkmnpqrstuvwxyz23456789"
 	recoveryCount   = 10

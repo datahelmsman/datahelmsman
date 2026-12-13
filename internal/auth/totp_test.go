@@ -53,7 +53,7 @@ func (f fixture) codeAt(t *testing.T, secretText string, at time.Time) string {
 func (f fixture) enable(t *testing.T) (secretText string, recovery []string) {
 	t.Helper()
 	secretText, uri, err := f.service.BeginTOTP(f.user.ID)
-	if err != nil || !strings.HasPrefix(uri, "otpauth://totp/") || !strings.Contains(uri, "issuer=go-mymongo-admin") {
+	if err != nil || !strings.HasPrefix(uri, "otpauth://totp/") || !strings.Contains(uri, "issuer=DataCraft") {
 		t.Fatalf("begin = %q, %q, %v", secretText, uri, err)
 	}
 	recovery, err = f.service.EnableTOTP(f.user.ID, f.codeAt(t, secretText, *f.now))

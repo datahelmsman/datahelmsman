@@ -1,4 +1,4 @@
-name: go-mymongo-admin
+name: datacraft
 
 services:
   mongo-dev:

@@ -1,7 +1,7 @@
 version: '3'
 
 vars:
-  BINARY_PATH: bin/go-mymongo-admin
+  BINARY_PATH: bin/datacraft
   GOLANGCI_LINT_VERSION: v2.15.0
 
 tasks:
@@ -34,13 +34,13 @@ tasks:
   test:integration:
     desc: Run MongoDB integration tests against the development stack
     cmds:
-      - MYMONGO_TEST_URI="${MYMONGO_TEST_URI:-mongodb://mymongo:mymongo@localhost:28017/?authSource=admin}" MYMONGO_TEST_URI_2="${MYMONGO_TEST_URI_2:-mongodb://mymongo:mymongo@localhost:28018/?authSource=admin}" go test -race -tags=integration ./internal/mongo ./internal/service
+      - DATACRAFT_TEST_URI="${DATACRAFT_TEST_URI:-mongodb://mymongo:mymongo@localhost:28017/?authSource=admin}" DATACRAFT_TEST_URI_2="${DATACRAFT_TEST_URI_2:-mongodb://mymongo:mymongo@localhost:28018/?authSource=admin}" go test -race -tags=integration ./internal/mongo ./internal/service
 
   build:
-    desc: Build the go-mymongo-admin executable
+    desc: Build the datacraft executable
     cmds:
       - mkdir -p bin
-      - go build -o {{.BINARY_PATH}} ./cmd/go-mymongo-admin
+      - go build -o {{.BINARY_PATH}} ./cmd/datacraft
 
   ci:
     desc: Run the checks required by continuous integration

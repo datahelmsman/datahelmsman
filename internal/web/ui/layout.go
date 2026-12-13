@@ -21,7 +21,7 @@ type Nav struct {
 }
 
 func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
-	children := []elem.Node{elem.A(attrs.Props{attrs.Href: baseURL, attrs.Class: "brand"}, elem.Text("go-mymongo-admin"))}
+	children := []elem.Node{elem.A(attrs.Props{attrs.Href: baseURL, attrs.Class: "brand"}, elem.Text("DataCraft"))}
 	if nav != nil {
 		children = append(children, elem.A(attrs.Props{attrs.Href: baseURL + "tasks"}, elem.Text("Tasks")))
 		if nav.Admin {
@@ -47,7 +47,7 @@ func Page(baseURL, title, csrfToken string, nav *Nav, content elem.Node) *elem.E
 		elem.Head(nil,
 			elem.Meta(attrs.Props{attrs.Charset: "utf-8"}),
 			elem.Meta(attrs.Props{attrs.Name: "viewport", attrs.Content: "width=device-width, initial-scale=1"}),
-			elem.Title(nil, elem.Text(title+" · go-mymongo-admin")),
+			elem.Title(nil, elem.Text(title+" · DataCraft")),
 			// htmx ignores 4xx/5xx responses by default; swap them so error
 			// messages from the server reach the page.
 			elem.Meta(attrs.Props{attrs.Name: "htmx-config", attrs.Content: htmxConfig}),

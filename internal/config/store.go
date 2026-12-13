@@ -8,24 +8,24 @@ import (
 )
 
 // connectionsFile is the file name of the saved-connection store inside the
-// go-mymongo-admin configuration directory.
+// datacraft configuration directory.
 const connectionsFile = "connections.json"
 
-// ConfigDir returns the go-mymongo-admin configuration directory, creating it when
+// ConfigDir returns the datacraft configuration directory, creating it when
 // missing.
 func ConfigDir() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("locate user config directory: %w", err)
 	}
-	dir := filepath.Join(base, "go-mymongo-admin")
+	dir := filepath.Join(base, "datacraft")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create config directory: %w", err)
 	}
 	return dir, nil
 }
 
-// Store persists saved connections as JSON in the go-mymongo-admin configuration
+// Store persists saved connections as JSON in the datacraft configuration
 // directory.
 type Store struct {
 	path string

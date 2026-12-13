@@ -3,7 +3,7 @@ id: bson-presentation
 type: module-design
 status: draft
 title: BSON Presentation Model
-parent: mymongo-architecture
+parent: datacraft-architecture
 tags: [bson, presentation, performance]
 ---
 

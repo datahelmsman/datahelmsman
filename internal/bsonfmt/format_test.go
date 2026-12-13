@@ -66,7 +66,7 @@ func TestFormatPreviewBoundsLargeDocuments(t *testing.T) {
 	if len(formatted) >= fullDocumentLimit {
 		t.Fatalf("len(FormatPreview()) = %d, want less than %d", len(formatted), fullDocumentLimit)
 	}
-	for _, want := range []string{"value omitted from preview", "$mymongoPreview", "raw bytes"} {
+	for _, want := range []string{"value omitted from preview", "$datacraftPreview", "raw bytes"} {
 		if !strings.Contains(formatted, want) {
 			t.Errorf("FormatPreview() = %q, want substring %q", formatted, want)
 		}

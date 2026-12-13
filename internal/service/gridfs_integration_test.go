@@ -118,7 +118,7 @@ func TestGridFSAgainstRealMongo(t *testing.T) {
 
 func rawDB(t *testing.T) *driver.Database {
 	t.Helper()
-	raw, err := driver.Connect(options.Client().ApplyURI(os.Getenv("MYMONGO_TEST_URI")))
+	raw, err := driver.Connect(options.Client().ApplyURI(os.Getenv("DATACRAFT_TEST_URI")))
 	if err != nil {
 		t.Fatal(err)
 	}
