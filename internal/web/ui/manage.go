@@ -74,14 +74,14 @@ func DeleteMatchingForm(action string) elem.Node {
 
 // CopyForm copies a database (Collection empty) or one collection to another
 // database, possibly on another connection.
-func CopyForm(action, sourceDB, collection string, connections []string, current string) elem.Node {
+func CopyForm(action, sourceDB, collection string, connections []Link, current string) elem.Node {
 	options := make([]elem.Node, 0, len(connections))
-	for _, name := range connections {
-		props := attrs.Props{attrs.Value: name}
-		if name == current {
+	for _, connection := range connections {
+		props := attrs.Props{attrs.Value: connection.URL}
+		if connection.URL == current {
 			props[attrs.Selected] = "true"
 		}
-		options = append(options, elem.Option(props, elem.Text(name)))
+		options = append(options, elem.Option(props, elem.Text(connection.Label)))
 	}
 	label := "Copy database to…"
 	if collection != "" {

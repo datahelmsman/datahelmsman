@@ -11,9 +11,37 @@ import (
 
 const htmxConfig = `{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}`
 
+// Nav describes the signed-in user for the navigation bar; nil shows only the
+// product name.
+type Nav struct {
+	Email string
+	Admin bool
+	// LogoutAction is the URL a POST to which ends the session.
+	LogoutAction string
+}
+
+func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
+	children := []elem.Node{elem.A(attrs.Props{attrs.Href: baseURL, attrs.Class: "brand"}, elem.Text("go-mymongo-admin"))}
+	if nav != nil {
+		children = append(children, elem.A(attrs.Props{attrs.Href: baseURL + "tasks"}, elem.Text("Tasks")))
+		if nav.Admin {
+			children = append(children, elem.A(attrs.Props{attrs.Href: baseURL + "admin/users"}, elem.Text("Users")),
+				elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections")))
+		}
+		children = append(children,
+			elem.Span(attrs.Props{attrs.Class: "spacer"}),
+			elem.A(attrs.Props{attrs.Href: baseURL + "account"}, elem.Text(nav.Email)),
+			elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: nav.LogoutAction},
+				elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "_csrf", attrs.Value: csrfToken}),
+				elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Sign out"))),
+		)
+	}
+	return elem.Nav(nil, children...)
+}
+
 // Page wraps content in the full HTML document. Every htmx request made from
 // the page carries the CSRF token via hx-headers on the body.
-func Page(baseURL, title, csrfToken string, content elem.Node) *elem.Element {
+func Page(baseURL, title, csrfToken string, nav *Nav, content elem.Node) *elem.Element {
 	headers, _ := json.Marshal(map[string]string{"X-CSRF-Token": csrfToken})
 	return elem.Html(attrs.Props{attrs.Lang: "en"},
 		elem.Head(nil,
@@ -23,24 +51,70 @@ func Page(baseURL, title, csrfToken string, content elem.Node) *elem.Element {
 			// htmx ignores 4xx/5xx responses by default; swap them so error
 			// messages from the server reach the page.
 			elem.Meta(attrs.Props{attrs.Name: "htmx-config", attrs.Content: htmxConfig}),
+			elem.Link(attrs.Props{attrs.Rel: "stylesheet", attrs.Href: baseURL + "static/app.css"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/htmx.min.js"}),
+			elem.Script(attrs.Props{attrs.Src: baseURL + "static/passkey.js", "defer": "true"}),
 		),
 		elem.Body(attrs.Props{htmx.HXHeaders: string(headers)},
-			elem.Nav(nil, elem.A(attrs.Props{attrs.Href: baseURL}, elem.Text("go-mymongo-admin"))),
+			navBar(baseURL, csrfToken, nav),
 			elem.Main(nil, content),
 		),
 	)
 }
 
-// ConnectionRow is one saved connection as displayed in the list.
+// ConnectionRow is one connection as displayed in the list.
 type ConnectionRow struct {
-	Name     string
+	ID, Name string
 	URI      string // already redacted
 	ReadOnly bool
+	Shared   bool
 	// Fixed connections come from the environment and cannot be changed.
 	Fixed bool
+	// Mine is true for connections the viewer owns; Owner is the owner's
+	// email otherwise.
+	Mine  bool
+	Owner string
 	// EditURL and DeleteAction are empty when the action is not allowed.
 	EditURL, DeleteAction string
+}
+
+func connectionItem(baseURL string, row ConnectionRow, withLink bool) elem.Node {
+	status := "status-" + row.ID
+	note := ""
+	if row.ReadOnly {
+		note += " [read-only]"
+	}
+	if row.Shared {
+		note += " [shared]"
+	}
+	if row.Fixed {
+		note += " [environment]"
+	}
+	if !row.Mine && row.Owner != "" {
+		note += " (by " + row.Owner + ")"
+	}
+	name := elem.Node(elem.Strong(nil, elem.Text(row.Name)))
+	if withLink {
+		name = elem.A(attrs.Props{attrs.Href: baseURL + "c/" + url.PathEscape(row.ID) + "/"}, elem.Text(row.Name))
+	}
+	children := []elem.Node{name, elem.Text(" " + row.URI + note + " ")}
+	if withLink {
+		children = append(children,
+			elem.Button(attrs.Props{
+				htmx.HXPost:   baseURL + "c/" + url.PathEscape(row.ID) + "/ping",
+				htmx.HXTarget: "#" + status,
+				htmx.HXSwap:   "innerHTML",
+			}, elem.Text("Ping")),
+			elem.Span(attrs.Props{attrs.ID: status}),
+		)
+	}
+	if row.EditURL != "" {
+		children = append(children, elem.Text(" "), elem.A(attrs.Props{attrs.Href: row.EditURL}, elem.Text("Edit")))
+	}
+	if row.DeleteAction != "" {
+		children = append(children, elem.Text(" "), DropButton(row.DeleteAction, "Remove", "Remove connection "+row.Name+"? The server itself is not touched."))
+	}
+	return elem.Li(nil, children...)
 }
 
 // Connections renders the connection list with an htmx-driven ping button.
@@ -48,42 +122,33 @@ type ConnectionRow struct {
 func Connections(baseURL string, rows []ConnectionRow, addAction string) elem.Node {
 	items := make([]elem.Node, 0, len(rows))
 	for _, row := range rows {
-		status := "status-" + row.Name
-		note := ""
-		if row.ReadOnly {
-			note += " [read-only]"
-		}
-		if row.Fixed {
-			note += " [environment]"
-		}
-		children := []elem.Node{
-			elem.A(attrs.Props{attrs.Href: baseURL + "c/" + url.PathEscape(row.Name) + "/"}, elem.Text(row.Name)),
-			elem.Text(" " + row.URI + note + " "),
-			elem.Button(attrs.Props{
-				htmx.HXPost:   baseURL + "c/" + url.PathEscape(row.Name) + "/ping",
-				htmx.HXTarget: "#" + status,
-				htmx.HXSwap:   "innerHTML",
-			}, elem.Text("Ping")),
-			elem.Span(attrs.Props{attrs.ID: status}),
-		}
-		if row.EditURL != "" {
-			children = append(children, elem.Text(" "), elem.A(attrs.Props{attrs.Href: row.EditURL}, elem.Text("Edit")))
-		}
-		if row.DeleteAction != "" {
-			children = append(children, elem.Text(" "), DropButton(row.DeleteAction, "Remove", "Remove connection "+row.Name+"? The server itself is not touched."))
-		}
-		items = append(items, elem.Li(nil, children...))
+		items = append(items, connectionItem(baseURL, row, true))
 	}
-	page := []elem.Node{elem.H1(nil, elem.Text("Connections")), elem.Ul(nil, items...)}
+	page := []elem.Node{elem.H1(nil, elem.Text("Connections")), ErrorSlot()}
+	if len(items) == 0 {
+		page = append(page, elem.P(nil, elem.Text("No connections yet. Add your first one below.")))
+	} else {
+		page = append(page, elem.Ul(nil, items...))
+	}
 	if addAction != "" {
-		page = append(page, elem.H2(nil, elem.Text("Add connection")), ErrorSlot(), ConnectionForm("post", addAction, "", false))
+		page = append(page, elem.H2(nil, elem.Text("Add connection")), ConnectionForm("post", addAction, "", false, false))
 	}
 	return elem.Div(nil, page...)
 }
 
-// ConnectionForm adds (name given) or edits a connection. When editing, the
+// AdminConnections lists every connection with its owner so an admin can
+// remove them. Admins manage but do not use other users' private connections.
+func AdminConnections(rows []ConnectionRow) elem.Node {
+	items := make([]elem.Node, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, connectionItem("", row, false))
+	}
+	return elem.Div(nil, elem.H1(nil, elem.Text("All connections")), ErrorSlot(), elem.Ul(nil, items...))
+}
+
+// ConnectionForm adds (name empty) or edits a connection. When editing, the
 // stored URI is never shown; leaving the field empty keeps it.
-func ConnectionForm(method, action, name string, readOnly bool) elem.Node {
+func ConnectionForm(method, action, name string, readOnly, shared bool) elem.Node {
 	editing := name != ""
 	nameProps := attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "name", attrs.Required: "true"}
 	uriProps := attrs.Props{attrs.Type: "text", attrs.Name: "uri", attrs.Placeholder: "mongodb://user:password@host:27017/?authSource=admin", attrs.Size: "60", "autocomplete": "off"}
@@ -94,15 +159,18 @@ func ConnectionForm(method, action, name string, readOnly bool) elem.Node {
 	} else {
 		uriProps[attrs.Required] = "true"
 	}
-	box := attrs.Props{attrs.Type: "checkbox", attrs.Name: "read_only", attrs.Value: "on", attrs.ID: "read_only"}
-	if readOnly {
-		box[attrs.Checked] = "true"
+	checkbox := func(name, label string, checked bool) []elem.Node {
+		props := attrs.Props{attrs.Type: "checkbox", attrs.Name: name, attrs.Value: "on", attrs.ID: name}
+		if checked {
+			props[attrs.Checked] = "true"
+		}
+		return []elem.Node{elem.Input(props), elem.Label(attrs.Props{attrs.For: name}, elem.Text(label))}
 	}
-	return actionForm(method, action,
-		elem.Input(nameProps), elem.Input(uriProps),
-		elem.Input(box), elem.Label(attrs.Props{attrs.For: "read_only"}, elem.Text("Read-only")),
-		elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save")),
-	)
+	children := []elem.Node{elem.Input(nameProps), elem.Input(uriProps)}
+	children = append(children, checkbox("read_only", "Read-only", readOnly)...)
+	children = append(children, checkbox("shared", "Share with all users", shared)...)
+	children = append(children, elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save")))
+	return actionForm(method, action, children...)
 }
 
 // PingResult renders the fragment returned by the ping action.
@@ -112,21 +180,4 @@ func PingResult(err error) elem.Node {
 		return elem.Text("unreachable")
 	}
 	return elem.Text("ok")
-}
-
-// SignIn renders the sign-in form with the hints password managers look for.
-func SignIn(action, csrfToken, message string) elem.Node {
-	children := []elem.Node{elem.H1(nil, elem.Text("Sign in"))}
-	if message != "" {
-		children = append(children, elem.P(attrs.Props{attrs.Role: "alert"}, elem.Text(message)))
-	}
-	children = append(children, elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: action},
-		elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "_csrf", attrs.Value: csrfToken}),
-		elem.Label(attrs.Props{attrs.For: "username"}, elem.Text("Username")),
-		elem.Input(attrs.Props{attrs.Type: "text", attrs.ID: "username", attrs.Name: "username", attrs.Autocomplete: "username", attrs.Required: "true"}),
-		elem.Label(attrs.Props{attrs.For: "password"}, elem.Text("Password")),
-		elem.Input(attrs.Props{attrs.Type: "password", attrs.ID: "password", attrs.Name: "password", attrs.Autocomplete: "current-password", attrs.Required: "true"}),
-		elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Sign in")),
-	))
-	return elem.Div(nil, children...)
 }

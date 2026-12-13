@@ -3,7 +3,7 @@ package config
 import "testing"
 
 func TestValidate(t *testing.T) {
-	base := Config{Auth: AuthNone, BaseURL: "/", HealthPath: "/status"}
+	base := Config{BaseURL: "/", HealthPath: "/status"}
 	tests := []struct {
 		name    string
 		mutate  func(*Config)
@@ -11,9 +11,6 @@ func TestValidate(t *testing.T) {
 		baseURL string
 	}{
 		{"open", func(*Config) {}, false, "/"},
-		{"form with credentials", func(c *Config) { c.Auth, c.Username, c.Password = AuthForm, "u", "p" }, false, "/"},
-		{"basic without password", func(c *Config) { c.Auth, c.Username = AuthBasic, "u" }, true, ""},
-		{"unknown strategy", func(c *Config) { c.Auth = "oidc" }, true, ""},
 		{"base url normalised", func(c *Config) { c.BaseURL = "mongo" }, false, "/mongo/"},
 		{"health path without slash", func(c *Config) { c.HealthPath = "status" }, true, ""},
 	}

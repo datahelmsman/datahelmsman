@@ -52,7 +52,7 @@ func (s *Server) bucket(w http.ResponseWriter, r *http.Request) {
 	here := s.bucketURL(conn, database, bucket)
 	page := ui.BucketPage{
 		Crumbs: s.crumbs(conn, database, ""), Name: bucket, Count: listing.Count, Skip: listing.Skip,
-		AvgChunk: humanBytes(listing.AvgChunkSize),
+		AvgChunk: humanBytes(listing.AvgChunkSize), TotalSize: humanBytes(listing.TotalSize),
 	}
 	if listing.Skip > 0 {
 		page.PrevURL = here + "?skip=" + strconv.FormatInt(max(listing.Skip-listing.Limit, 0), 10)

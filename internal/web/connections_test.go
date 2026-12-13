@@ -18,8 +18,8 @@ func TestConnectionWrites(t *testing.T) {
 		form               url.Values
 		want               string
 	}{
-		{"add", http.MethodPost, "/connections", url.Values{"name": {"prod"}, "uri": {"mongodb://h:1"}, "read_only": {"on"}}, "addconn:prod:mongodb://h:1:true"},
-		{"update", http.MethodPut, "/c/prod", url.Values{"uri": {""}, "read_only": {"on"}}, "updateconn:prod::true"},
+		{"add", http.MethodPost, "/connections", url.Values{"name": {"prod"}, "uri": {"mongodb://h:1"}, "read_only": {"on"}, "shared": {"on"}}, "addconn:prod:mongodb://h:1:true:true"},
+		{"update", http.MethodPut, "/c/prod", url.Values{"uri": {""}, "read_only": {"on"}}, "updateconn:prod::true:false"},
 		{"remove", http.MethodDelete, "/c/prod", nil, "removeconn:prod"},
 	}
 	for _, test := range tests {
@@ -87,4 +87,10 @@ func TestEditPageNeverShowsSecret(t *testing.T) {
 	}
 	response, _ = c.get("/c/nope/edit")
 	expectStatus(t, response, http.StatusNotFound)
+}
+
+func TestForeignConnectionChangeIsForbidden(t *testing.T) {
+	c := newClient(t, fakeBackend{err: fmt.Errorf("%w", service.ErrNotAllowed)}, web.Options{})
+	response, _ := c.do(http.MethodPut, "/c/abc", hxHeaders(t, c), url.Values{"uri": {"mongodb://x:1"}})
+	expectStatus(t, response, http.StatusForbidden)
 }

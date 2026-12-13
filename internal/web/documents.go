@@ -81,6 +81,7 @@ func (s *Server) document(w http.ResponseWriter, r *http.Request) {
 		Crumbs:    s.crumbs(conn, database, collection),
 		Text:      text,
 		Format:    format,
+		Revision:  service.Revision(document),
 		Action:    s.collURL(conn, database, collection) + "/" + url.PathEscape(id) + viewQuery(r),
 		BackURL:   back,
 		ReadOnly:  s.opts.ReadOnly,
@@ -114,7 +115,7 @@ func (s *Server) addDocument(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) updateDocument(w http.ResponseWriter, r *http.Request) {
 	conn, database, collection, id := r.PathValue("conn"), r.PathValue("db"), r.PathValue("coll"), r.PathValue("id")
-	err := s.backend.UpdateDocument(r.Context(), conn, database, collection, id, r.PostFormValue("document"), r.PostFormValue("format"))
+	err := s.backend.UpdateDocument(r.Context(), conn, database, collection, id, r.PostFormValue("document"), r.PostFormValue("format"), r.PostFormValue("revision"))
 	back := s.collURL(conn, database, collection) + "/" + url.PathEscape(id) + viewQuery(r)
 	s.finishWrite(w, r, err, conn, database, s.collURL(conn, database, collection)+viewQuery(r), back, "Document updated!")
 }
@@ -139,7 +140,9 @@ func (s *Server) finish(w http.ResponseWriter, r *http.Request, err error, conn,
 	switch {
 	case err == nil:
 		s.redirectWithFlash(w, r, success, message)
-	case errors.Is(err, service.ErrReadOnlyConnection):
+	case errors.Is(err, service.ErrConflict):
+		s.formError(w, r, http.StatusConflict, err.Error()+". Reload the page to see the current version; your text is still in the box above.", back)
+	case errors.Is(err, service.ErrReadOnlyConnection), errors.Is(err, service.ErrNotAllowed):
 		s.formError(w, r, http.StatusForbidden, err.Error(), back)
 	case isUserError(err):
 		s.formError(w, r, http.StatusBadRequest, err.Error(), back)

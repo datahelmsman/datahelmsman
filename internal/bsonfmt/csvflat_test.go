@@ -87,3 +87,23 @@ func TestParseImportRejectsDamagedFiles(t *testing.T) {
 		t.Errorf("error should name the bad value: %v", err)
 	}
 }
+
+func TestCSVFlatNeutralisesFormulas(t *testing.T) {
+	document, err := bson.Marshal(bson.D{
+		{Key: "=cmd", Value: "=HYPERLINK(\"http://evil\")"},
+		{Key: "plus", Value: "+1+1"}, {Key: "minus", Value: "-2"}, {Key: "at", Value: "@SUM(A1)"},
+		{Key: "tab", Value: "\tx"}, {Key: "num", Value: int32(-5)}, {Key: "safe", Value: "hello"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := CSVFlat([]bson.Raw{document})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\"'=cmd\",\"plus\",\"minus\",\"at\",\"tab\",\"num\",\"safe\"\n" +
+		"\"'=HYPERLINK(\"\"http://evil\"\")\",\"'+1+1\",\"'-2\",\"'@SUM(A1)\",\"'\tx\",-5,\"hello\""
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

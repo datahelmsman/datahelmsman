@@ -13,13 +13,14 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/web/ui"
 )
 
-func (s *Server) connectionNames() []string {
-	connections := s.backend.Connections()
-	names := make([]string, 0, len(connections))
-	for _, connection := range connections {
-		names = append(names, connection.Name)
+// connectionOptions are the connections the user may copy to.
+func (s *Server) connectionOptions(r *http.Request) []ui.Link {
+	views := s.backend.VisibleConnections(s.principal(r))
+	options := make([]ui.Link, 0, len(views))
+	for _, view := range views {
+		options = append(options, ui.Link{Label: view.Name, URL: view.ID})
 	}
-	return names
+	return options
 }
 
 func (s *Server) createDatabase(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +85,11 @@ func (s *Server) startCopy(w http.ResponseWriter, r *http.Request) {
 		DestDB:     r.PostFormValue("destDB"),
 		Overwrite:  r.PostFormValue("overwrite") == "on",
 	}
+	if s.opts.Accounts != nil && !s.backend.CanUse(s.principal(r), request.DestConn) {
+		s.formError(w, r, http.StatusBadRequest, "Choose a target connection from the list.", s.dbURL(conn, request.SourceDB))
+		return
+	}
+	request.Owner = s.principal(r).ID
 	_, err := s.backend.StartCopy(r.Context(), request)
 	s.finish(w, r, err, conn, request.SourceDB, request.Collection, s.url("tasks"), s.dbURL(conn, request.SourceDB), "Copy started.")
 }
@@ -100,21 +106,21 @@ func taskRows(base string, list []tasks.Task) []ui.TaskRow {
 	return rows
 }
 
-func (s *Server) tasksFragment() elem.Node {
-	return ui.Tasks(taskRows(s.opts.BaseURL, s.backend.Tasks()), s.url("tasks/list"))
+func (s *Server) tasksFragment(r *http.Request) elem.Node {
+	return ui.Tasks(taskRows(s.opts.BaseURL, s.backend.Tasks(s.principal(r))), s.url("tasks/list"))
 }
 
 func (s *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	content := elem.Div(nil,
 		ui.Breadcrumbs(ui.Link{Label: "Connections", URL: s.url("/")}),
 		elem.H1(nil, elem.Text("Background tasks")),
-		s.tasksFragment(),
+		s.tasksFragment(r),
 	)
 	s.page(w, r, http.StatusOK, "Tasks", content)
 }
 
-func (s *Server) tasksList(w http.ResponseWriter, _ *http.Request) {
-	render(w, http.StatusOK, s.tasksFragment().Render())
+func (s *Server) tasksList(w http.ResponseWriter, r *http.Request) {
+	render(w, http.StatusOK, s.tasksFragment(r).Render())
 }
 
 func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request) {
@@ -123,8 +129,8 @@ func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid task id", http.StatusBadRequest)
 		return
 	}
-	s.backend.CancelTask(id)
-	render(w, http.StatusOK, s.tasksFragment().Render())
+	s.backend.CancelTask(s.principal(r), id)
+	render(w, http.StatusOK, s.tasksFragment(r).Render())
 }
 
 // databaseControls are the forms shown below a connection's database list.
@@ -140,7 +146,7 @@ func (s *Server) databaseControls(conn string) []elem.Node {
 }
 
 // collectionControls are the forms shown below a database's collection list.
-func (s *Server) collectionControls(conn, database string) []elem.Node {
+func (s *Server) collectionControls(r *http.Request, conn, database string) []elem.Node {
 	if s.opts.ReadOnly {
 		return nil
 	}
@@ -148,7 +154,7 @@ func (s *Server) collectionControls(conn, database string) []elem.Node {
 		elem.H3(nil, elem.Text("Manage database")),
 		ui.ErrorSlot(),
 		ui.CreateCollectionForm(s.dbURL(conn, database)),
-		ui.CopyForm(s.connURL(conn)+"copy", database, "", s.connectionNames(), conn),
+		ui.CopyForm(s.connURL(conn)+"copy", database, "", s.connectionOptions(r), conn),
 	}
 	if !s.opts.NoDelete {
 		controls = append(controls, ui.DropButton(s.dbURL(conn, database), "Delete database", "Delete database "+database+" and everything in it?"))
@@ -164,7 +170,7 @@ func (s *Server) manageCollection(r *http.Request, conn, database, collection st
 	here := s.collURL(conn, database, collection)
 	controls := []elem.Node{
 		ui.RenameForm(here, collection),
-		ui.CopyForm(s.connURL(conn)+"copy", database, collection, s.connectionNames(), conn),
+		ui.CopyForm(s.connURL(conn)+"copy", database, collection, s.connectionOptions(r), conn),
 		ui.ImportForm(here + "/import"),
 	}
 	if !s.opts.NoDelete {

@@ -3,7 +3,6 @@ package web
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -17,6 +16,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/datahelmsman/datahelmsman/internal/auth"
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
@@ -28,7 +28,10 @@ var staticFiles embed.FS
 
 // Backend is what the web layer needs from the service layer.
 type Backend interface {
-	Connections() []config.Connection
+	VisibleConnections(pr service.Principal) []service.ConnectionView
+	AllConnections(pr service.Principal) ([]service.ConnectionView, error)
+	CanUse(pr service.Principal, id string) bool
+	ConnectionName(id string) string
 	Ping(ctx context.Context, name string) error
 	Healthy(ctx context.Context) error
 	Databases(ctx context.Context, conn string) ([]string, error)
@@ -36,7 +39,7 @@ type Backend interface {
 	Documents(ctx context.Context, conn, database, collection string, request service.DocumentsRequest) (service.DocumentsResult, error)
 	Document(ctx context.Context, conn, database, collection, id string) (bson.Raw, error)
 	AddDocument(ctx context.Context, conn, database, collection, text string) error
-	UpdateDocument(ctx context.Context, conn, database, collection, id, text, format string) error
+	UpdateDocument(ctx context.Context, conn, database, collection, id, text, format, revision string) error
 	DeleteDocument(ctx context.Context, conn, database, collection, id string) error
 	Export(ctx context.Context, conn, database, collection string, request service.DocumentsRequest, fn func(bson.Raw) error) error
 	Import(ctx context.Context, conn, database, collection string, data []byte) (int, error)
@@ -58,18 +61,26 @@ type Backend interface {
 	DropBucket(ctx context.Context, conn, database, bucket string) error
 	StartCopy(ctx context.Context, request service.CopyRequest) (int, error)
 	IsFixed(name string) bool
-	AddConnection(connection config.Connection) error
-	UpdateConnection(name, uri string, readOnly bool) error
-	RemoveConnection(name string) error
-	Tasks() []tasks.Task
-	CancelTask(id int) bool
+	AddConnection(pr service.Principal, connection config.Connection) error
+	UpdateConnection(pr service.Principal, id, uri string, readOnly, shared bool) error
+	RemoveConnection(pr service.Principal, id string) error
+	Tasks(pr service.Principal) []tasks.Task
+	CancelTask(pr service.Principal, id int) bool
 }
 
 // Options configure the HTTP handler.
 type Options struct {
-	// Auth is config.AuthNone, config.AuthBasic or config.AuthForm.
-	Auth               string
-	Username, Password string
+	// Accounts authenticates users. Nil disables authentication; only tests
+	// run that way, main always provides it.
+	Accounts *auth.Service
+	// AllowRegistration shows the registration link; the service enforces it.
+	AllowRegistration bool
+	// TwoFactor offers TOTP in the UI; it needs the encryption box.
+	TwoFactor bool
+	// Passkeys offers WebAuthn sign-in; the Accounts service must be configured for it.
+	Passkeys bool
+	// SecureCookies marks the session cookie Secure (https behind a proxy).
+	SecureCookies bool
 	// BaseURL is the path prefix, starting and ending with "/". Empty means "/".
 	BaseURL string
 	// HealthPath is the unauthenticated health endpoint. Empty means "/status".
@@ -101,9 +112,6 @@ func New(backend Backend, opts Options) http.Handler {
 	if opts.HealthPath == "" {
 		opts.HealthPath = "/status"
 	}
-	if opts.Auth == "" {
-		opts.Auth = config.AuthNone
-	}
 	if opts.MaxBodyBytes <= 0 {
 		opts.MaxBodyBytes = 64 << 20
 	}
@@ -116,7 +124,7 @@ func New(backend Backend, opts Options) http.Handler {
 	server := &Server{
 		backend:  backend,
 		opts:     opts,
-		sessions: newSessionStore(opts.Now, opts.BaseURL),
+		sessions: newSessionStore(opts.Now, opts.BaseURL, opts.SecureCookies),
 		signIn:   newRateLimiter(opts.Now, 15*time.Minute, 10, "Too many sign-in attempts. Please wait before trying again."),
 		signPage: newRateLimiter(opts.Now, 15*time.Minute, 100, "Too many requests. Please wait before trying again."),
 	}
@@ -127,52 +135,81 @@ func New(backend Backend, opts Options) http.Handler {
 
 	// Routes behind the gate. Patterns are relative to the base URL.
 	app := http.NewServeMux()
-	app.HandleFunc("GET /{$}", server.index)
-	app.HandleFunc("POST /c/{conn}/ping", server.ping)
-	app.HandleFunc("GET /c/{conn}/edit", server.editConnectionPage)
-	app.HandleFunc("POST /connections", server.writable(server.addConnection))
-	app.HandleFunc("PUT /c/{conn}", server.writable(server.updateConnection))
-	app.HandleFunc("DELETE /c/{conn}", server.writable(server.removeConnection))
-	app.HandleFunc("GET /c/{conn}/{$}", server.databases)
-	app.HandleFunc("GET /c/{conn}/db/{db}", server.collections)
-	app.HandleFunc("GET /c/{conn}/db/{db}/{coll}", server.collection)
-	app.HandleFunc("GET /c/{conn}/db/{db}/{coll}/export", server.export(exportLines))
-	app.HandleFunc("GET /c/{conn}/db/{db}/{coll}/expArr", server.export(exportArray))
-	app.HandleFunc("GET /c/{conn}/db/{db}/{coll}/expCsv", server.export(exportCSV))
-	app.HandleFunc("GET /c/{conn}/db/{db}/{coll}/{id}", server.document)
-	app.HandleFunc("POST /c/{conn}/db/{db}/{coll}/import", server.writable(server.importFile))
+	// Every route below /c/{conn} first checks that the user may use that
+	// connection. Managing a connection itself is checked by the service.
+	route := func(pattern string, handler http.HandlerFunc) {
+		if strings.Contains(pattern, "/c/{conn}") && !managesConnection(pattern) {
+			handler = server.withConnection(handler)
+		}
+		app.HandleFunc(pattern, handler)
+	}
+	route("GET /{$}", server.index)
+	if opts.Accounts != nil {
+		route("POST /logout", server.logout)
+		route("GET /account", server.accountPage)
+		route("POST /account/password", server.changePassword)
+		route("POST /account/passkeys/begin", server.passkeyRegisterBegin)
+		route("POST /account/passkeys/finish", server.passkeyRegisterFinish)
+		route("DELETE /account/passkeys/{id}", server.deletePasskey)
+		route("POST /account/2fa/setup", server.setupTOTP)
+		route("POST /account/2fa/enable", server.enableTOTP)
+		route("POST /account/2fa/disable", server.disableTOTP)
+		route("POST /account/2fa/recovery", server.newRecoveryCodes)
+		route("GET /admin/connections", server.adminOnly(server.adminConnectionsPage))
+		route("GET /admin/users", server.adminOnly(server.usersPage))
+		route("POST /admin/users/{id}/{action}", server.adminOnly(server.userAction))
+		route("DELETE /admin/users/{id}", server.adminOnly(server.deleteUser))
+	}
+	route("POST /c/{conn}/ping", server.ping)
+	route("GET /c/{conn}/edit", server.editConnectionPage)
+	route("POST /connections", server.writable(server.addConnection))
+	route("PUT /c/{conn}", server.writable(server.updateConnection))
+	route("DELETE /c/{conn}", server.writable(server.removeConnection))
+	route("GET /c/{conn}/{$}", server.databases)
+	route("GET /c/{conn}/db/{db}", server.collections)
+	route("GET /c/{conn}/db/{db}/{coll}", server.collection)
+	route("GET /c/{conn}/db/{db}/{coll}/export", server.export(exportLines))
+	route("GET /c/{conn}/db/{db}/{coll}/expArr", server.export(exportArray))
+	route("GET /c/{conn}/db/{db}/{coll}/expCsv", server.export(exportCSV))
+	route("GET /c/{conn}/db/{db}/{coll}/{id}", server.document)
+	route("POST /c/{conn}/db/{db}/{coll}/import", server.writable(server.importFile))
 	// Every route that changes data goes through writable, which enforces
 	// read-only and no-delete mode on the server rather than hiding buttons.
-	app.HandleFunc("POST /c/{conn}/{$}", server.writable(server.createDatabase))
-	app.HandleFunc("DELETE /c/{conn}/db/{db}", server.writable(server.dropDatabase))
-	app.HandleFunc("POST /c/{conn}/db/{db}", server.writable(server.createCollection))
-	app.HandleFunc("PUT /c/{conn}/db/{db}/{coll}", server.writable(server.renameCollection))
-	app.HandleFunc("DELETE /c/{conn}/db/{db}/{coll}", server.writable(server.dropCollection))
-	app.HandleFunc("POST /c/{conn}/db/{db}/{coll}/delete-matching", server.writable(server.deleteMatching))
-	app.HandleFunc("POST /c/{conn}/db/{db}/{coll}/indexes", server.writable(server.createIndex))
-	app.HandleFunc("DELETE /c/{conn}/db/{db}/{coll}/indexes/{name}", server.writable(server.dropIndex))
-	app.HandleFunc("GET /c/{conn}/gridfs/{db}/{bucket}", server.bucket)
-	app.HandleFunc("GET /c/{conn}/gridfs/{db}/{bucket}/{id}", server.gridfsDownload)
-	app.HandleFunc("POST /c/{conn}/gridfs/{db}", server.writable(server.createBucket))
-	app.HandleFunc("POST /c/{conn}/gridfs/{db}/{bucket}", server.writable(server.gridfsUpload))
-	app.HandleFunc("DELETE /c/{conn}/gridfs/{db}/{bucket}", server.writable(server.dropBucket))
-	app.HandleFunc("DELETE /c/{conn}/gridfs/{db}/{bucket}/{id}", server.writable(server.gridfsDelete))
-	app.HandleFunc("POST /c/{conn}/copy", server.writable(server.startCopy))
-	app.HandleFunc("GET /tasks", server.tasksPage)
-	app.HandleFunc("GET /tasks/list", server.tasksList)
-	app.HandleFunc("POST /tasks/{id}/cancel", server.cancelTask)
-	app.HandleFunc("POST /c/{conn}/db/{db}/{coll}", server.writable(server.addDocument))
-	app.HandleFunc("PUT /c/{conn}/db/{db}/{coll}/{id}", server.writable(server.updateDocument))
-	app.HandleFunc("DELETE /c/{conn}/db/{db}/{coll}/{id}", server.writable(server.deleteDocument))
+	route("POST /c/{conn}/{$}", server.writable(server.createDatabase))
+	route("DELETE /c/{conn}/db/{db}", server.writable(server.dropDatabase))
+	route("POST /c/{conn}/db/{db}", server.writable(server.createCollection))
+	route("PUT /c/{conn}/db/{db}/{coll}", server.writable(server.renameCollection))
+	route("DELETE /c/{conn}/db/{db}/{coll}", server.writable(server.dropCollection))
+	route("POST /c/{conn}/db/{db}/{coll}/delete-matching", server.writable(server.deleteMatching))
+	route("POST /c/{conn}/db/{db}/{coll}/indexes", server.writable(server.createIndex))
+	route("DELETE /c/{conn}/db/{db}/{coll}/indexes/{name}", server.writable(server.dropIndex))
+	route("GET /c/{conn}/gridfs/{db}/{bucket}", server.bucket)
+	route("GET /c/{conn}/gridfs/{db}/{bucket}/{id}", server.gridfsDownload)
+	route("POST /c/{conn}/gridfs/{db}", server.writable(server.createBucket))
+	route("POST /c/{conn}/gridfs/{db}/{bucket}", server.writable(server.gridfsUpload))
+	route("DELETE /c/{conn}/gridfs/{db}/{bucket}", server.writable(server.dropBucket))
+	route("DELETE /c/{conn}/gridfs/{db}/{bucket}/{id}", server.writable(server.gridfsDelete))
+	route("POST /c/{conn}/copy", server.writable(server.startCopy))
+	route("GET /tasks", server.tasksPage)
+	route("GET /tasks/list", server.tasksList)
+	route("POST /tasks/{id}/cancel", server.cancelTask)
+	route("POST /c/{conn}/db/{db}/{coll}", server.writable(server.addDocument))
+	route("PUT /c/{conn}/db/{db}/{coll}/{id}", server.writable(server.updateDocument))
+	route("DELETE /c/{conn}/db/{db}/{coll}/{id}", server.writable(server.deleteDocument))
 
 	root := http.NewServeMux()
 	// Reachable without credentials, so probes work on a protected instance.
 	root.HandleFunc("GET "+opts.HealthPath, server.health)
 	root.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
-	if opts.Auth == config.AuthForm {
+	if opts.Accounts != nil {
 		root.HandleFunc("GET /login", server.signPage.wrap(server.loginPage))
 		root.HandleFunc("POST /login", server.signIn.wrap(server.login))
-		root.HandleFunc("GET /logout", server.signPage.wrap(server.logout))
+		root.HandleFunc("GET /login/2fa", server.signPage.wrap(server.secondFactorPage))
+		root.HandleFunc("POST /login/2fa", server.signIn.wrap(server.secondFactor))
+		root.HandleFunc("POST /login/passkey/begin", server.signIn.wrap(server.passkeyLoginBegin))
+		root.HandleFunc("POST /login/passkey/finish", server.signIn.wrap(server.passkeyLoginFinish))
+		root.HandleFunc("GET /register", server.signPage.wrap(server.registerPage))
+		root.HandleFunc("POST /register", server.signIn.wrap(server.register))
 	}
 	root.Handle("/", server.gate(server.csrf(app)))
 
@@ -199,33 +236,6 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
-}
-
-// gate enforces the configured authentication strategy.
-func (s *Server) gate(next http.Handler) http.Handler {
-	switch s.opts.Auth {
-	case config.AuthBasic:
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user, pass, ok := r.BasicAuth()
-			if !ok || !s.credentialsMatch(user, pass) {
-				w.Header().Set("WWW-Authenticate", `Basic realm="go-mymongo-admin", charset="UTF-8"`)
-				http.Error(w, "Unauthorized", http.StatusUnauthorized)
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	case config.AuthForm:
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			session := s.sessions.load(r)
-			if session == nil || !s.sessions.authenticated(session) {
-				http.Redirect(w, r, s.url("login"), http.StatusFound)
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	default:
-		return next
-	}
 }
 
 // csrf rejects state-changing requests without the session's token, given as
@@ -258,55 +268,8 @@ func tokensMatch(want, got string) bool {
 	return want != "" && subtle.ConstantTimeCompare([]byte(want), []byte(got)) == 1
 }
 
-// credentialsMatch compares in constant time; hashing first hides the length.
-func (s *Server) credentialsMatch(user, pass string) bool {
-	userSum, wantUser := sha256.Sum256([]byte(user)), sha256.Sum256([]byte(s.opts.Username))
-	passSum, wantPass := sha256.Sum256([]byte(pass)), sha256.Sum256([]byte(s.opts.Password))
-	userOK := subtle.ConstantTimeCompare(userSum[:], wantUser[:])
-	passOK := subtle.ConstantTimeCompare(passSum[:], wantPass[:])
-	return userOK&passOK == 1
-}
-
-func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
-	session := s.sessions.get(w, r)
-	page := ui.Page(s.opts.BaseURL, "Sign in", session.CSRF, ui.SignIn(s.url("login"), session.CSRF, s.sessions.takeFlash(session)))
-	render(w, http.StatusOK, page.Render())
-}
-
-func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	session := s.sessions.load(r)
-	if session == nil || !tokensMatch(session.CSRF, requestToken(r)) {
-		http.Error(w, "invalid CSRF token", http.StatusForbidden)
-		return
-	}
-	if !s.credentialsMatch(r.PostFormValue("username"), r.PostFormValue("password")) {
-		s.sessions.setFlash(session, "Invalid username or password.")
-		http.Redirect(w, r, s.url("login"), http.StatusFound)
-		return
-	}
-	fresh := s.sessions.regenerate(w, r)
-	s.sessions.authenticate(fresh)
-	http.Redirect(w, r, s.url("/"), http.StatusFound)
-}
-
-func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	s.sessions.destroy(r)
-	http.Redirect(w, r, s.url("login"), http.StatusFound)
-}
-
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
-	connections := s.backend.Connections()
-	rows := make([]ui.ConnectionRow, 0, len(connections))
-	for _, connection := range connections {
-		row := ui.ConnectionRow{Name: connection.Name, URI: connection.Redacted(), ReadOnly: connection.ReadOnly, Fixed: s.backend.IsFixed(connection.Name)}
-		if !s.opts.ReadOnly && !row.Fixed {
-			row.EditURL = s.connURL(connection.Name) + "edit"
-			if !s.opts.NoDelete {
-				row.DeleteAction = strings.TrimSuffix(s.connURL(connection.Name), "/")
-			}
-		}
-		rows = append(rows, row)
-	}
+	rows := s.connectionRows(s.backend.VisibleConnections(s.principal(r)))
 	add := ""
 	if !s.opts.ReadOnly {
 		add = s.url("connections")

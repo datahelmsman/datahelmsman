@@ -11,8 +11,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/datahelmsman/datahelmsman/internal/auth"
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/secret"
 	"github.com/datahelmsman/datahelmsman/internal/service"
+	"github.com/datahelmsman/datahelmsman/internal/store"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
 
@@ -34,12 +37,42 @@ func run() error {
 	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
 
-	connections, err := cfg.Connections()
+	db, err := store.Open(cfg.DatabasePath())
 	if err != nil {
 		return err
 	}
-	pool := service.NewPool(connections, cfg.PageSize)
-	pool.UseStore(config.NewStoreAt(cfg.StorePath()), cfg.FixedConnections(connections)...)
+	defer func() { _ = db.Close() }()
+	key, err := secret.LoadKey(cfg.SecretKey, cfg.KeyPath())
+	if err != nil {
+		return err
+	}
+	box, err := secret.NewBox(key)
+	if err != nil {
+		return err
+	}
+	authOptions := auth.Options{AllowRegistration: cfg.AllowRegistration, Box: box}
+	rpID, origin, err := cfg.WebAuthn()
+	if err != nil {
+		return err
+	}
+	if rpID != "" {
+		authOptions.WebAuthn = &auth.WebAuthnConfig{RPID: rpID, Name: "go-mymongo-admin", Origins: []string{origin}}
+	}
+	accounts, err := auth.New(db, authOptions)
+	if err != nil {
+		return err
+	}
+	pool := service.NewPool(cfg.EnvConnections(), cfg.PageSize)
+	if err := pool.UseStore(db, box); err != nil {
+		return err
+	}
+	if admin, ok := accounts.FirstAdmin(); ok {
+		if imported, err := pool.ImportLegacy(cfg.LegacyPath(), admin.ID); err != nil {
+			slog.Warn("import connections.json", "error", err)
+		} else if imported > 0 {
+			slog.Info("imported connections.json as shared connections", "count", imported, "owner", admin.Email)
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -47,15 +80,17 @@ func run() error {
 	server := &http.Server{
 		Addr: cfg.Listen,
 		Handler: web.New(pool, web.Options{
-			Auth:         cfg.Auth,
-			Username:     cfg.Username,
-			Password:     cfg.Password,
-			BaseURL:      cfg.BaseURL,
-			HealthPath:   cfg.HealthPath,
-			MaxPropSize:  cfg.MaxPropSize,
-			MaxBodyBytes: cfg.MaxBodyBytes,
-			ReadOnly:     cfg.ReadOnly,
-			NoDelete:     cfg.NoDelete,
+			Accounts:          accounts,
+			AllowRegistration: cfg.AllowRegistration,
+			TwoFactor:         true,
+			Passkeys:          rpID != "",
+			SecureCookies:     cfg.SecureCookies(),
+			BaseURL:           cfg.BaseURL,
+			HealthPath:        cfg.HealthPath,
+			MaxPropSize:       cfg.MaxPropSize,
+			MaxBodyBytes:      cfg.MaxBodyBytes,
+			ReadOnly:          cfg.ReadOnly,
+			NoDelete:          cfg.NoDelete,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

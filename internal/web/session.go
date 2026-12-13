@@ -20,6 +20,15 @@ type Session struct {
 	ID            string
 	CSRF          string
 	Authenticated bool
+	UserID        string
+	// pendingUser is set after a correct password while the second factor
+	// is still missing; it is not a sign-in.
+	pendingUser     string
+	pendingUntil    time.Time
+	pendingFailures int
+	// webauthnState is the in-flight passkey ceremony.
+	webauthnState []byte
+	webauthnUntil time.Time
 	Flash         string
 	expires       time.Time
 }
@@ -31,10 +40,11 @@ type sessionStore struct {
 	now      func() time.Time
 	sessions map[string]*Session
 	path     string
+	secure   bool
 }
 
-func newSessionStore(now func() time.Time, path string) *sessionStore {
-	return &sessionStore{now: now, sessions: make(map[string]*Session), path: path}
+func newSessionStore(now func() time.Time, path string, secure bool) *sessionStore {
+	return &sessionStore{now: now, sessions: make(map[string]*Session), path: path, secure: secure}
 }
 
 func randomToken() string {
@@ -76,7 +86,7 @@ func (s *sessionStore) start(w http.ResponseWriter, r *http.Request) *Session {
 		Value:    session.ID,
 		Path:     s.path,
 		HttpOnly: true,
-		Secure:   r.TLS != nil,
+		Secure:   s.secure || r.TLS != nil,
 		SameSite: http.SameSiteLaxMode,
 		Expires:  session.expires,
 	})
@@ -142,14 +152,75 @@ func (s *sessionStore) setFlash(session *Session, message string) {
 	s.mu.Unlock()
 }
 
-func (s *sessionStore) authenticate(session *Session) {
+func (s *sessionStore) signIn(session *Session, userID string) {
 	s.mu.Lock()
 	session.Authenticated = true
+	session.UserID = userID
 	s.mu.Unlock()
 }
 
-func (s *sessionStore) authenticated(session *Session) bool {
+// userID returns the signed-in user's id, or "" for an anonymous session.
+func (s *sessionStore) userID(session *Session) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return session.Authenticated
+	if !session.Authenticated {
+		return ""
+	}
+	return session.UserID
+}
+
+const (
+	pendingTTL        = 5 * time.Minute
+	maxSecondFailures = 5
+)
+
+// setPending records that the password was right and a second factor is due.
+func (s *sessionStore) setPending(session *Session, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	session.pendingUser, session.pendingUntil, session.pendingFailures = userID, s.now().Add(pendingTTL), 0
+}
+
+// pending returns the user waiting for a second factor, or "".
+func (s *sessionStore) pending(session *Session) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if session.pendingUser == "" || !session.pendingUntil.After(s.now()) {
+		session.pendingUser = ""
+		return ""
+	}
+	return session.pendingUser
+}
+
+// failPending counts a wrong code and drops the pending state after too many,
+// so the password has to be entered again.
+func (s *sessionStore) failPending(session *Session) (stillPending bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	session.pendingFailures++
+	if session.pendingFailures >= maxSecondFailures {
+		session.pendingUser = ""
+		return false
+	}
+	return true
+}
+
+// setWebAuthn keeps the state of a passkey ceremony between its two requests.
+func (s *sessionStore) setWebAuthn(session *Session, state []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	session.webauthnState, session.webauthnUntil = state, s.now().Add(pendingTTL)
+}
+
+// takeWebAuthn returns and clears the ceremony state; a ceremony can only be
+// finished once.
+func (s *sessionStore) takeWebAuthn(session *Session) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state := session.webauthnState
+	session.webauthnState = nil
+	if !session.webauthnUntil.After(s.now()) {
+		return nil
+	}
+	return state
 }

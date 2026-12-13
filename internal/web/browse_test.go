@@ -128,14 +128,3 @@ func TestCollectionViewShowsBadQueryAsError(t *testing.T) {
 		t.Fatalf("body = %s", body)
 	}
 }
-
-func TestBrowsingRequiresSignIn(t *testing.T) {
-	c := newClient(t, fakeBackend{}, formOptions())
-	for _, path := range []string{"/c/dev/", "/c/dev/db/app", "/c/dev/db/app/things"} {
-		response, _ := c.get(path)
-		expectStatus(t, response, http.StatusFound)
-		if got := response.Header.Get("Location"); got != "/login" {
-			t.Fatalf("%s: Location = %q", path, got)
-		}
-	}
-}

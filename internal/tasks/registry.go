@@ -42,13 +42,26 @@ func (s State) String() string {
 type Task struct {
 	ID          int
 	Description string
-	Detail      string
-	State       State
-	Copied      int64
-	Total       int64
-	Err         string
-	StartedAt   time.Time
-	FinishedAt  time.Time
+	// Owner is the user id that started the task.
+	Owner      string
+	Detail     string
+	State      State
+	Copied     int64
+	Total      int64
+	Err        string
+	StartedAt  time.Time
+	FinishedAt time.Time
+}
+
+// SetOwner records who started a task.
+func (r *Registry) SetOwner(id int, owner string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for index := range r.entries {
+		if r.entries[index].ID == id {
+			r.entries[index].Owner = owner
+		}
+	}
 }
 
 // Progress reports copy progress from a worker goroutine.

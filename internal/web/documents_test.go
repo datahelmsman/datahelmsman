@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -212,4 +213,32 @@ func TestFormsCarryTheCSRFTokenForNonJavaScriptPosts(t *testing.T) {
 	}
 	response, _ = c.do(http.MethodPost, "/c/dev/db/app/things", nil, url.Values{"document": {"{a: 1}"}})
 	expectStatus(t, response, http.StatusForbidden)
+}
+
+func TestSavingSendsTheRevisionAndAConflictIsShown(t *testing.T) {
+	raw, err := bson.Marshal(bson.D{{Key: "_id", Value: int32(1)}, {Key: "a", Value: "x"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	document := bson.Raw(raw)
+	var writes, revisions []string
+	backend := fakeBackend{writes: &writes, revisions: &revisions, document: func(string) (bson.Raw, error) { return document, nil }}
+	c := newClient(t, backend, web.Options{})
+	_, page := c.get("/c/dev/db/app/things/1")
+	want := service.Revision(document)
+	if !strings.Contains(page, `name="revision"`) || !strings.Contains(page, `value="`+want+`"`) {
+		t.Fatalf("revision field missing in %s", page)
+	}
+	response, _ := c.do(http.MethodPut, "/c/dev/db/app/things/1", hxHeaders(t, c), url.Values{"document": {"{a: 1}"}, "format": {"shell"}, "revision": {want}})
+	expectStatus(t, response, http.StatusOK)
+	if len(revisions) != 1 || revisions[0] != want {
+		t.Errorf("revisions = %v, want [%s]", revisions, want)
+	}
+
+	conflict := newClient(t, fakeBackend{err: fmt.Errorf("%w", service.ErrConflict)}, web.Options{})
+	response, body := conflict.do(http.MethodPut, "/c/dev/db/app/things/1", hxHeaders(t, conflict), url.Values{"document": {"{a: 1}"}, "revision": {"old"}})
+	expectStatus(t, response, http.StatusConflict)
+	if !strings.Contains(body, "changed by someone else") || !strings.Contains(body, "your text is still") {
+		t.Errorf("body = %s", body)
+	}
 }

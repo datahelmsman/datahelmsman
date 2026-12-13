@@ -37,7 +37,11 @@ func (s *Server) collURL(conn, database, collection string) string {
 func (s *Server) crumbs(conn, database, collection string) elem.Node {
 	links := []ui.Link{{Label: "Connections", URL: s.url("/")}}
 	if conn != "" {
-		links = append(links, ui.Link{Label: conn, URL: s.connURL(conn)})
+		label := s.backend.ConnectionName(conn)
+		if label == "" {
+			label = conn
+		}
+		links = append(links, ui.Link{Label: label, URL: s.connURL(conn)})
 	}
 	if database != "" {
 		links = append(links, ui.Link{Label: database, URL: s.dbURL(conn, database)})
@@ -70,7 +74,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, status int, title 
 	if flash := s.sessions.takeFlash(session); flash != "" {
 		content = elem.Div(nil, elem.P(attrs.Props{attrs.Role: "status"}, elem.Text(flash)), content)
 	}
-	render(w, status, ui.Page(s.opts.BaseURL, title, session.CSRF, ui.InjectCSRF(content, session.CSRF)).Render())
+	render(w, status, ui.Page(s.opts.BaseURL, title, session.CSRF, s.nav(r, session), ui.InjectCSRF(content, session.CSRF)).Render())
 }
 
 func (s *Server) databases(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +103,7 @@ func (s *Server) collections(w http.ResponseWriter, r *http.Request) {
 		links = append(links, ui.Link{Label: name, URL: s.collURL(conn, database, name)})
 	}
 	extra := []elem.Node{ui.BucketList(s.bucketControls(r, conn, database), s.createBucketAction(conn, database))}
-	extra = append(extra, s.collectionControls(conn, database)...)
+	extra = append(extra, s.collectionControls(r, conn, database)...)
 	s.page(w, r, http.StatusOK, database, ui.CollectionList(database, s.crumbs(conn, database, ""), links, extra...))
 }
 

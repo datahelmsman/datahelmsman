@@ -58,7 +58,7 @@ func TestDatabasePageListsBuckets(t *testing.T) {
 
 func TestBucketListingShowsContentTypeButNoMetadataValue(t *testing.T) {
 	listing := service.GridFSListing{
-		Count: 1, Limit: 10, AvgChunkSize: 261120,
+		Count: 1, Limit: 10, AvgChunkSize: 261120, TotalSize: 12,
 		Files: []service.GridFSFile{{
 			ID: `{"$oid":"64b000000000000000000001"}`, Name: "a b.txt", ContentType: "text/plain", Length: 12,
 			UploadDate: time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC),
@@ -66,7 +66,7 @@ func TestBucketListingShowsContentTypeButNoMetadataValue(t *testing.T) {
 	}
 	c := newClient(t, fakeBackend{listing: listing}, web.Options{})
 	_, body := c.get("/c/dev/gridfs/app/fs")
-	for _, want := range []string{"a b.txt", "text/plain", "contentType", "2024-01-02T03:04:05Z", `name="filefield"`, "Delete bucket", "/c/dev/gridfs/app/fs/%7B%22$oid%22"} {
+	for _, want := range []string{"a b.txt", "text/plain", "contentType", "2024-01-02T03:04:05Z", "12 bytes in total", `name="filefield"`, "Delete bucket", "/c/dev/gridfs/app/fs/%7B%22$oid%22"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in %s", want, body)
 		}

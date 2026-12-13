@@ -42,6 +42,8 @@ type GridFSListing struct {
 	Limit int64
 	// AvgChunkSize is the mean chunk size of the files on this page.
 	AvgChunkSize int64
+	// TotalSize is the summed length of every file in the bucket.
+	TotalSize int64
 }
 
 // BucketsFrom returns the GridFS buckets among collection names: every name
@@ -100,6 +102,9 @@ func (p *Pool) GridFSFiles(ctx context.Context, name, database, bucket string, s
 		return GridFSListing{}, err
 	}
 	listing := GridFSListing{Count: total, Skip: skip, Limit: p.pageSize}
+	if listing.TotalSize, err = client.GridFSTotalSize(ctx, database, bucket); err != nil {
+		return GridFSListing{}, err
+	}
 	var chunkSum int64
 	for _, document := range documents {
 		file := fileInfo(document)

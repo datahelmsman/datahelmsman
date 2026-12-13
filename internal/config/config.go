@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,22 +15,15 @@ const (
 	envDir    = "MYMONGO_CONFIG_DIR"
 	envURI    = "MYMONGO_URI"
 	envDebug  = "MYMONGO_DEBUG"
-	envAuth   = "MYMONGO_AUTH"
-	envUser   = "MYMONGO_USER"
-	envPass   = "MYMONGO_PASSWORD"
+	envReg    = "MYMONGO_ALLOW_REGISTRATION"
+	envKey    = "MYMONGO_SECRET_KEY"
+	envPublic = "MYMONGO_PUBLIC_URL"
 	envBase   = "MYMONGO_BASE_URL"
 	envHealth = "MYMONGO_HEALTH_PATH"
 	envPage   = "MYMONGO_PAGE_SIZE"
 	envRO     = "MYMONGO_READ_ONLY"
 	envNoDel  = "MYMONGO_NO_DELETE"
 	envMaxMB  = "MYMONGO_MAX_IMPORT_MB"
-)
-
-// Authentication strategies. Authentication is off unless one is configured.
-const (
-	AuthNone  = "none"
-	AuthBasic = "basic"
-	AuthForm  = "form"
 )
 
 // Config holds runtime settings.
@@ -42,10 +36,16 @@ type Config struct {
 	InitialURI string
 	// Debug enables debug logging.
 	Debug bool
-	// Auth is one of AuthNone, AuthBasic or AuthForm.
-	Auth string
-	// Username and Password are the single admin credentials for basic/form.
-	Username, Password string
+	// AllowRegistration lets visitors create accounts that an admin approves.
+	// The first account (the admin) can always be created.
+	AllowRegistration bool
+	// SecretKey encrypts saved connection URIs (hex or base64, 32 bytes).
+	// Empty means a key file in Dir, created on first start.
+	SecretKey string
+	// PublicURL is the address users type into the browser, for example
+	// https://mongo.example.org. Passkeys need it; https also marks the
+	// session cookie Secure behind a TLS-terminating proxy.
+	PublicURL string
 	// BaseURL is the path prefix the app is served under; it starts and ends
 	// with a slash.
 	BaseURL string
@@ -62,17 +62,12 @@ type Config struct {
 	MaxPropSize int
 }
 
-// Validate reports unusable settings. An authentication strategy without
-// credentials is rejected rather than silently running open.
+// Validate reports unusable settings and normalises the base URL.
 func (c *Config) Validate() error {
-	switch c.Auth {
-	case AuthNone:
-	case AuthBasic, AuthForm:
-		if c.Username == "" || c.Password == "" {
-			return fmt.Errorf("%s=%s requires %s and %s", envAuth, c.Auth, envUser, envPass)
+	if c.PublicURL != "" {
+		if _, _, err := c.WebAuthn(); err != nil {
+			return err
 		}
-	default:
-		return fmt.Errorf("%s must be none, basic or form, got %q", envAuth, c.Auth)
 	}
 	c.BaseURL = "/" + strings.Trim(c.BaseURL, "/")
 	if c.BaseURL != "/" {
@@ -87,18 +82,18 @@ func (c *Config) Validate() error {
 // FromEnv reads the configuration from the environment, applying defaults.
 func FromEnv() (Config, error) {
 	cfg := Config{
-		Listen:       getenv(envListen, "127.0.0.1:8081"),
-		InitialURI:   os.Getenv(envURI),
-		Debug:        os.Getenv(envDebug) == "1",
-		ReadOnly:     os.Getenv(envRO) == "1",
-		NoDelete:     os.Getenv(envNoDel) == "1",
-		Auth:         getenv(envAuth, AuthNone),
-		Username:     os.Getenv(envUser),
-		Password:     os.Getenv(envPass),
-		BaseURL:      getenv(envBase, "/"),
-		HealthPath:   getenv(envHealth, "/status"),
-		PageSize:     10,
-		MaxBodyBytes: 64 << 20,
+		Listen:            getenv(envListen, "127.0.0.1:8081"),
+		InitialURI:        os.Getenv(envURI),
+		Debug:             os.Getenv(envDebug) == "1",
+		ReadOnly:          os.Getenv(envRO) == "1",
+		NoDelete:          os.Getenv(envNoDel) == "1",
+		AllowRegistration: os.Getenv(envReg) != "0",
+		SecretKey:         os.Getenv(envKey),
+		PublicURL:         strings.TrimRight(os.Getenv(envPublic), "/"),
+		BaseURL:           getenv(envBase, "/"),
+		HealthPath:        getenv(envHealth, "/status"),
+		PageSize:          10,
+		MaxBodyBytes:      64 << 20,
 		// Same default as mongo-express' maxPropSize.
 		MaxPropSize: 100 * 1000,
 	}
@@ -131,41 +126,24 @@ func FromEnv() (Config, error) {
 	return cfg, nil
 }
 
-// StorePath returns the path of the saved-connections file.
-func (c Config) StorePath() string {
+// LegacyPath is the connections.json of earlier versions, which is imported
+// once into the database.
+func (c Config) LegacyPath() string {
 	return filepath.Join(c.Dir, connectionsFile)
 }
 
-// Connections loads saved connections and prepends the environment-provided
-// "default" connection when no saved connection uses that name.
-func (c Config) Connections() ([]Connection, error) {
-	saved, err := NewStoreAt(c.StorePath()).Load()
-	if err != nil {
-		return nil, fmt.Errorf("load connections: %w", err)
-	}
-	if c.InitialURI == "" {
-		return saved, nil
-	}
-	for _, connection := range saved {
-		if connection.Name == "default" {
-			return saved, nil
-		}
-	}
-	return append([]Connection{{Name: "default", URI: c.InitialURI}}, saved...), nil
+// KeyPath is the file holding the encryption key when none is configured.
+func (c Config) KeyPath() string {
+	return filepath.Join(c.Dir, "secret.key")
 }
 
-// FixedConnections names the connections that come from the environment and
-// so are not editable in the UI.
-func (c Config) FixedConnections(connections []Connection) []string {
+// EnvConnections returns the connection offered by MYMONGO_URI, if any. It is
+// shared with every user and cannot be edited in the UI.
+func (c Config) EnvConnections() []Connection {
 	if c.InitialURI == "" {
 		return nil
 	}
-	for _, connection := range connections {
-		if connection.Name == "default" && connection.URI != c.InitialURI {
-			return nil // a saved connection took the name
-		}
-	}
-	return []string{"default"}
+	return []Connection{{ID: "default", Name: "default", URI: c.InitialURI, Shared: true}}
 }
 
 func getenv(key, fallback string) string {
@@ -174,3 +152,24 @@ func getenv(key, fallback string) string {
 	}
 	return fallback
 }
+
+// DatabasePath is the file of the embedded user database.
+func (c Config) DatabasePath() string {
+	return filepath.Join(c.Dir, "mymongo.db")
+}
+
+// WebAuthn derives the passkey relying-party id (the host name) and the
+// accepted origin from PublicURL. Without PublicURL passkeys are off.
+func (c Config) WebAuthn() (rpID, origin string, err error) {
+	if c.PublicURL == "" {
+		return "", "", nil
+	}
+	parsed, err := url.Parse(c.PublicURL)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.Path != "" {
+		return "", "", fmt.Errorf("%s must look like https://host[:port] without a path", envPublic)
+	}
+	return parsed.Hostname(), parsed.Scheme + "://" + parsed.Host, nil
+}
+
+// SecureCookies reports whether the public address uses https.
+func (c Config) SecureCookies() bool { return strings.HasPrefix(c.PublicURL, "https://") }

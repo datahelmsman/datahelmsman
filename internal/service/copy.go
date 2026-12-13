@@ -19,6 +19,8 @@ type CopyRequest struct {
 	// Overwrite allows replacing existing destination collections of the
 	// same name. Without it an existing collection aborts the copy.
 	Overwrite bool
+	// Owner is the user id the task is recorded for.
+	Owner string
 }
 
 // StartCopy validates the request and starts the copy in the background. The
@@ -65,11 +67,13 @@ func (p *Pool) StartCopy(ctx context.Context, request CopyRequest) (int, error) 
 		}
 	}
 
-	description := fmt.Sprintf("Copy %s.%s to %s.%s", request.SourceConn, request.SourceDB, request.DestConn, request.DestDB)
+	from, to := p.ConnectionName(request.SourceConn), p.ConnectionName(request.DestConn)
+	description := fmt.Sprintf("Copy %s.%s to %s.%s", from, request.SourceDB, to, request.DestDB)
 	if request.Collection != "" {
-		description = fmt.Sprintf("Copy %s.%s.%s to %s.%s", request.SourceConn, request.SourceDB, request.Collection, request.DestConn, request.DestDB)
+		description = fmt.Sprintf("Copy %s.%s.%s to %s.%s", from, request.SourceDB, request.Collection, to, request.DestDB)
 	}
 	id, progress := p.tasks.Start(description)
+	p.tasks.SetOwner(id, request.Owner)
 	taskCtx, cancel := context.WithCancel(p.background)
 	p.tasks.RegisterCancel(id, cancel)
 	p.workers.Add(1)
@@ -91,8 +95,21 @@ func runCopy(ctx context.Context, source, destination *mongo.Client, request Cop
 	return nil
 }
 
-// Tasks returns the background tasks, newest first.
-func (p *Pool) Tasks() []tasks.Task { return p.tasks.Snapshot() }
+// Tasks returns the principal's background tasks (an admin sees all),
+// newest first.
+func (p *Pool) Tasks(pr Principal) []tasks.Task {
+	all := p.tasks.Snapshot()
+	if pr.Admin {
+		return all
+	}
+	return slices.DeleteFunc(all, func(t tasks.Task) bool { return t.Owner != pr.ID })
+}
 
-// CancelTask aborts a running task and reports whether it was running.
-func (p *Pool) CancelTask(id int) bool { return p.tasks.Cancel(id) }
+// CancelTask aborts a running task of the principal (or any task, for an
+// admin) and reports whether it was running.
+func (p *Pool) CancelTask(pr Principal, id int) bool {
+	if !slices.ContainsFunc(p.Tasks(pr), func(t tasks.Task) bool { return t.ID == id }) {
+		return false
+	}
+	return p.tasks.Cancel(id)
+}

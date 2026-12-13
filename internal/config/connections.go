@@ -10,9 +10,16 @@ import (
 // Connection is a saved MongoDB server. URI may contain credentials and must
 // never be rendered; use Redacted for display.
 type Connection struct {
+	// ID is the stable identifier used in URLs. Names are only unique per
+	// owner, so they cannot serve as identifiers.
+	ID string `json:"id,omitempty"`
+	// Owner is the user id of the creator; empty for the environment connection.
+	Owner    string `json:"owner,omitempty"`
 	Name     string `json:"name"`
 	URI      string `json:"uri"`
 	ReadOnly bool   `json:"read_only"`
+	// Shared makes the connection usable by every active user.
+	Shared bool `json:"shared,omitempty"`
 }
 
 // Validate reports whether the connection fields are usable.

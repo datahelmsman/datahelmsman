@@ -18,9 +18,12 @@ everything by hand. Data stays `bson.Raw` until it is displayed.
 
 | Package | Role |
 | --- | --- |
-| `internal/config` | Environment settings and saved connections (`connections.json`, 0600, atomic writes; URIs hold credentials, never rendered unredacted) |
+| `internal/config` | Environment settings; the legacy `connections.json` is imported once |
+| `internal/store` | Embedded bbolt database (pure Go, no cgo): users, saved connections |
+| `internal/secret` | AES-256-GCM sealing of Mongo URIs and TOTP secrets |
+| `internal/auth` | Accounts: registration with approval, Argon2id passwords, TOTP + recovery codes, passkeys (WebAuthn); `authtest` is a software passkey for tests |
 | `internal/mongo` | Driver wrapper, collection/database copy between servers |
-| `internal/query`, `internal/bsonfmt` | Copied from gompass; to be extracted into a shared module later |
+| `internal/query`, `internal/bsonfmt` | Shell-syntax parser and BSON formatting (originally from gompass, which is retired, so they live here) |
 | `internal/tasks` | Registry for long jobs (copy, import) with progress |
 | `internal/service` | Use-cases and the per-connection client pool |
 | `internal/web`, `web/ui` | `net/http` routes, middleware, elem-go components |
@@ -35,9 +38,10 @@ everything by hand. Data stays `bson.Raw` until it is displayed.
 
 ## Multi-instance
 
-Several saved connections; the active one is part of the URL (`/c/{conn}/…`).
-Copying databases/collections between connections reuses `mongo.CopyDatabase`
-and `mongo.CopyCollection` from gompass, reporting progress via `tasks`.
+Several saved connections; the connection id is part of the URL
+(`/c/{id}/…`). Copying databases/collections between connections reuses
+`mongo.CopyDatabase` and `mongo.CopyCollection`, reporting progress via
+`tasks`. Who may use which connection is described under *Users*.
 
 ## Query parsing
 
@@ -130,8 +134,9 @@ imported (the flattening and type guessing would be lossy) and is refused with
 an explanation. Upload size is capped by `MYMONGO_MAX_IMPORT_MB` (default 64),
 enforced as a request-body limit.
 
-Known gaps: CSV cells starting with `=`, `+`, `-`, `@` are not neutralised
-against spreadsheet formula injection (mongo-express does not either).
+CSV text cells that a spreadsheet would read as a formula (first character
+`=`, `+`, `-`, `@`, tab or CR) get a leading apostrophe; numbers are left alone.
+This deviates from mongo-express on purpose.
 
 All POST forms carry a hidden `_csrf` field (`ui.InjectCSRF`, applied to every
 page), so they work without JavaScript; htmx requests use the header instead.
@@ -157,35 +162,84 @@ and friends would clash with a literal `gridfs` segment in `ServeMux`).
 - Uploads, deletes and bucket changes go through the usual read-only,
   no-delete and per-connection read-only checks.
 
-Known gap: no bucket-wide total size (the stats line shows the average chunk
-size of the current page only).
+The stats line shows the file count, the bucket's total size (an aggregation
+over `length`) and the average chunk size of the current page.
 
-## Connection management
+## Users, roles and connections
 
-The start page adds, edits and removes connections (`POST /connections`,
-`GET /c/{conn}/edit`, `PUT` / `DELETE /c/{conn}`), persisted by `config.Store`
-in `connections.json` (0600, atomic write). The Pool applies changes at once
-and drops the cached client of an edited or removed connection.
+Accounts live in `internal/store` (bbolt file `mymongo.db` in the config
+directory, mode 0600). Authentication is always on; there is no anonymous or
+single-password mode any more.
 
-- The stored URI is never rendered: lists show it redacted, the edit form
-  leaves the URI empty and keeps the old one when it stays empty. A name
-  cannot be changed (remove and add instead).
-- The environment connection (`MYMONGO_URI` → `default`) is fixed: it is not
-  written to the store and cannot be edited or removed.
-- Hidden under `MYMONGO_READ_ONLY`; removing also respects `MYMONGO_NO_DELETE`.
-- Anyone who may use the UI can point the server at any host. Protect the app
-  with authentication when it is reachable by others.
+- **Roles and approval.** Roles `admin` and `user`; status `pending`,
+  `active`, `disabled`. The first account, while no active admin exists, is
+  created as active admin (decided inside the creating transaction, so two
+  simultaneous first registrations cannot both become admin). Every other
+  account starts `pending` and cannot sign in until an admin approves it.
+  `MYMONGO_ALLOW_REGISTRATION=0` closes registration after the first admin.
+  The last active admin cannot be disabled, demoted or deleted.
+- **Admin pages** (`/admin/users`, `/admin/connections`): approve, disable,
+  change role, delete, reset password (random temporary password shown once;
+  the user must replace it at the next sign-in; there is no email), reset
+  authenticator and passkeys, and delete any connection.
+- **Sessions** stay in memory (a restart signs everybody out). The account is
+  read on every request, so disabling a user takes effect immediately. Session
+  ids are rotated at sign-in.
+- **Passwords** are Argon2id (RFC 9106 low-memory profile, parameters stored in
+  the hash), 10–128 characters. Unknown emails and wrong passwords give the
+  same message and take the same time; a pending/disabled state is only
+  revealed after the correct password.
+- **TOTP** (optional): secret sealed with the server key, one time per 30 s
+  step (replay-protected, one step of clock drift), 10 single-use recovery codes
+  stored as SHA-256 hashes and shown once. Turning it off or making new
+  recovery codes needs the password. Sign-in with a password parks the session
+  in a "second factor pending" state (5 minutes, 5 wrong codes) that grants no
+  access.
+- **Passkeys** (optional, need `MYMONGO_PUBLIC_URL`): discoverable credentials
+  with user verification required, so a passkey is a complete sign-in on its
+  own. The ceremony state lives in the session and works once. This is the one
+  place that needs JavaScript (`static/passkey.js`, ~80 lines, no build): the
+  browser API takes binary data that htmx cannot send.
+- **Connections** belong to a user. Names are unique per owner, so URLs use a
+  random id. A connection is *private* or *shared* with all active users.
+  Owners edit it; owners and admins delete it. Admins do **not** get to use
+  other users' private connections (they can only see and delete them in
+  `/admin/connections`). The `MYMONGO_URI` connection is `default`, shared and
+  fixed. Access is checked once per request by `withConnection` before any
+  handler runs; an unknown id and someone else's private id both give 404.
+  Copy needs both ends usable. Tasks belong to the user who started them
+  (admins see all).
+- **URIs** (they contain passwords) are sealed with AES-256-GCM, bound to the
+  connection id, before they reach the database. The key comes from
+  `MYMONGO_SECRET_KEY` (hex or base64, 32 bytes) or from `secret.key` in the
+  config dir, created on first start. **Back up the key with the database**;
+  without it saved connections cannot be read (they are skipped with a log
+  line, the service still starts). Lists and forms only show redacted URIs.
+- An existing `connections.json` is imported once at start, as shared
+  connections owned by the first admin, then renamed to `.migrated`. If no
+  admin exists yet, restart after creating one.
+- Anyone who may add connections can point this server at any host.
+
+## Optimistic concurrency
+
+The edit form carries a revision, the SHA-256 of the document's bytes as
+loaded. A save re-reads the document and refuses with `ErrConflict` (HTTP 409,
+the typed text stays in the page) if it differs. Read, compare and write run
+under a per-collection lock, so two users of this application cannot both pass
+the check. A writer outside this application can still slip in between the
+read and the write; MongoDB has no compare-and-replace on a content hash
+without transactions. Deleting does not check a revision.
 
 ## Security (ported from mongo-express specs `signin`, `healthCheck`, `redirect`)
 
-- Strategies `none` (default), `basic`, `form` via `MYMONGO_AUTH`; credentials
-  are compared in constant time; basic/form without credentials refuse to start.
-- In-memory sessions (HttpOnly, SameSite=Lax, bounded count), id rotated on sign-in.
+- Authentication is described under *Users, roles and connections*.
+- In-memory sessions (HttpOnly, SameSite=Lax, `Secure` when the public URL is https, bounded count), id rotated on sign-in.
 - CSRF: per-session token, sent by htmx through `hx-headers` on `<body>` and by
   forms as `_csrf`. All non-GET requests require it. mongo-express'
   `_method` override is dropped; htmx sends real PUT/DELETE.
-- Rate limits on sign-in (10 / 15 min) and sign-in page (100 / 15 min) per peer
-  address; forwarded headers are not trusted.
+- Rate limits on sign-in, registration, second factor and passkey requests
+  (10 / 15 min) and the sign-in pages (100 / 15 min) per peer address;
+  forwarded headers are not trusted.
 - Health check (`MYMONGO_HEALTH_PATH`, default `/status`) is outside the gate;
   503 when no configured server is reachable.
 - Redirect targets are built from `BaseURL` only, never from the request.
@@ -193,6 +247,6 @@ and drops the cached client of an edited or removed connection.
 
 ## TODO (not yet implemented)
 
-OIDC (not planned). Optimistic concurrency on document save; bucket-wide
-GridFS size; CSV formula-injection guard; extracting `query` / `bsonfmt` into a
-module shared with gompass.
+OIDC (not planned). Password reset by email (there is no mail sending; an
+admin resets). A UI to move connections between owners. Sessions survive no
+restart.

@@ -236,6 +236,8 @@ type DocumentPage struct {
 	Title  string
 	Text   string
 	Format string
+	// Revision identifies the loaded document; saving fails if it changed.
+	Revision string
 	// Action is the URL for saving (PUT) and deleting (DELETE).
 	Action  string
 	BackURL string
@@ -256,6 +258,7 @@ func Document(page DocumentPage) elem.Node {
 	children := []elem.Node{
 		elem.Textarea(area, elem.Text(page.Text)),
 		elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "format", attrs.Value: page.Format}),
+		elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "revision", attrs.Value: page.Revision}),
 		elem.Br(nil),
 	}
 	formProps := attrs.Props{attrs.Method: "post", attrs.Action: page.Action}

@@ -67,6 +67,9 @@ func TestGridFSAgainstRealMongo(t *testing.T) {
 	if listing.Count != 2 || len(listing.Files) != 2 {
 		t.Fatalf("listing = %+v", listing)
 	}
+	if want := int64(len(content)) + 3; listing.TotalSize != want {
+		t.Errorf("TotalSize = %d, want %d", listing.TotalSize, want)
+	}
 	byName := map[string]service.GridFSFile{}
 	for _, file := range listing.Files {
 		byName[file.Name] = file

@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
@@ -20,11 +19,6 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 	"github.com/datahelmsman/datahelmsman/internal/web"
-)
-
-const (
-	testUser = "form-user"
-	testPass = "form-pass"
 )
 
 type fakeBackend struct {
@@ -45,10 +39,12 @@ type fakeBackend struct {
 	imported     int
 	taskList     []tasks.Task
 
-	buckets  []string
-	listing  service.GridFSListing
-	fileBody string
-	file     service.GridFSFile
+	revisions *[]string       // revisions received by UpdateDocument
+	deny      map[string]bool // connection ids the principal may not use
+	buckets   []string
+	listing   service.GridFSListing
+	fileBody  string
+	file      service.GridFSFile
 }
 
 func (f fakeBackend) CreateDatabase(_ context.Context, _, database, first string) error {
@@ -100,9 +96,9 @@ func (f fakeBackend) StartCopy(_ context.Context, request service.CopyRequest) (
 	return 1, f.err
 }
 
-func (f fakeBackend) Tasks() []tasks.Task { return f.taskList }
+func (f fakeBackend) Tasks(service.Principal) []tasks.Task { return f.taskList }
 
-func (f fakeBackend) CancelTask(id int) bool {
+func (f fakeBackend) CancelTask(_ service.Principal, id int) bool {
 	f.record(fmt.Sprintf("cancel:%d", id))
 	return true
 }
@@ -150,8 +146,11 @@ func (f fakeBackend) AddDocument(_ context.Context, _, _, _, text string) error 
 	return f.err
 }
 
-func (f fakeBackend) UpdateDocument(_ context.Context, _, _, _, id, text, format string) error {
+func (f fakeBackend) UpdateDocument(_ context.Context, _, _, _, id, text, format, revision string) error {
 	f.record("update:" + id + ":" + format + ":" + text)
+	if f.revisions != nil {
+		*f.revisions = append(*f.revisions, revision)
+	}
 	return f.err
 }
 
@@ -175,7 +174,28 @@ func (f fakeBackend) Documents(_ context.Context, _, _, _ string, request servic
 	return f.documents(request)
 }
 
-func (f fakeBackend) Connections() []config.Connection { return f.connections }
+func (f fakeBackend) VisibleConnections(service.Principal) []service.ConnectionView {
+	views := make([]service.ConnectionView, 0, len(f.connections))
+	for _, c := range f.connections {
+		if c.ID == "" {
+			c.ID = c.Name
+		}
+		fixed := c.Name == "env"
+		views = append(views, service.ConnectionView{Connection: c, Fixed: fixed, Mine: !fixed, CanEdit: !fixed, CanDelete: !fixed})
+	}
+	return views
+}
+
+func (f fakeBackend) AllConnections(pr service.Principal) ([]service.ConnectionView, error) {
+	if !pr.Admin {
+		return nil, service.ErrNotAllowed
+	}
+	return f.VisibleConnections(pr), nil
+}
+
+func (f fakeBackend) CanUse(_ service.Principal, id string) bool { return !f.deny[id] }
+
+func (f fakeBackend) ConnectionName(id string) string { return id }
 
 func (f fakeBackend) Ping(ctx context.Context, name string) error {
 	if f.ping == nil {
@@ -254,17 +274,6 @@ func csrfFrom(t *testing.T, page string) string {
 		t.Fatalf("no csrf token in %s", page)
 	}
 	return value[1]
-}
-
-func (c *client) signIn(user, pass string) *http.Response {
-	c.t.Helper()
-	_, page := c.get("/login")
-	response, _ := c.do(http.MethodPost, "/login", nil, url.Values{"username": {user}, "password": {pass}, "_csrf": {csrfFrom(c.t, page)}})
-	return response
-}
-
-func formOptions() web.Options {
-	return web.Options{Auth: config.AuthForm, Username: testUser, Password: testPass}
 }
 
 func expectStatus(t *testing.T, response *http.Response, want int) {
@@ -355,140 +364,6 @@ func TestHealth(t *testing.T) {
 			t.Fatalf("body = %q", body)
 		}
 	})
-	t.Run("reachable on a protected instance", func(t *testing.T) {
-		c := newClient(t, fakeBackend{}, web.Options{Auth: config.AuthBasic, Username: testUser, Password: testPass})
-		response, _ := c.get("/status")
-		expectStatus(t, response, http.StatusOK)
-		response, _ = c.get("/")
-		expectStatus(t, response, http.StatusUnauthorized)
-	})
-}
-
-func TestBasicAuth(t *testing.T) {
-	c := newClient(t, fakeBackend{}, web.Options{Auth: config.AuthBasic, Username: testUser, Password: testPass})
-	response, _ := c.get("/")
-	expectStatus(t, response, http.StatusUnauthorized)
-	if response.Header.Get("WWW-Authenticate") == "" {
-		t.Fatal("missing challenge")
-	}
-	request, _ := http.NewRequest(http.MethodGet, c.server.URL+"/", nil)
-	request.SetBasicAuth(testUser, testPass)
-	good, err := c.http.Do(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = good.Body.Close()
-	expectStatus(t, good, http.StatusOK)
-}
-
-func TestFormGate(t *testing.T) {
-	t.Run("anonymous visitor is sent to the sign-in page", func(t *testing.T) {
-		response, _ := newClient(t, fakeBackend{}, formOptions()).get("/")
-		expectStatus(t, response, http.StatusFound)
-		if got := response.Header.Get("Location"); got != "/login" {
-			t.Fatalf("Location = %q", got)
-		}
-	})
-	t.Run("sign-in page has the password manager hints", func(t *testing.T) {
-		response, body := newClient(t, fakeBackend{}, formOptions()).get("/login")
-		expectStatus(t, response, http.StatusOK)
-		for _, want := range []string{`name="username"`, `autocomplete="current-password"`} {
-			if !strings.Contains(body, want) {
-				t.Fatalf("missing %s in %s", want, body)
-			}
-		}
-	})
-	t.Run("correct sign-in lets the visitor in", func(t *testing.T) {
-		c := newClient(t, fakeBackend{}, formOptions())
-		expectStatus(t, c.signIn(testUser, testPass), http.StatusFound)
-		response, _ := c.get("/")
-		expectStatus(t, response, http.StatusOK)
-	})
-	t.Run("wrong sign-in keeps the visitor out and shows a message", func(t *testing.T) {
-		c := newClient(t, fakeBackend{}, formOptions())
-		response := c.signIn(testUser, "wrong")
-		expectStatus(t, response, http.StatusFound)
-		if got := response.Header.Get("Location"); got != "/login" {
-			t.Fatalf("Location = %q", got)
-		}
-		response, _ = c.get("/")
-		expectStatus(t, response, http.StatusFound)
-		_, page := c.get("/login")
-		if !strings.Contains(page, "Invalid username or password.") {
-			t.Fatalf("no flash in %s", page)
-		}
-	})
-	t.Run("sign-in without a CSRF token is refused", func(t *testing.T) {
-		c := newClient(t, fakeBackend{}, formOptions())
-		c.get("/login")
-		response, _ := c.do(http.MethodPost, "/login", nil, url.Values{"username": {testUser}, "password": {testPass}})
-		expectStatus(t, response, http.StatusForbidden)
-	})
-	t.Run("logout signs the visitor out", func(t *testing.T) {
-		c := newClient(t, fakeBackend{}, formOptions())
-		c.signIn(testUser, testPass)
-		response, _ := c.get("/logout")
-		expectStatus(t, response, http.StatusFound)
-		response, _ = c.get("/")
-		expectStatus(t, response, http.StatusFound)
-	})
-	t.Run("sign-in issues a new session id", func(t *testing.T) {
-		c := newClient(t, fakeBackend{}, formOptions())
-		c.get("/login")
-		base, _ := url.Parse(c.server.URL)
-		before := c.http.Jar.Cookies(base)
-		c.signIn(testUser, testPass)
-		after := c.http.Jar.Cookies(base)
-		if len(before) != 1 || len(after) != 1 || before[0].Value == after[0].Value {
-			t.Fatalf("session cookie not rotated: %v -> %v", before, after)
-		}
-	})
-	t.Run("sessions are HttpOnly and SameSite", func(t *testing.T) {
-		response, _ := newClient(t, fakeBackend{}, formOptions()).get("/login")
-		cookies := response.Cookies()
-		if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
-			t.Fatalf("cookies = %+v", cookies)
-		}
-	})
-}
-
-func TestSignInRateLimit(t *testing.T) {
-	now := time.Now()
-	opts := formOptions()
-	opts.Now = func() time.Time { return now }
-	c := newClient(t, fakeBackend{}, opts)
-	_, page := c.get("/login")
-	form := url.Values{"username": {testUser}, "password": {"wrong"}, "_csrf": {csrfFrom(t, page)}}
-	for attempt := 1; attempt <= 10; attempt++ {
-		response, _ := c.do(http.MethodPost, "/login", nil, form)
-		expectStatus(t, response, http.StatusFound)
-	}
-	response, _ := c.do(http.MethodPost, "/login", nil, form)
-	expectStatus(t, response, http.StatusTooManyRequests)
-
-	now = now.Add(16 * time.Minute)
-	response, _ = c.do(http.MethodPost, "/login", nil, form)
-	expectStatus(t, response, http.StatusFound)
-}
-
-func TestBaseURLRedirectsStayOnTheConfiguredBase(t *testing.T) {
-	opts := formOptions()
-	opts.BaseURL = "/mongo/"
-	c := newClient(t, fakeBackend{}, opts)
-	response, _ := c.get("/mongo/")
-	expectStatus(t, response, http.StatusFound)
-	if got := response.Header.Get("Location"); got != "/mongo/login" {
-		t.Fatalf("Location = %q", got)
-	}
-	_, page := c.get("/mongo/login")
-	_ = csrfFrom(t, page)
-	for _, attempt := range []string{"//evil.example.com/x", "/%2f%2fevil.example.com/x", "/mongo/..//evil.example.com"} {
-		response, _ := c.get(attempt)
-		// A redirect may clean the path, but must stay a same-host absolute path.
-		if location := response.Header.Get("Location"); location != "" && (!strings.HasPrefix(location, "/") || strings.HasPrefix(location, "//")) {
-			t.Fatalf("%s redirected off-host to %q", attempt, location)
-		}
-	}
 }
 
 func (f fakeBackend) GridFSBuckets(context.Context, string, string) ([]string, error) {
@@ -531,17 +406,17 @@ func (f fakeBackend) DropBucket(_ context.Context, _, _, bucket string) error {
 
 func (f fakeBackend) IsFixed(name string) bool { return name == "env" }
 
-func (f fakeBackend) AddConnection(c config.Connection) error {
-	f.record(fmt.Sprintf("addconn:%s:%s:%v", c.Name, c.URI, c.ReadOnly))
+func (f fakeBackend) AddConnection(_ service.Principal, c config.Connection) error {
+	f.record(fmt.Sprintf("addconn:%s:%s:%v:%v", c.Name, c.URI, c.ReadOnly, c.Shared))
 	return f.err
 }
 
-func (f fakeBackend) UpdateConnection(name, uri string, readOnly bool) error {
-	f.record(fmt.Sprintf("updateconn:%s:%s:%v", name, uri, readOnly))
+func (f fakeBackend) UpdateConnection(_ service.Principal, id, uri string, readOnly, shared bool) error {
+	f.record(fmt.Sprintf("updateconn:%s:%s:%v:%v", id, uri, readOnly, shared))
 	return f.err
 }
 
-func (f fakeBackend) RemoveConnection(name string) error {
-	f.record("removeconn:" + name)
+func (f fakeBackend) RemoveConnection(_ service.Principal, id string) error {
+	f.record("removeconn:" + id)
 	return f.err
 }

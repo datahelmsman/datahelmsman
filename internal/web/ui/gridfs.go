@@ -43,7 +43,7 @@ type BucketPage struct {
 	Name                     string
 	Rows                     []FileRow
 	Count, Skip              int64
-	AvgChunk                 string
+	AvgChunk, TotalSize      string
 	PrevURL, NextURL         string
 	UploadAction, DropAction string
 }
@@ -72,7 +72,7 @@ func Bucket(page BucketPage) elem.Node {
 	children := []elem.Node{
 		page.Crumbs,
 		elem.H1(attrs.Props{attrs.ID: "pageTitle"}, elem.Text("Viewing Bucket: "+page.Name)),
-		elem.P(nil, elem.Text(strconv.FormatInt(page.Count, 10)+" files, average chunk size "+page.AvgChunk)),
+		elem.P(nil, elem.Text(strconv.FormatInt(page.Count, 10)+" files, "+page.TotalSize+" in total, average chunk size "+page.AvgChunk)),
 		elem.Table(nil, elem.THead(nil, header), elem.TBody(nil, rows...)),
 	}
 	if page.PrevURL != "" {

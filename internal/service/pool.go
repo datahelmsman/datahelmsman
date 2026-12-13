@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/mongo"
+	"github.com/datahelmsman/datahelmsman/internal/secret"
+	"github.com/datahelmsman/datahelmsman/internal/store"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 )
 
@@ -20,8 +23,10 @@ type Pool struct {
 	connections []config.Connection
 	clients     map[string]*mongo.Client
 	pageSize    int64
-	store       *config.Store
-	fixed       []string
+	store       *store.Store
+	box         *secret.Box
+
+	collectionLocks map[string]*sync.Mutex
 
 	tasks      *tasks.Registry
 	background context.Context
@@ -35,6 +40,12 @@ func NewPool(connections []config.Connection, pageSize int64) *Pool {
 		pageSize = DefaultPageSize
 	}
 	background, cancel := context.WithCancel(context.Background())
+	connections = slices.Clone(connections)
+	for index := range connections {
+		if connections[index].ID == "" {
+			connections[index].ID = connections[index].Name
+		}
+	}
 	return &Pool{
 		connections: connections,
 		clients:     make(map[string]*mongo.Client),
@@ -45,13 +56,13 @@ func NewPool(connections []config.Connection, pageSize int64) *Pool {
 	}
 }
 
-// connection returns the configured connection of that name, or the zero
+// connection returns the configured connection with that id, or the zero
 // value when unknown (client then reports ErrUnknownConnection).
-func (p *Pool) connection(name string) config.Connection {
+func (p *Pool) connection(id string) config.Connection {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, connection := range p.connections {
-		if connection.Name == name {
+		if connection.ID == id {
 			return connection
 		}
 	}
@@ -66,8 +77,8 @@ func (p *Pool) sameServer(a, b string) bool {
 // PageSize is the number of documents shown per page.
 func (p *Pool) PageSize() int64 { return p.pageSize }
 
-// Connections returns the configured connections.
-func (p *Pool) Connections() []config.Connection {
+// snapshot returns every configured connection regardless of who may use it.
+func (p *Pool) snapshot() []config.Connection {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return append([]config.Connection(nil), p.connections...)
@@ -86,12 +97,12 @@ func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
 		return client, nil
 	}
 	for _, connection := range p.connections {
-		if connection.Name != name {
+		if connection.ID != name {
 			continue
 		}
 		client, err := mongo.Connect(ctx, connection.URI)
 		if err != nil {
-			return nil, fmt.Errorf("connection %q: %w", name, err)
+			return nil, fmt.Errorf("connection %q: %w", connection.Name, err)
 		}
 		p.clients[name] = client
 		return client, nil
@@ -121,12 +132,12 @@ var ErrUnhealthy = errors.New("no MongoDB connection")
 // Healthy reports nil when at least one configured server answers. With no
 // connections configured there is nothing to check, so the pool is healthy.
 func (p *Pool) Healthy(ctx context.Context) error {
-	connections := p.Connections()
+	connections := p.snapshot()
 	if len(connections) == 0 {
 		return nil
 	}
 	for _, connection := range connections {
-		if err := p.Ping(ctx, connection.Name); err == nil {
+		if err := p.Ping(ctx, connection.ID); err == nil {
 			return nil
 		}
 	}

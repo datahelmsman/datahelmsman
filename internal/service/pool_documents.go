@@ -2,7 +2,11 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"sync"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
@@ -66,9 +70,44 @@ func (p *Pool) AddDocument(ctx context.Context, name, database, collection, text
 	return nil
 }
 
+// ErrConflict reports that the document changed after the editor opened it.
+var ErrConflict = errors.New("the document was changed by someone else since you opened it")
+
+// Revision identifies the exact content of a document. The edit form carries
+// it, and a save only goes through when the stored document still has it.
+func Revision(document bson.Raw) string {
+	sum := sha256.Sum256(document)
+	return hex.EncodeToString(sum[:])
+}
+
+// lockCollection serialises read-compare-write cycles on one collection of
+// this process, so two users saving at once cannot both pass the revision
+// check. Writers outside this application are not covered; MongoDB offers no
+// compare-and-replace on a content hash without transactions.
+func (p *Pool) lockCollection(name, database, collection string) func() {
+	key := name + "\x00" + database + "\x00" + collection
+	p.mu.Lock()
+	if p.collectionLocks == nil {
+		p.collectionLocks = make(map[string]*sync.Mutex)
+	}
+	lock, ok := p.collectionLocks[key]
+	if !ok {
+		lock = &sync.Mutex{}
+		p.collectionLocks[key] = lock
+	}
+	p.mu.Unlock()
+	lock.Lock()
+	return lock.Unlock
+}
+
 // UpdateDocument replaces the stored document with the edited text. The _id
-// of the stored document is kept; an edited _id is rejected.
-func (p *Pool) UpdateDocument(ctx context.Context, name, database, collection, idText, text, format string) error {
+// of the stored document is kept; an edited _id is rejected. revision is the
+// Revision of the document as the editor loaded it; if the stored document
+// differs the save is refused with ErrConflict.
+func (p *Pool) UpdateDocument(ctx context.Context, name, database, collection, idText, text, format, revision string) error {
+	if revision == "" {
+		return badDocument("the form is out of date; reload the document")
+	}
 	edited, err := ParseEdit(text, format)
 	if err != nil {
 		return err
@@ -77,9 +116,13 @@ func (p *Pool) UpdateDocument(ctx context.Context, name, database, collection, i
 	if err != nil {
 		return err
 	}
+	defer p.lockCollection(name, database, collection)()
 	original, err := findByID(ctx, client, database, collection, idText)
 	if err != nil {
 		return err
+	}
+	if Revision(original) != revision {
+		return ErrConflict
 	}
 	replacement, err := withID(edited, original)
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -216,7 +217,7 @@ func TestEditRoundTripAgainstRealMongo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := pool.UpdateDocument(ctx, "t", testDB, "items", idText, text, format); err != nil {
+		if err := pool.UpdateDocument(ctx, "t", testDB, "items", idText, text, format, service.Revision(document)); err != nil {
 			t.Fatalf("UpdateDocument() = %v\n%s", err, text)
 		}
 		if after := reload(); !bytes.Equal(after, stored) {
@@ -233,7 +234,7 @@ func TestEditRoundTripAgainstRealMongo(t *testing.T) {
 		if format == service.FormatEJSON {
 			edited = strings.Replace(text, `"$numberInt": "7"`, `"$numberInt": "8"`, 1)
 		}
-		if err := pool.UpdateDocument(ctx, "t", testDB, "items", idText, edited, format); err != nil {
+		if err := pool.UpdateDocument(ctx, "t", testDB, "items", idText, edited, format, service.Revision(document)); err != nil {
 			t.Fatal(err)
 		}
 		after := reload()
@@ -243,7 +244,8 @@ func TestEditRoundTripAgainstRealMongo(t *testing.T) {
 	})
 	t.Run("an edited _id is rejected and nothing is written", func(t *testing.T) {
 		before := reload()
-		err := pool.UpdateDocument(ctx, "t", testDB, "items", idText, `{_id: 5, x: 1}`, service.FormatShell)
+		current, _ := pool.Document(ctx, "t", testDB, "items", idText)
+		err := pool.UpdateDocument(ctx, "t", testDB, "items", idText, `{_id: 5, x: 1}`, service.FormatShell, service.Revision(current))
 		if !errors.Is(err, service.ErrBadDocument) || !bytes.Equal(reload(), before) {
 			t.Fatalf("error = %v", err)
 		}
@@ -284,7 +286,7 @@ func waitForTask(t *testing.T, pool *service.Pool, id int) tasks.Task {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
-		for _, task := range pool.Tasks() {
+		for _, task := range pool.Tasks(service.Principal{Admin: true}) {
 			if task.ID == id && task.State != tasks.Running {
 				return task
 			}
@@ -380,7 +382,7 @@ func TestReadOnlyConnectionRefusesWrites(t *testing.T) {
 	ctx := context.Background()
 	checks := map[string]error{
 		"add":    pool.AddDocument(ctx, "ro", testDB, "items", `{a:1}`),
-		"update": pool.UpdateDocument(ctx, "ro", testDB, "items", "1", `{a:1}`, "shell"),
+		"update": pool.UpdateDocument(ctx, "ro", testDB, "items", "1", `{a:1}`, "shell", "rev"),
 		"delete": pool.DeleteDocument(ctx, "ro", testDB, "items", "1"),
 		"create": pool.CreateCollection(ctx, "ro", testDB, "x"),
 		"drop":   pool.DropDatabase(ctx, "ro", testDB),
@@ -480,7 +482,7 @@ func TestCopyBetweenServers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pool.CancelTask(id)
+		pool.CancelTask(service.Principal{Admin: true}, id)
 		if task := waitForTask(t, pool, id); task.State != tasks.Cancelled {
 			t.Fatalf("task = %+v", task)
 		}
@@ -587,4 +589,88 @@ func TestExportImportRoundTripAgainstRealMongo(t *testing.T) {
 			t.Fatalf("missing collection error = %v", err)
 		}
 	})
+}
+
+func TestTasksAreVisibleToTheirOwnerAndAdminsOnly(t *testing.T) {
+	pool, _ := fixture(t)
+	second := secondURI(t)
+	pool2 := service.NewPool([]config.Connection{{Name: "a", URI: os.Getenv("MYMONGO_TEST_URI")}, {Name: "b", URI: second}}, 10)
+	t.Cleanup(func() { _ = pool2.Close(context.Background()) })
+	_ = pool
+	id, err := pool2.StartCopy(context.Background(), service.CopyRequest{SourceConn: "a", SourceDB: testDB, Collection: "items", DestConn: "b", DestDB: testDB + "_owned", Owner: "alice", Overwrite: true})
+	t.Cleanup(func() {
+		if raw, err := driver.Connect(options.Client().ApplyURI(second)); err == nil {
+			_ = raw.Database(testDB + "_owned").Drop(context.Background())
+			_ = raw.Disconnect(context.Background())
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForTask(t, pool2, id)
+	alice, bob, root := service.Principal{ID: "alice"}, service.Principal{ID: "bob"}, service.Principal{ID: "root", Admin: true}
+	if len(pool2.Tasks(alice)) != 1 || len(pool2.Tasks(bob)) != 0 || len(pool2.Tasks(root)) != 1 {
+		t.Errorf("visibility: alice=%d bob=%d admin=%d", len(pool2.Tasks(alice)), len(pool2.Tasks(bob)), len(pool2.Tasks(root)))
+	}
+	if pool2.CancelTask(bob, id) {
+		t.Error("bob cancelled alice's task")
+	}
+}
+
+func TestConcurrentEditsAreDetected(t *testing.T) {
+	pool, collection := fixture(t)
+	ctx := context.Background()
+	inserted, err := collection.InsertOne(ctx, bson.D{{Key: "counter", Value: int32(0)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	idText := `{"$oid":"` + inserted.InsertedID.(bson.ObjectID).Hex() + `"}`
+	opened, err := pool.Document(ctx, "t", testDB, "items", idText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision := service.Revision(opened)
+	if revision != service.Revision(opened) || len(revision) != 64 {
+		t.Fatalf("revision = %q", revision)
+	}
+
+	if err := pool.UpdateDocument(ctx, "t", testDB, "items", idText, `{counter: 1}`, service.FormatShell, ""); !errors.Is(err, service.ErrBadDocument) {
+		t.Errorf("missing revision = %v", err)
+	}
+	if err := pool.UpdateDocument(ctx, "t", testDB, "items", idText, `{counter: 1}`, service.FormatShell, revision); err != nil {
+		t.Fatalf("first save: %v", err)
+	}
+	// A second editor still holds the old revision.
+	if err := pool.UpdateDocument(ctx, "t", testDB, "items", idText, `{counter: 2}`, service.FormatShell, revision); !errors.Is(err, service.ErrConflict) {
+		t.Fatalf("stale save = %v, want ErrConflict", err)
+	}
+	var stored bson.Raw
+	stored, _ = collection.FindOne(ctx, bson.D{{Key: "_id", Value: inserted.InsertedID}}).Raw()
+	if stored.Lookup("counter").Int32() != 1 {
+		t.Errorf("stale save overwrote the document: %v", stored)
+	}
+
+	// Many editors holding the same revision: exactly one wins.
+	current, _ := pool.Document(ctx, "t", testDB, "items", idText)
+	shared := service.Revision(current)
+	results := make(chan error, 8)
+	for i := range 8 {
+		go func() {
+			results <- pool.UpdateDocument(ctx, "t", testDB, "items", idText, fmt.Sprintf("{counter: %d}", 100+i), service.FormatShell, shared)
+		}()
+	}
+	wins, conflicts := 0, 0
+	for range 8 {
+		switch err := <-results; {
+		case err == nil:
+			wins++
+		case errors.Is(err, service.ErrConflict):
+			conflicts++
+		default:
+			t.Errorf("unexpected error: %v", err)
+		}
+	}
+	if wins != 1 || conflicts != 7 {
+		t.Errorf("wins = %d, conflicts = %d, want 1 and 7", wins, conflicts)
+	}
 }

@@ -40,6 +40,37 @@ func (c *Client) GridFSFiles(ctx context.Context, database, bucket string, skip,
 	return documents, total, nil
 }
 
+// GridFSTotalSize sums the length of all files in the bucket.
+func (c *Client) GridFSTotalSize(ctx context.Context, database, bucket string) (int64, error) {
+	if err := checkNames("size of gridfs bucket", database, bucket); err != nil {
+		return 0, err
+	}
+	cursor, err := c.client.Database(database).Collection(bucket+".files").Aggregate(ctx, bson.A{
+		bson.D{{Key: "$group", Value: bson.D{{Key: "_id", Value: nil}, {Key: "total", Value: bson.D{{Key: "$sum", Value: "$length"}}}}}},
+	})
+	if err != nil {
+		return 0, fmt.Errorf("sum files of %q.%q: %w", database, bucket, err)
+	}
+	var result []struct {
+		Total bson.RawValue `bson:"total"`
+	}
+	if err := cursor.All(ctx, &result); err != nil {
+		return 0, fmt.Errorf("read size of %q.%q: %w", database, bucket, err)
+	}
+	if len(result) == 0 {
+		return 0, nil
+	}
+	switch result[0].Total.Type {
+	case bson.TypeInt32:
+		return int64(result[0].Total.Int32()), nil
+	case bson.TypeInt64:
+		return result[0].Total.Int64(), nil
+	case bson.TypeDouble:
+		return int64(result[0].Total.Double()), nil
+	}
+	return 0, nil
+}
+
 // GridFSFile returns the files document with the given _id.
 func (c *Client) GridFSFile(ctx context.Context, database, bucket string, id bson.RawValue) (bson.Raw, error) {
 	if err := checkNames("get gridfs file", database, bucket); err != nil {

@@ -12,7 +12,7 @@ import (
 // CSVFlat renders documents like mongo-express' CSV export: nested documents
 // are flattened into dotted columns ("a.b"), arrays stay JSON text, ObjectIds
 // read ObjectId("..."), and the columns are the union of all keys in first-seen
-// order. Header cells and string cells are always quoted; numbers and booleans
+// order. Header cells and string cells are always quoted, and text that could be read as a spreadsheet formula is prefixed with an apostrophe; numbers and booleans
 // are not; missing values and null are empty. Rows are joined with "\n" and
 // there is no trailing newline. No documents give an empty string.
 func CSVFlat(documents []bson.Raw) (string, error) {
@@ -55,7 +55,13 @@ func CSVFlat(documents []bson.Raw) (string, error) {
 	return out.String(), nil
 }
 
+// quoteCSV quotes a text cell. Text a spreadsheet would read as a formula (it
+// starts with = + - @, tab or CR) gets a leading apostrophe, which Excel and
+// LibreOffice show as plain text. Numbers never pass through here.
 func quoteCSV(text string) string {
+	if text != "" && strings.ContainsRune("=+-@\t\r", rune(text[0])) {
+		text = "'" + text
+	}
 	return `"` + strings.ReplaceAll(text, `"`, `""`) + `"`
 }
 

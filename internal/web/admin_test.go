@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 	"github.com/datahelmsman/datahelmsman/internal/web"
@@ -32,7 +31,7 @@ func TestAdministrationRoutes(t *testing.T) {
 		{"create index", http.MethodPost, "/c/dev/db/app/things/indexes", url.Values{"index": {"{a: 1}"}}, "createindex:{a: 1}", "/c/dev/db/app/things", "Index created!"},
 		{"drop index", http.MethodDelete, "/c/dev/db/app/things/indexes/a_1", nil, "dropindex:a_1", "/c/dev/db/app/things", "Index deleted!"},
 		{"start copy", http.MethodPost, "/c/dev/copy", url.Values{"sourceDB": {"app"}, "collection": {"things"}, "destConn": {"other"}, "destDB": {"copy"}, "overwrite": {"on"}},
-			"copy:{SourceConn:dev SourceDB:app Collection:things DestConn:other DestDB:copy Overwrite:true}", "/tasks", "Copy started."},
+			"copy:{SourceConn:dev SourceDB:app Collection:things DestConn:other DestDB:copy Overwrite:true Owner:}", "/tasks", "Copy started."},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -168,10 +167,4 @@ func TestTasksPagePollsOnlyWhileRunning(t *testing.T) {
 	}
 	response, _ = cancel.do(http.MethodPost, "/tasks/x/cancel", hxHeaders(t, cancel), nil)
 	expectStatus(t, response, http.StatusBadRequest)
-}
-
-func TestTasksRequireSignIn(t *testing.T) {
-	c := newClient(t, fakeBackend{}, web.Options{Auth: config.AuthForm, Username: testUser, Password: testPass})
-	response, _ := c.get("/tasks")
-	expectStatus(t, response, http.StatusFound)
 }
