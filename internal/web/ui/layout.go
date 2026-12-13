@@ -52,6 +52,7 @@ func Page(baseURL, title, csrfToken string, nav *Nav, content elem.Node) *elem.E
 			// messages from the server reach the page.
 			elem.Meta(attrs.Props{attrs.Name: "htmx-config", attrs.Content: htmxConfig}),
 			elem.Link(attrs.Props{attrs.Rel: "stylesheet", attrs.Href: baseURL + "static/app.css"}),
+			elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Type: "image/svg+xml", attrs.Href: baseURL + "static/favicon.svg"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/htmx.min.js"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/passkey.js", "defer": "true"}),
 		),
