@@ -169,3 +169,76 @@ func TestSQLStructureAndDDLTabs(t *testing.T) {
 		t.Errorf("ddl: %s", body)
 	}
 }
+
+func fkBackend() fakeBackend {
+	backend := sqlBackend()
+	backend.sqlRead = func(sqldb.ReadRequest) (sqldb.Result, error) {
+		return sqldb.Result{
+			Columns: []sqldb.Column{{Name: "id", PK: 1}, {Name: "user_id"}, {Name: "note"}},
+			Rows: [][]sqldb.Cell{
+				{{Text: "1"}, {Text: "7"}, {Text: "x"}},
+				{{Text: "2"}, {Null: true, Text: "NULL"}, {Text: "y"}},
+				{{Text: "3"}, {Text: "a&b=c d"}, {Text: "z"}},
+			},
+			Total:       3,
+			ForeignKeys: []sqldb.ForeignKey{{Name: "fk", Columns: []string{"user_id"}, RefSchema: "main", RefTable: "users", RefColumns: []string{"id"}}},
+		}, nil
+	}
+	return backend
+}
+
+func TestForeignKeyValuesLinkToTheReferencedRows(t *testing.T) {
+	c := newClient(t, fkBackend(), web.Options{})
+	response, body := c.get("/c/lite/sql/main/posts")
+	expectStatus(t, response, 200)
+	if !strings.Contains(body, `href="/c/lite/sql/main/users?m%5Bid%5D=7"`) {
+		t.Errorf("no link for 7:\n%s", body)
+	}
+	if !strings.Contains(body, "m%5Bid%5D=a%26b%3Dc+d") {
+		t.Errorf("value not escaped:\n%s", body)
+	}
+	if strings.Count(body, `href="/c/lite/sql/main/users?`) != 2 { // NULL has no link
+		t.Errorf("link count wrong:\n%s", body)
+	}
+}
+
+func TestMatchParametersFilterAndAppearAsChips(t *testing.T) {
+	var got sqldb.ReadRequest
+	backend := fkBackend()
+	inner := backend.sqlRead
+	backend.sqlRead = func(request sqldb.ReadRequest) (sqldb.Result, error) {
+		got = request
+		return inner(request)
+	}
+	c := newClient(t, backend, web.Options{})
+	response, body := c.get("/c/lite/sql/main/posts?m%5Bid%5D=7")
+	expectStatus(t, response, 200)
+	if len(got.Match) != 1 || got.Match[0].Column != "id" || got.Match[0].Value != "7" {
+		t.Errorf("request match = %+v", got.Match)
+	}
+	for _, want := range []string{"Filtered by:", "id = 7", `name="m[id]"`, `value="7"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if !strings.Contains(body, `href="/c/lite/sql/main/posts"`) { // the ✕ link clears the condition
+		t.Errorf("no clear link:\n%s", body)
+	}
+}
+
+func TestStructureTabLinksRelations(t *testing.T) {
+	backend := sqlBackend()
+	backend.sqlInfo = sqldb.TableInfo{
+		Table:       sqldb.Table{Schema: "main", Name: "posts"},
+		Columns:     []sqldb.Column{{Name: "id"}},
+		ForeignKeys: []sqldb.ForeignKey{{Name: "fk", Definition: "(user_id) → users(id)", Columns: []string{"user_id"}, RefSchema: "main", RefTable: "users", RefColumns: []string{"id"}}},
+	}
+	backend.references = []sqldb.Reference{{Schema: "main", Table: "comments", Key: sqldb.ForeignKey{Name: "fk_c", Definition: "(post_id) → posts(id)"}}}
+	c := newClient(t, backend, web.Options{})
+	_, body := c.get("/c/lite/sql/main/posts?tab=structure")
+	for _, want := range []string{`href="/c/lite/sql/main/users"`, "Referenced by", `href="/c/lite/sql/main/comments"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("structure lacks %q:\n%s", want, body)
+		}
+	}
+}

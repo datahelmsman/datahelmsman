@@ -91,6 +91,9 @@ func TestMySQLDescribe(t *testing.T) {
 			!strings.Contains(orders.ForeignKeys[0].Definition, "ON DELETE CASCADE") {
 			t.Fatalf("fks: %+v", orders.ForeignKeys)
 		}
+		if fk := orders.ForeignKeys[0]; len(fk.Columns) != 1 || fk.Columns[0] != "customer_id" || fk.RefTable != "customers" || len(fk.RefColumns) != 1 || fk.RefColumns[0] != "id" || fk.RefSchema == "" {
+			t.Fatalf("structured fk: %+v", fk)
+		}
 		if len(orders.Indexes) != 2 { // primary key and the total index (the primary key also serves the foreign key)
 			t.Errorf("indexes: %+v", orders.Indexes)
 		}

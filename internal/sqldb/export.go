@@ -33,13 +33,13 @@ func (d *DB) Export(ctx context.Context, schema, table string, request ReadReque
 	if err != nil {
 		return err
 	}
-	where, order, err := d.clauses(info, request)
+	where, order, args, err := d.clauses(info, request)
 	if err != nil {
 		return err
 	}
 	from := d.dialect.QuoteTable(schema, table)
 	if format == ExportSQL {
-		return d.exportSQL(ctx, info, from+where+order, w)
+		return d.exportSQL(ctx, info, from+where+order, args, w)
 	}
 	var encode func(columns []Column) rowEncoder
 	switch format {
@@ -53,7 +53,7 @@ func (d *DB) Export(ctx context.Context, schema, table string, request ReadReque
 		return fmt.Errorf("%w: export format %q", ErrUnsupported, format)
 	}
 	return d.readOnly(ctx, func(q Querier) error {
-		rows, err := q.QueryContext(ctx, "SELECT "+d.selectList(info)+" FROM "+from+where+order)
+		rows, err := q.QueryContext(ctx, "SELECT "+d.selectList(info)+" FROM "+from+where+order, args...)
 		if err != nil {
 			return filterError(err)
 		}
@@ -81,7 +81,7 @@ func (d *DB) Export(ctx context.Context, schema, table string, request ReadReque
 
 // exportSQL writes INSERT statements. It reuses the dump's value quoting, which
 // the server does, and runs in a dump-style transaction.
-func (d *DB) exportSQL(ctx context.Context, info TableInfo, source string, w io.Writer) error {
+func (d *DB) exportSQL(ctx context.Context, info TableInfo, source string, args []any, w io.Writer) error {
 	dump, ok := d.dialect.(dumper)
 	if !ok {
 		return ErrUnsupported
@@ -113,7 +113,7 @@ func (d *DB) exportSQL(ctx context.Context, info TableInfo, source string, w io.
 	}
 	out := &dumpWriter{w: w}
 	out.statements(opening)
-	rows, err := tx.QueryContext(ctx, "SELECT "+strings.Join(exprs, ", ")+" FROM "+source)
+	rows, err := tx.QueryContext(ctx, "SELECT "+strings.Join(exprs, ", ")+" FROM "+source, args...)
 	if err != nil {
 		return filterError(err)
 	}

@@ -108,6 +108,9 @@ td.actions { display: flex; gap: .4rem; flex-wrap: wrap; }
 .sql-title { display: flex; align-items: center; gap: 1rem; }
 .sql-title button { margin-left: auto; }
 .sql-dump { margin-left: auto; font-size: .85rem; color: var(--muted); }
+.sql-export { margin-left: 1rem; font-size: .85rem; color: var(--muted); }
+.sql-export button { margin-left: .25rem; padding: .1rem .5rem; }
+.sql-chip { display: inline-block; margin-right: .5rem; padding: .1rem .5rem; border: 1px solid var(--border, #444); border-radius: 1rem; }
 .sql-title .sql-dump + button { margin-left: 0; }
 
 /* Mongo document view (after MongoDB Compass) */

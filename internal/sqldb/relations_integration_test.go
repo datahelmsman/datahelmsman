@@ -1,0 +1,51 @@
+//go:build integration
+
+package sqldb
+
+import (
+	"context"
+	"testing"
+)
+
+// checkRelations runs on every engine: orders.customer_id references
+// customers.id in the shop fixtures.
+func checkRelations(t *testing.T, db *DB) {
+	t.Helper()
+	ctx := context.Background()
+	references, err := db.ReferencedBy(ctx, "shop", "customers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, reference := range references {
+		if reference.Table == "orders" && len(reference.Key.Columns) == 1 && reference.Key.Columns[0] == "customer_id" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("customers is not reported as referenced by orders: %+v", references)
+	}
+	// Orders of customer 1 are two rows in the fixtures.
+	result, err := db.Read(ctx, "shop", "orders", ReadRequest{Match: []Match{{Column: "customer_id", Value: "1"}}, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Total != 2 || len(result.Rows) != 2 {
+		t.Errorf("match customer_id=1: total=%d rows=%d", result.Total, len(result.Rows))
+	}
+	if len(result.ForeignKeys) != 1 || result.ForeignKeys[0].RefTable != "customers" {
+		t.Errorf("foreign keys: %+v", result.ForeignKeys)
+	}
+	hostile, err := db.Read(ctx, "shop", "orders", ReadRequest{Match: []Match{{Column: "note", Value: "x' OR '1'='1"}}, Limit: 10})
+	if err != nil || hostile.Total != 0 {
+		t.Errorf("hostile value: total=%d err=%v", hostile.Total, err)
+	}
+}
+
+func TestPostgresRelations(t *testing.T) { checkRelations(t, openPG(t, false)) }
+
+func TestMySQLRelations(t *testing.T) {
+	eachMySQL(t, func(t *testing.T, kind, uri string) { checkRelations(t, openMy(t, kind, uri, false)) })
+}
+
+func TestMSSQLRelations(t *testing.T) { checkRelations(t, openMS(t, false)) }

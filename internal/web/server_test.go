@@ -38,6 +38,7 @@ type fakeBackend struct {
 	sqlDatabases []sqldb.DatabaseInfo
 	ddlErr       error // returned by table preview and creation only
 	dump         func(io.Writer) error
+	references   []sqldb.Reference
 
 	document     func(id string) (bson.Raw, error)
 	writes       *[]string // records "op:args" for write calls
@@ -245,6 +246,11 @@ func (f fakeBackend) SQLDump(_ context.Context, _ string, w io.Writer, request s
 	}
 	_, _ = io.WriteString(w, "-- dump\n")
 	return f.err
+}
+
+func (f fakeBackend) SQLReferencedBy(_ context.Context, _, schema, table string) ([]sqldb.Reference, error) {
+	f.record(fmt.Sprintf("sqlreferencedby:%s.%s", schema, table))
+	return f.references, f.err
 }
 
 func (f fakeBackend) SQLExportQuery(_ context.Context, _, text, format string, w io.Writer) error {

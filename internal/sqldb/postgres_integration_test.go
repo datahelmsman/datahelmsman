@@ -68,6 +68,9 @@ func TestPostgresDescribe(t *testing.T) {
 	if len(orders.ForeignKeys) != 1 || !strings.Contains(orders.ForeignKeys[0].Definition, "REFERENCES shop.customers(id)") {
 		t.Fatalf("fks: %+v", orders.ForeignKeys)
 	}
+	if fk := orders.ForeignKeys[0]; len(fk.Columns) != 1 || fk.Columns[0] != "customer_id" || fk.RefTable != "customers" || len(fk.RefColumns) != 1 || fk.RefColumns[0] != "id" || fk.RefSchema == "" {
+		t.Fatalf("structured fk: %+v", fk)
+	}
 	for _, want := range []string{`CREATE TABLE "shop"."orders"`, `"customer_id" integer NOT NULL`, `PRIMARY KEY (customer_id, number)`, `CHECK ((total >= (0)::numeric))`, `CREATE INDEX orders_total_idx`} {
 		if !strings.Contains(orders.DDL, want) {
 			t.Errorf("ddl lacks %q:\n%s", want, orders.DDL)

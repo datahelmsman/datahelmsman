@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -99,6 +100,8 @@ type sqlView struct {
 	tab, where, order, sort string
 	desc                    bool
 	page, size              int
+	// match holds the column = value conditions of foreign key links.
+	match []sqldb.Match
 }
 
 func parseSQLView(values url.Values) sqlView {
@@ -115,7 +118,22 @@ func parseSQLView(values url.Values) sqlView {
 	if n, err := strconv.Atoi(values.Get("size")); err == nil && n > 0 {
 		view.size = min(n, sqldb.MaxPageSize)
 	}
+	view.match = matchFromQuery(values)
 	return view
+}
+
+// matchFromQuery reads m[column]=value parameters, ordered by column.
+func matchFromQuery(values url.Values) []sqldb.Match {
+	var match []sqldb.Match
+	for key, list := range values {
+		column, ok := strings.CutSuffix(strings.TrimPrefix(key, "m["), "]")
+		if !strings.HasPrefix(key, "m[") || !ok || column == "" || len(list) == 0 {
+			continue
+		}
+		match = append(match, sqldb.Match{Column: column, Value: list[0]})
+	}
+	sort.Slice(match, func(i, j int) bool { return match[i].Column < match[j].Column })
+	return match
 }
 
 // values encodes the view, leaving out defaults to keep URLs short.
@@ -135,6 +153,9 @@ func (v sqlView) values() url.Values {
 		if v.desc {
 			values.Set("dir", "desc")
 		}
+	}
+	for _, match := range v.match {
+		values.Set("m["+match.Column+"]", match.Value)
 	}
 	if v.page > 1 {
 		values.Set("page", strconv.Itoa(v.page))
@@ -170,14 +191,14 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 		if view.tab == "ddl" {
 			body = ui.SQLDDLView(info.DDL)
 		} else {
-			body = ui.SQLStructureView(structureView(info))
+			body = ui.SQLStructureView(s.structureView(r, conn, schema, info))
 		}
 	default:
 		result, err := s.backend.SQLRead(r.Context(), conn, schema, table, sqldb.ReadRequest{
 			Where: view.where, OrderBy: view.order, Limit: view.size, Offset: (view.page - 1) * view.size,
-			Sort: sortKeys(view),
+			Sort: sortKeys(view), Match: view.match,
 		})
-		grid := s.grid(base, view, result)
+		grid := s.grid(conn, base, view, result)
 		if !s.sqlConnReadOnly(r, conn) {
 			s.gridEditing(&grid, base, view, result)
 		}
@@ -204,9 +225,9 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 	var exports []ui.Link
 	if view.tab == "data" {
 		selection := url.Values{}
-		for _, key := range []string{"where", "order", "sort", "dir"} {
-			if value := r.URL.Query().Get(key); value != "" {
-				selection.Set(key, value)
+		for key, list := range view.values() {
+			if key != "tab" && key != "page" && key != "size" {
+				selection[key] = list
 			}
 		}
 		for _, format := range sqldb.ExportFormats {
@@ -241,8 +262,15 @@ func sortKeys(view sqlView) []sqldb.SortKey {
 	return []sqldb.SortKey{{Column: view.sort, Desc: view.desc}}
 }
 
-func (s *Server) grid(base string, view sqlView, result sqldb.Result) ui.SQLGrid {
+func (s *Server) grid(conn, base string, view sqlView, result sqldb.Result) ui.SQLGrid {
 	grid := ui.SQLGrid{Action: base, Where: view.where, Order: view.order, Size: view.size, Hidden: map[string]string{}}
+	for _, match := range view.match {
+		grid.Hidden["m["+match.Column+"]"] = match.Value
+		clear := view
+		clear.page = 1
+		clear.match = slices.DeleteFunc(slices.Clone(view.match), func(other sqldb.Match) bool { return other.Column == match.Column })
+		grid.Matches = append(grid.Matches, ui.SQLMatch{Label: match.Column + " = " + match.Value, ClearURL: withQuery(base, clear.values())})
+	}
 	if view.sort != "" {
 		grid.Hidden["sort"] = view.sort
 		if view.desc {
@@ -273,6 +301,7 @@ func (s *Server) grid(base string, view sqlView, result sqldb.Result) ui.SQLGrid
 		}
 		grid.Rows = append(grid.Rows, cells)
 	}
+	s.linkForeignKeys(&grid, conn, result)
 	offset := (view.page - 1) * view.size
 	switch {
 	case len(result.Rows) == 0:
@@ -293,7 +322,51 @@ func (s *Server) grid(base string, view sqlView, result sqldb.Result) ui.SQLGrid
 	return grid
 }
 
-func structureView(info sqldb.TableInfo) ui.SQLStructure {
+// linkForeignKeys turns the cells of foreign key columns into links to the
+// referenced rows. A key needs all its columns filled with whole, readable
+// values; otherwise its cells stay plain text.
+func (s *Server) linkForeignKeys(grid *ui.SQLGrid, conn string, result sqldb.Result) {
+	position := map[string]int{}
+	for index, column := range result.Columns {
+		position[column.Name] = index
+	}
+	for _, key := range result.ForeignKeys {
+		if len(key.Columns) == 0 || len(key.Columns) != len(key.RefColumns) {
+			continue
+		}
+		indexes := make([]int, len(key.Columns))
+		usable := true
+		for index, column := range key.Columns {
+			at, ok := position[column]
+			indexes[index], usable = at, usable && ok
+		}
+		if !usable {
+			continue
+		}
+		target := s.sqlTableURL(conn, key.RefSchema, key.RefTable)
+		for rowIndex, row := range grid.Rows {
+			match := url.Values{}
+			for index, at := range indexes {
+				cell := row[at]
+				if cell.Null || cell.Binary || cell.Truncated {
+					match = nil
+					break
+				}
+				match.Set("m["+key.RefColumns[index]+"]", cell.Text)
+			}
+			if match == nil {
+				continue
+			}
+			for _, at := range indexes {
+				if grid.Rows[rowIndex][at].Href == "" {
+					grid.Rows[rowIndex][at].Href = target + "?" + match.Encode()
+				}
+			}
+		}
+	}
+}
+
+func (s *Server) structureView(r *http.Request, conn, schema string, info sqldb.TableInfo) ui.SQLStructure {
 	var structure ui.SQLStructure
 	for _, column := range info.Columns {
 		item := ui.SQLStructureColumn{Name: column.Name, Type: column.Type, Nullable: column.Nullable, PK: column.PK > 0, Extra: column.Extra}
@@ -310,7 +383,25 @@ func structureView(info sqldb.TableInfo) ui.SQLStructure {
 		structure.Indexes = append(structure.Indexes, [3]string{index.Name, unique, index.Definition})
 	}
 	for _, key := range info.ForeignKeys {
-		structure.ForeignKeys = append(structure.ForeignKeys, [2]string{key.Name, key.Definition})
+		relation := ui.SQLRelation{Name: key.Name, Definition: key.Definition}
+		if key.RefTable != "" {
+			relation.Target = key.RefTable
+			if key.RefSchema != schema {
+				relation.Target = key.RefSchema + "." + key.RefTable
+			}
+			relation.URL = s.sqlTableURL(conn, key.RefSchema, key.RefTable)
+		}
+		structure.ForeignKeys = append(structure.ForeignKeys, relation)
+	}
+	if !info.Table.View {
+		// Optional: the structure is still useful when the scan fails.
+		references, _ := s.backend.SQLReferencedBy(r.Context(), conn, schema, info.Table.Name)
+		for _, reference := range references {
+			structure.ReferencedBy = append(structure.ReferencedBy, ui.SQLRelation{
+				Name: reference.Key.Name, Target: reference.Table, URL: s.sqlTableURL(conn, reference.Schema, reference.Table),
+				Definition: reference.Key.Definition,
+			})
+		}
 	}
 	return structure
 }

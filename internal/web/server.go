@@ -42,6 +42,7 @@ type Backend interface {
 	SQLConsole(ctx context.Context, conn string, request sqldb.ConsoleRequest) (sqldb.ConsoleResult, error)
 	SQLColumnTypes(ctx context.Context, conn string) ([]string, error)
 	SQLDump(ctx context.Context, conn string, w io.Writer, request sqldb.DumpRequest) error
+	SQLReferencedBy(ctx context.Context, conn, schema, table string) ([]sqldb.Reference, error)
 	SQLExportQuery(ctx context.Context, conn, text, format string, w io.Writer) error
 	SQLExport(ctx context.Context, conn, schema, table string, request sqldb.ReadRequest, format string, w io.Writer) error
 	SQLPreviewTable(ctx context.Context, conn string, spec sqldb.TableSpec) (string, error)

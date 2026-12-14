@@ -272,6 +272,7 @@ func (d mysqlDialect) ForeignKeys(ctx context.Context, q Querier, table Table) (
 	type foreign struct {
 		name, schema, table, update, delete string
 		columns, referenced                 []string
+		rawColumns, rawReferenced           []string
 	}
 	var found []*foreign
 	for rows.Next() {
@@ -285,6 +286,8 @@ func (d mysqlDialect) ForeignKeys(ctx context.Context, q Querier, table Table) (
 		last := found[len(found)-1]
 		last.columns = append(last.columns, d.QuoteIdent(column))
 		last.referenced = append(last.referenced, d.QuoteIdent(referenced))
+		last.rawColumns = append(last.rawColumns, column)
+		last.rawReferenced = append(last.rawReferenced, referenced)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -292,7 +295,8 @@ func (d mysqlDialect) ForeignKeys(ctx context.Context, q Querier, table Table) (
 	keys := make([]ForeignKey, len(found))
 	for index, f := range found {
 		keys[index] = ForeignKey{Name: f.name, Definition: fmt.Sprintf("FOREIGN KEY (%s) REFERENCES %s (%s) ON UPDATE %s ON DELETE %s",
-			strings.Join(f.columns, ", "), d.QuoteTable(f.schema, f.table), strings.Join(f.referenced, ", "), f.update, f.delete)}
+			strings.Join(f.columns, ", "), d.QuoteTable(f.schema, f.table), strings.Join(f.referenced, ", "), f.update, f.delete),
+			Columns: f.rawColumns, RefSchema: f.schema, RefTable: f.table, RefColumns: f.rawReferenced}
 	}
 	return keys, nil
 }

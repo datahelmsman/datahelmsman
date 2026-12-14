@@ -186,3 +186,12 @@ func (p *Pool) SQLExportQuery(ctx context.Context, conn, text, format string, w 
 	}
 	return db.ExportQuery(ctx, text, format, w)
 }
+
+// SQLReferencedBy lists the foreign keys that point at a table.
+func (p *Pool) SQLReferencedBy(ctx context.Context, conn, schema, table string) ([]sqldb.Reference, error) {
+	db, err := p.sqlDB(ctx, conn)
+	if err != nil {
+		return nil, err
+	}
+	return db.ReferencedBy(ctx, schema, table)
+}

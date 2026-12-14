@@ -128,6 +128,9 @@ func TestDescribe(t *testing.T) {
 	if err != nil || len(posts.ForeignKeys) != 1 || posts.ForeignKeys[0].Definition != "(user_id) → users(id)" {
 		t.Fatalf("fk: %+v %v", posts.ForeignKeys, err)
 	}
+	if fk := posts.ForeignKeys[0]; fk.Columns[0] != "user_id" || fk.RefTable != "users" || len(fk.RefColumns) != 1 || fk.RefColumns[0] != "id" {
+		t.Fatalf("structured fk: %+v", fk)
+	}
 	weird, err := db.Describe(ctx, "main", `we"ird`)
 	if err != nil || len(weird.Columns) != 2 {
 		t.Fatalf("weird: %+v %v", weird, err)

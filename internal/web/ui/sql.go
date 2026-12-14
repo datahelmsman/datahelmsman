@@ -147,7 +147,7 @@ func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, 
 			}
 			links = append(links, elem.A(attrs.Props{attrs.Href: link.URL}, elem.Text(link.Label)))
 		}
-		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump"}, links...))
+		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, links...))
 	}
 	if dropAction != "" {
 		kind := "table"
@@ -170,6 +170,21 @@ func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, 
 type SQLCell struct {
 	Text                    string
 	Null, Binary, Truncated bool
+	// Href links a foreign key value to the row it refers to; empty for none.
+	Href string
+}
+
+// SQLMatch is an active column = value condition, with the URL that removes it.
+type SQLMatch struct {
+	Label, ClearURL string
+}
+
+// SQLRelation is a foreign key in the structure tab: its definition and a link
+// to the table on the other side.
+type SQLRelation struct {
+	Name, Definition string
+	// Target names the other table; URL opens it.
+	Target, URL string
 }
 
 // SQLGridColumn is a column header; SortURL toggles the sort on it.
@@ -192,6 +207,8 @@ type SQLGrid struct {
 	Size         int
 	// Hidden carries state that the filter form keeps (sort, dir).
 	Hidden map[string]string
+	// Matches are the active foreign key conditions.
+	Matches []SQLMatch
 	// Error is a filter problem to show above the grid.
 	Error string
 	// Summary reads like "1–50 of 1200".
@@ -268,7 +285,11 @@ func SQLDataView(grid SQLGrid) elem.Node {
 			if cell.Binary {
 				class += " sql-binary"
 			}
-			cells = append(cells, elem.Td(attrs.Props{attrs.Class: class}, elem.Text(cell.Text)))
+			content := elem.Node(elem.Text(cell.Text))
+			if cell.Href != "" {
+				content = swapLink(cell.Href, content)
+			}
+			cells = append(cells, elem.Td(attrs.Props{attrs.Class: class}, content))
 		}
 		body = append(body, elem.Tr(nil, cells...))
 	}
@@ -283,6 +304,13 @@ func SQLDataView(grid SQLGrid) elem.Node {
 		paging = append(paging, swapLink(grid.NextURL, elem.Text("Next ▶")))
 	}
 	nodes := []elem.Node{filter}
+	if len(grid.Matches) > 0 {
+		chips := []elem.Node{elem.Text("Filtered by: ")}
+		for _, match := range grid.Matches {
+			chips = append(chips, elem.Span(attrs.Props{attrs.Class: "sql-chip"}, elem.Text(match.Label+" "), swapLink(match.ClearURL, elem.Text("✕"))))
+		}
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Class: "hint"}, chips...))
+	}
 	if grid.Error != "" {
 		nodes = append(nodes, elem.P(attrs.Props{attrs.Role: "alert"}, elem.Text(grid.Error)))
 	}
@@ -307,7 +335,9 @@ type SQLStructureColumn struct {
 type SQLStructure struct {
 	Columns     []SQLStructureColumn
 	Indexes     [][3]string // name, unique, definition
-	ForeignKeys [][2]string // name, definition
+	ForeignKeys []SQLRelation
+	// ReferencedBy lists the foreign keys of other tables that point here.
+	ReferencedBy []SQLRelation
 }
 
 func yesNo(value bool, yes string) string {
@@ -343,15 +373,24 @@ func SQLStructureView(structure SQLStructure) elem.Node {
 			elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Name")), elem.Th(nil, elem.Text("")), elem.Th(nil, elem.Text("Definition")))),
 			elem.TBody(nil, rows...)))
 	}
-	if len(structure.ForeignKeys) > 0 {
-		rows := make([]elem.Node, 0, len(structure.ForeignKeys))
-		for _, key := range structure.ForeignKeys {
-			rows = append(rows, elem.Tr(nil, elem.Td(nil, elem.Text(key[0])), elem.Td(nil, elem.Text(key[1]))))
+	relations := func(title, target string, list []SQLRelation) {
+		if len(list) == 0 {
+			return
 		}
-		nodes = append(nodes, elem.H3(nil, elem.Text("Foreign keys")), elem.Table(nil,
-			elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Name")), elem.Th(nil, elem.Text("Definition")))),
+		rows := make([]elem.Node, 0, len(list))
+		for _, key := range list {
+			link := elem.Node(elem.Text(key.Target))
+			if key.URL != "" {
+				link = swapLink(key.URL, link)
+			}
+			rows = append(rows, elem.Tr(nil, elem.Td(nil, elem.Text(key.Name)), elem.Td(nil, link), elem.Td(nil, elem.Text(key.Definition))))
+		}
+		nodes = append(nodes, elem.H3(nil, elem.Text(title)), elem.Table(nil,
+			elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Name")), elem.Th(nil, elem.Text(target)), elem.Th(nil, elem.Text("Definition")))),
 			elem.TBody(nil, rows...)))
 	}
+	relations("Foreign keys", "References", structure.ForeignKeys)
+	relations("Referenced by", "Table", structure.ReferencedBy)
 	return elem.Div(nil, nodes...)
 }
 
@@ -518,7 +557,7 @@ func SQLConsoleResults(results []SQLStatementResult, exportAction string) elem.N
 			if result.Truncated {
 				card = append(card, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Only the first rows are shown.")))
 			}
-			card = append(card, elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: exportAction, attrs.Class: "sql-dump", "hx-boost": "false"},
+			card = append(card, elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: exportAction, attrs.Class: "sql-export", "hx-boost": "false"},
 				elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "sql", attrs.Value: result.Text}),
 				elem.Text("Export all rows: "),
 				elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "format", attrs.Value: "csv"}, elem.Text("CSV")),

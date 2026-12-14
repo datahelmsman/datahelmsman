@@ -258,12 +258,16 @@ func (d mssqlDialect) Indexes(ctx context.Context, q Querier, table Table) ([]In
 
 type mssqlForeignKey struct {
 	name, schema, table, onDelete, onUpdate, columns, referenced string
+	// rawColumns and rawReferenced hold the plain names, separated by CHAR(31).
+	rawColumns, rawReferenced string
 }
 
 func (d mssqlDialect) foreignKeys(ctx context.Context, q Querier, table Table) ([]mssqlForeignKey, error) {
 	rows, err := q.QueryContext(ctx, `SELECT fk.name, rs.name, rt.name, fk.delete_referential_action_desc, fk.update_referential_action_desc,
 			STRING_AGG(CAST(QUOTENAME(pc.name) AS nvarchar(max)), ', ') WITHIN GROUP (ORDER BY fkc.constraint_column_id),
-			STRING_AGG(CAST(QUOTENAME(rc.name) AS nvarchar(max)), ', ') WITHIN GROUP (ORDER BY fkc.constraint_column_id)
+			STRING_AGG(CAST(QUOTENAME(rc.name) AS nvarchar(max)), ', ') WITHIN GROUP (ORDER BY fkc.constraint_column_id),
+			STRING_AGG(CAST(pc.name AS nvarchar(max)), CHAR(31)) WITHIN GROUP (ORDER BY fkc.constraint_column_id),
+			STRING_AGG(CAST(rc.name AS nvarchar(max)), CHAR(31)) WITHIN GROUP (ORDER BY fkc.constraint_column_id)
 		FROM sys.foreign_keys fk
 		JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
 		JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id AND pc.column_id = fkc.parent_column_id
@@ -278,7 +282,7 @@ func (d mssqlDialect) foreignKeys(ctx context.Context, q Querier, table Table) (
 	var list []mssqlForeignKey
 	for rows.Next() {
 		var key mssqlForeignKey
-		if err := rows.Scan(&key.name, &key.schema, &key.table, &key.onDelete, &key.onUpdate, &key.columns, &key.referenced); err != nil {
+		if err := rows.Scan(&key.name, &key.schema, &key.table, &key.onDelete, &key.onUpdate, &key.columns, &key.referenced, &key.rawColumns, &key.rawReferenced); err != nil {
 			return nil, fmt.Errorf("scan foreign key: %w", err)
 		}
 		list = append(list, key)
@@ -298,7 +302,10 @@ func (d mssqlDialect) ForeignKeys(ctx context.Context, q Querier, table Table) (
 	}
 	keys := make([]ForeignKey, len(list))
 	for index, key := range list {
-		keys[index] = ForeignKey{Name: key.name, Definition: d.fkClause(key)}
+		keys[index] = ForeignKey{
+			Name: key.name, Definition: d.fkClause(key), Columns: strings.Split(key.rawColumns, "\x1f"),
+			RefSchema: key.schema, RefTable: key.table, RefColumns: strings.Split(key.rawReferenced, "\x1f"),
+		}
 	}
 	return keys, nil
 }

@@ -292,6 +292,7 @@ func (d sqliteDialect) ForeignKeys(ctx context.Context, q Querier, table Table) 
 	}
 	defer func() { _ = rows.Close() }()
 	var keys []ForeignKey
+	lastID := -1
 	for rows.Next() {
 		var (
 			id, seq                        int
@@ -302,10 +303,44 @@ func (d sqliteDialect) ForeignKeys(ctx context.Context, q Querier, table Table) 
 		if err := rows.Scan(&id, &seq, &target, &from, &to, &onUpdate, &onDelete, &matchValue); err != nil {
 			return nil, fmt.Errorf("scan foreign key: %w", err)
 		}
-		definition := fmt.Sprintf("(%s) → %s(%s)", from, target, to.String)
-		keys = append(keys, ForeignKey{Name: fmt.Sprintf("fk_%d_%d", id, seq), Definition: definition})
+		if id != lastID {
+			keys = append(keys, ForeignKey{Name: fmt.Sprintf("fk_%d", id), RefSchema: table.Schema, RefTable: target})
+			lastID = id
+		}
+		key := &keys[len(keys)-1]
+		key.Columns = append(key.Columns, from)
+		if to.Valid {
+			key.RefColumns = append(key.RefColumns, to.String)
+		}
 	}
-	return keys, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = rows.Close() // before the next query: one connection may serve both
+	for index := range keys {
+		key := &keys[index]
+		if len(key.RefColumns) == 0 { // REFERENCES t without columns means t's primary key
+			if target, err := d.Columns(ctx, q, Table{Schema: key.RefSchema, Name: key.RefTable}); err == nil {
+				for position := 1; ; position++ {
+					found := false
+					for _, column := range target {
+						if column.PK == position {
+							key.RefColumns, found = append(key.RefColumns, column.Name), true
+						}
+					}
+					if !found {
+						break
+					}
+				}
+			}
+		}
+		referenced := "(primary key)"
+		if len(key.RefColumns) > 0 {
+			referenced = "(" + strings.Join(key.RefColumns, ", ") + ")"
+		}
+		key.Definition = fmt.Sprintf("(%s) → %s%s", strings.Join(key.Columns, ", "), key.RefTable, referenced)
+	}
+	return keys, nil
 }
 
 func (d sqliteDialect) Definition(ctx context.Context, q Querier, info TableInfo) (string, error) {

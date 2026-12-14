@@ -33,8 +33,17 @@ type ReadRequest struct {
 	Where, OrderBy string
 	// Sort is the order chosen by clicking column headers; it applies when
 	// OrderBy is empty.
-	Sort          []SortKey
+	Sort []SortKey
+	// Match keeps rows whose columns equal the given values (all of them).
+	// The values travel as parameters, so any text is safe; they are how
+	// foreign key links select the referenced or referencing rows.
+	Match         []Match
 	Limit, Offset int
+}
+
+// Match is one "column = value" condition.
+type Match struct {
+	Column, Value string
 }
 
 // Cell is one value ready for display.
@@ -57,6 +66,9 @@ type Result struct {
 	// entry marks a row that cannot be addressed (binary key). The slice is
 	// nil for tables and views without a primary key, which are read-only.
 	Keys [][]string
+	// ForeignKeys are the table's foreign keys, for links between rows;
+	// empty for views or when they could not be read.
+	ForeignKeys []ForeignKey
 }
 
 // Read returns one page of a table or view.
@@ -65,7 +77,7 @@ func (d *DB) Read(ctx context.Context, schema, table string, request ReadRequest
 	if err != nil {
 		return Result{}, err
 	}
-	where, order, err := d.clauses(info, request)
+	where, order, args, err := d.clauses(info, request)
 	if err != nil {
 		return Result{Columns: info.Columns}, err
 	}
@@ -75,12 +87,16 @@ func (d *DB) Read(ctx context.Context, schema, table string, request ReadRequest
 
 	var result Result
 	result.Columns = info.Columns
+	if !info.Table.View {
+		// Links are a convenience: a failure here must not hide the rows.
+		result.ForeignKeys, _ = d.dialect.ForeignKeys(ctx, d.sql, info.Table)
+	}
 	err = d.readOnly(ctx, func(q Querier) error {
-		if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+from+where).Scan(&result.Total); err != nil {
+		if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+from+where, args...).Scan(&result.Total); err != nil {
 			return filterError(err)
 		}
 		paged := "SELECT " + d.selectList(info) + " FROM " + from + where + order + d.dialect.Page(limit, offset, order != "")
-		rows, err := q.QueryContext(ctx, paged)
+		rows, err := q.QueryContext(ctx, paged, args...)
 		if err != nil {
 			return filterError(err)
 		}
@@ -92,17 +108,34 @@ func (d *DB) Read(ctx context.Context, schema, table string, request ReadRequest
 }
 
 // clauses validates the user's filter fragments and returns the WHERE and
-// ORDER BY clauses (with their keywords, or empty).
-func (d *DB) clauses(info TableInfo, request ReadRequest) (where, order string, err error) {
+// ORDER BY clauses (with their keywords, or empty) and the arguments of the
+// Match conditions, which come first in the WHERE clause.
+func (d *DB) clauses(info TableInfo, request ReadRequest) (where, order string, args []any, err error) {
 	opts := d.dialect.CheckOptions()
 	if err := sqlcheck.Fragment(request.Where, opts, false); err != nil {
-		return "", "", fmt.Errorf("%w: where: %w", ErrBadFilter, err)
+		return "", "", nil, fmt.Errorf("%w: where: %w", ErrBadFilter, err)
 	}
 	if err := sqlcheck.Fragment(request.OrderBy, opts, true); err != nil {
-		return "", "", fmt.Errorf("%w: order by: %w", ErrBadFilter, err)
+		return "", "", nil, fmt.Errorf("%w: order by: %w", ErrBadFilter, err)
+	}
+	var conditions []string
+	for _, match := range request.Match {
+		column, ok := info.column(match.Column)
+		if !ok {
+			return "", "", nil, fmt.Errorf("%w: unknown column %q", ErrBadFilter, match.Column)
+		}
+		conditions = append(conditions, d.dialect.QuoteIdent(column.Name)+" = "+d.dialect.Placeholder(len(args)+1))
+		if convert, ok := d.dialect.(interface{ keyArg(Column, string) any }); ok {
+			args = append(args, convert.keyArg(column, match.Value))
+		} else {
+			args = append(args, match.Value)
+		}
 	}
 	if strings.TrimSpace(request.Where) != "" {
-		where = " WHERE (" + request.Where + ")"
+		conditions = append(conditions, "("+request.Where+")")
+	}
+	if len(conditions) > 0 {
+		where = " WHERE " + strings.Join(conditions, " AND ")
 	}
 	order = strings.TrimSpace(request.OrderBy)
 	if order == "" {
@@ -111,7 +144,7 @@ func (d *DB) clauses(info TableInfo, request ReadRequest) (where, order string, 
 	if order != "" {
 		order = " ORDER BY " + order
 	}
-	return where, order, nil
+	return where, order, args, nil
 }
 
 // filterError marks server errors from user supplied fragments as filter

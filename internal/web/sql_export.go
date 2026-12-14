@@ -66,7 +66,7 @@ func (s *Server) sqlExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	view := parseSQLView(r.URL.Query())
-	request := sqldb.ReadRequest{Where: view.where, OrderBy: view.order, Sort: sortKeys(view)}
+	request := sqldb.ReadRequest{Where: view.where, OrderBy: view.order, Sort: sortKeys(view), Match: view.match}
 	download := safeName("datacraft", s.backend.ConnectionName(conn), schema, table, time.Now().UTC().Format("20060102")) + kind[1]
 	out := &headerWriter{w: w, headers: func(header http.Header) {
 		header.Set("Content-Type", kind[0])

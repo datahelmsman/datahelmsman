@@ -1,6 +1,10 @@
 package sqldb
 
-import "errors"
+import (
+	"context"
+	"errors"
+	"fmt"
+)
 
 // Column describes one table column as the explorer shows it.
 type Column struct {
@@ -26,6 +30,13 @@ type Index struct {
 type ForeignKey struct {
 	Name       string
 	Definition string
+	// Columns are the constrained columns, RefSchema.RefTable the referenced
+	// table and RefColumns its columns, in matching order. RefColumns is empty
+	// when the constraint refers to the primary key without naming it (SQLite).
+	Columns    []string
+	RefSchema  string
+	RefTable   string
+	RefColumns []string
 }
 
 // TableInfo is the structure of one table or view.
@@ -61,3 +72,54 @@ var ErrNotFound = errors.New("not found")
 // ErrBadFilter reports a WHERE or ORDER BY text that is refused or that the
 // server rejects. Its message is meant for the user.
 var ErrBadFilter = errors.New("invalid filter")
+
+// column finds a column by name.
+func (t TableInfo) column(name string) (Column, bool) {
+	for _, column := range t.Columns {
+		if column.Name == name {
+			return column, true
+		}
+	}
+	return Column{}, false
+}
+
+// Reference is a foreign key of another table that points at a table.
+type Reference struct {
+	Schema, Table string
+	Key           ForeignKey
+}
+
+// maxReferenceScan bounds how many tables ReferencedBy inspects.
+const maxReferenceScan = 500
+
+// ReferencedBy lists the foreign keys of the tables in the same schema that
+// point at the given table. Keys from other schemas are not found.
+func (d *DB) ReferencedBy(ctx context.Context, schema, table string) ([]Reference, error) {
+	tables, err := d.dialect.Tables(ctx, d.sql, schema)
+	if err != nil {
+		return nil, err
+	}
+	var found bool
+	for _, candidate := range tables {
+		found = found || candidate.Name == table
+	}
+	if !found {
+		return nil, fmt.Errorf("%w: table %q", ErrNotFound, table)
+	}
+	var references []Reference
+	for index, candidate := range tables {
+		if candidate.View || index >= maxReferenceScan {
+			continue
+		}
+		keys, err := d.dialect.ForeignKeys(ctx, d.sql, candidate)
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range keys {
+			if key.RefTable == table && key.RefSchema == schema {
+				references = append(references, Reference{Schema: candidate.Schema, Table: candidate.Name, Key: key})
+			}
+		}
+	}
+	return references, nil
+}

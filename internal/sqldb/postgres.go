@@ -3,6 +3,7 @@ package sqldb
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -189,8 +190,18 @@ func (postgresDialect) Indexes(ctx context.Context, q Querier, table Table) ([]I
 }
 
 func (postgresDialect) ForeignKeys(ctx context.Context, q Querier, table Table) ([]ForeignKey, error) {
-	rows, err := q.QueryContext(ctx, `SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
-		WHERE conrelid = `+regclass+` AND contype = 'f' ORDER BY conname`, table.Schema, table.Name)
+	// The column lists come back as JSON, so names with commas stay intact.
+	rows, err := q.QueryContext(ctx, `SELECT c.conname, pg_get_constraintdef(c.oid), ns.nspname, cl.relname,
+			(SELECT COALESCE(json_agg(a.attname ORDER BY k.ord), '[]'::json)::text
+				FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+				JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum),
+			(SELECT COALESCE(json_agg(a.attname ORDER BY k.ord), '[]'::json)::text
+				FROM unnest(c.confkey) WITH ORDINALITY AS k(attnum, ord)
+				JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.attnum)
+		FROM pg_constraint c
+		JOIN pg_class cl ON cl.oid = c.confrelid
+		JOIN pg_namespace ns ON ns.oid = cl.relnamespace
+		WHERE c.conrelid = `+regclass+` AND c.contype = 'f' ORDER BY c.conname`, table.Schema, table.Name)
 	if err != nil {
 		return nil, fmt.Errorf("foreign keys: %w", err)
 	}
@@ -198,8 +209,15 @@ func (postgresDialect) ForeignKeys(ctx context.Context, q Querier, table Table) 
 	var keys []ForeignKey
 	for rows.Next() {
 		var key ForeignKey
-		if err := rows.Scan(&key.Name, &key.Definition); err != nil {
+		var columns, referenced string
+		if err := rows.Scan(&key.Name, &key.Definition, &key.RefSchema, &key.RefTable, &columns, &referenced); err != nil {
 			return nil, fmt.Errorf("scan foreign key: %w", err)
+		}
+		if err := json.Unmarshal([]byte(columns), &key.Columns); err != nil {
+			return nil, fmt.Errorf("foreign key columns: %w", err)
+		}
+		if err := json.Unmarshal([]byte(referenced), &key.RefColumns); err != nil {
+			return nil, fmt.Errorf("foreign key columns: %w", err)
 		}
 		keys = append(keys, key)
 	}
