@@ -166,14 +166,14 @@ func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 		URL:    base,
 		Form: ui.Form{
 			Key: request.Key, Value: request.Value, Type: strings.ToUpper(request.Type), Query: request.Query,
-			Projection: request.Projection, Aggregate: request.Aggregate, Sort: directions,
+			Projection: request.Projection, Order: request.Order, Aggregate: request.Aggregate, Sort: directions,
 		},
 		SortDir:     directions,
 		ActionLabel: "Edit",
 		SortURL: func(column string) string {
 			next := url.Values{}
 			for key, list := range values {
-				if !strings.HasPrefix(key, "sort[") && key != "skip" {
+				if !strings.HasPrefix(key, "sort[") && key != "skip" && key != "order" {
 					next[key] = list
 				}
 			}
@@ -309,6 +309,7 @@ func requestFromQuery(values url.Values) (service.DocumentsRequest, map[string]i
 		Projection: values.Get("projection"),
 		Aggregate:  values.Get("runAggregate") == "on",
 		Sort:       order,
+		Order:      values.Get("order"),
 		Skip:       max(skip, 0),
 	}, directions
 }

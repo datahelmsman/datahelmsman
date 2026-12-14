@@ -32,7 +32,11 @@ func (p *Pool) Export(ctx context.Context, name, database, collection string, re
 	if err != nil {
 		return err
 	}
-	return client.Stream(ctx, database, collection, filter, projection, request.Sort, pipeline, fn)
+	sortOrder, err := resolveSort(request)
+	if err != nil {
+		return err
+	}
+	return client.Stream(ctx, database, collection, filter, projection, sortOrder, pipeline, fn)
 }
 
 // Import inserts the documents of a mongoexport-style file (see

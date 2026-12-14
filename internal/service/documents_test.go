@@ -134,3 +134,23 @@ func TestMissingDatabaseAndCollection(t *testing.T) {
 		t.Fatalf("names = %v, want sorted", names)
 	}
 }
+
+func TestResolveSort(t *testing.T) {
+	header := bson.D{{Key: "a", Value: int32(1)}}
+	got, err := resolveSort(DocumentsRequest{Sort: header})
+	if err != nil || len(got) != 1 || got[0].Key != "a" {
+		t.Fatalf("header sort = %v, %v", got, err)
+	}
+	got, err = resolveSort(DocumentsRequest{Sort: header, Order: "{age: -1, name: 1}"})
+	if err != nil || len(got) != 2 || got[0].Key != "age" || got[1].Key != "name" {
+		t.Fatalf("typed order = %v, %v", got, err)
+	}
+	for _, bad := range []string{"{age: 2}", "{age: 'x'}", "[1]", "{age: {$x: 1}}", "{"} {
+		if _, err := resolveSort(DocumentsRequest{Order: bad}); !errors.Is(err, ErrBadQuery) {
+			t.Errorf("order %q: err = %v, want ErrBadQuery", bad, err)
+		}
+	}
+	if _, err := resolveSort(DocumentsRequest{Order: "{score: {$meta: 'textScore'}}"}); err != nil {
+		t.Errorf("$meta rejected: %v", err)
+	}
+}

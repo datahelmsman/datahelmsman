@@ -46,8 +46,8 @@ func CollectionList(database string, crumbs elem.Node, collections []Link, extra
 
 // Form holds the search form's values.
 type Form struct {
-	Key, Value, Type, Query, Projection string
-	Aggregate                           bool
+	Key, Value, Type, Query, Projection, Order string
+	Aggregate                                  bool
 	// Sort carries the active sort as hidden fields so searching keeps it.
 	Sort map[string]int
 }
@@ -132,6 +132,7 @@ func searchForm(page CollectionPage) elem.Node {
 		elem.Textarea(attrs.Props{attrs.Name: "query", attrs.Placeholder: "{field: value}  or  [{$match: {...}}] with Aggregate", attrs.Rows: "3"}, elem.Text(form.Query)),
 		elem.Br(nil),
 		elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "projection", attrs.Value: form.Projection, attrs.Placeholder: "projection {field: 1}"}),
+		elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "order", attrs.Value: form.Order, attrs.Placeholder: "sort {field: -1}"}),
 		elem.Input(aggregate),
 		elem.Label(attrs.Props{attrs.For: "runAggregate"}, elem.Text("Aggregate")),
 		elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Find")),

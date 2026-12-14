@@ -41,6 +41,9 @@ type DocumentsRequest struct {
 	Aggregate bool
 	// Sort is the column order, applied in sequence.
 	Sort bson.D
+	// Order is a mongo-shell sort document such as {age: -1, name: 1}. When it is
+	// not empty it replaces Sort.
+	Order string
 	// Skip is the number of documents to skip.
 	Skip int64
 }
@@ -162,6 +165,45 @@ func parseProjection(text string) (bson.D, error) {
 	return projection, nil
 }
 
+// resolveSort returns the sort to apply: the typed Order when given, else the
+// column-header sort.
+func resolveSort(request DocumentsRequest) (bson.D, error) {
+	if strings.TrimSpace(request.Order) == "" {
+		return request.Sort, nil
+	}
+	order, err := query.ParseShellDocument(request.Order)
+	if err != nil {
+		return nil, badQuery("sort: %v", err)
+	}
+	for _, element := range order {
+		switch value := element.Value.(type) {
+		case int32, int64, float64:
+			if number, _ := toFloat(value); number != 1 && number != -1 {
+				return nil, badQuery("sort: %s must be 1 or -1", element.Key)
+			}
+		case bson.D:
+			if len(value) != 1 || value[0].Key != "$meta" {
+				return nil, badQuery("sort: %s must be 1, -1 or {$meta: ...}", element.Key)
+			}
+		default:
+			return nil, badQuery("sort: %s must be 1 or -1", element.Key)
+		}
+	}
+	return order, nil
+}
+
+func toFloat(value any) (float64, bool) {
+	switch number := value.(type) {
+	case int32:
+		return float64(number), true
+	case int64:
+		return float64(number), true
+	case float64:
+		return number, true
+	}
+	return 0, false
+}
+
 // aggregatePages wraps a pipeline so one round trip returns a page and the
 // total count.
 func aggregatePages(pipeline bson.A, sort, projection bson.D, skip, limit int64) bson.A {
@@ -194,7 +236,10 @@ func (p *Pool) Documents(ctx context.Context, name, database, collection string,
 	}
 	skip := max(request.Skip, 0)
 	limit := p.PageSize()
-	sortOrder := request.Sort
+	sortOrder, err := resolveSort(request)
+	if err != nil {
+		return DocumentsResult{}, err
+	}
 	if sortOrder == nil {
 		sortOrder = bson.D{} // a nil document cannot be encoded as BSON
 	}
