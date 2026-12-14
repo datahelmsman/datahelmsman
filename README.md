@@ -12,6 +12,45 @@ MongoDB also gets an aggregation pipeline designer (Valkey/Redis is planned). Se
     task ci             # lint, test, build
     DATACRAFT_PUBLIC_URL=http://localhost:8081 ./bin/datacraft
 
+## Try it on another machine
+
+Needs Go 1.27 or newer (no cgo, no C toolchain), git and access to the repository.
+Docker is only needed for the container and the development databases.
+
+    git clone https://github.com/datahelmsman/datahelmsman.git
+    cd datacraft
+    mkdir -p bin && go build -o bin/datacraft ./cmd/datacraft    # or: task build
+
+    mkdir -p /tmp/datacraft/sqlite
+    DATACRAFT_CONFIG_DIR=/tmp/datacraft \
+    DATACRAFT_SQLITE_DIR=/tmp/datacraft/sqlite \
+    DATACRAFT_PUBLIC_URL=http://localhost:8081 \
+    ./bin/datacraft
+
+Open <http://localhost:8081>, register (the first account is the admin) and add a
+connection. Nothing else is required: SQLite works without a server: add a connection of
+kind SQLite, enter a file name such as `demo.db` and tick "create the file if it
+does not exist yet" (or put an existing `.db` file into `DATACRAFT_SQLITE_DIR`).
+
+To get real servers to look at, start the development stack (Docker, first start
+pulls the images, SQL Server is large) and add connections with these URIs:
+
+    task dev:stack:up      # or: cd stacks/dev && docker compose up -d --wait
+
+| Kind | URI |
+| --- | --- |
+| MongoDB | `mongodb://mymongo:mymongo@localhost:28017/?authSource=admin` (a second one on `28018`) |
+| PostgreSQL | `postgres://datacraft:datacraft@localhost:28030/datacraft_dev?sslmode=disable` |
+| MySQL | `mysql://datacraft:datacraft@localhost:28031/datacraft_dev` |
+| MariaDB | `mariadb://datacraft:datacraft@localhost:28032/datacraft_dev` |
+| SQL Server | `sqlserver://datacraft:DataCraft%23Dev1@localhost:28033?database=datacraft_dev&encrypt=disable` |
+
+These are throw-away development credentials. Stop the stack with
+`task dev:stack:down`. The checks are `task ci` (lint, tests, build; `task setup`
+installs the linter) and `task test:integration` (against the running stack).
+If the machine is only reached over the network, set `DATACRAFT_LISTEN=0.0.0.0:8081`
+and `DATACRAFT_PUBLIC_URL` to the address you open, and keep it behind TLS.
+
 As a container (`Dockerfile`, `compose.yml`; settings in `.env`, see `.env.example`):
 
     cp .env.example .env    # set DATACRAFT_PUBLIC_URL and DATACRAFT_SECRET_KEY
