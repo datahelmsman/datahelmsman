@@ -37,7 +37,7 @@ func TestSQLTreeListsTablesAndViews(t *testing.T) {
 	c := newClient(t, sqlBackend(), web.Options{})
 	response, body := c.get("/c/lite/sqltree/main")
 	expectStatus(t, response, 200)
-	if !strings.Contains(body, "users") || !strings.Contains(body, "user_names (view)") {
+	if !strings.Contains(body, "users") || !strings.Contains(body, "user_names") || !strings.Contains(body, "(view)") {
 		t.Fatalf("tree: %s", body)
 	}
 }

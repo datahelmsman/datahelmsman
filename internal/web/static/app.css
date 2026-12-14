@@ -104,6 +104,15 @@ td.actions { display: flex; gap: .4rem; flex-wrap: wrap; }
 .sql-tree { border: 0; background: none; margin: .25rem 0 0; }
 .sql-tree li { border: 0; padding: .15rem .25rem; font-family: var(--mono); font-size: .85rem; }
 .sql-main { min-width: 0; }
+.ico { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -.2em; flex: none; }
+.ico svg { width: 100%; height: 100%; }
+.ico-d { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) .ico-l { display: none; }
+  :root:not([data-theme=light]) .ico-d { display: inline; }
+}
+:root[data-theme=dark] .ico-l { display: none; }
+:root[data-theme=dark] .ico-d { display: inline; }
 .theme-toggle { font-size: .8rem; padding: .15rem .6rem; }
 .sql-status { grid-column: 1 / -1; margin-top: .75rem; color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); padding-top: .4rem; }
 .sql-head h1 { margin: 0 0 .5rem; font-family: var(--mono); font-size: 1.15rem; }

@@ -99,7 +99,7 @@ func (s *Server) databases(w http.ResponseWriter, r *http.Request) {
 	}
 	links := make([]ui.Link, 0, len(names))
 	for _, name := range names {
-		links = append(links, ui.Link{Label: name, URL: s.dbURL(conn, name)})
+		links = append(links, ui.Link{Icon: "schema", Label: name, URL: s.dbURL(conn, name)})
 	}
 	s.page(w, r, http.StatusOK, conn, ui.DatabaseList(conn, s.crumbs(conn, "", ""), links, s.databaseControls(conn)...))
 }
@@ -113,7 +113,7 @@ func (s *Server) collections(w http.ResponseWriter, r *http.Request) {
 	}
 	links := make([]ui.Link, 0, len(names))
 	for _, name := range names {
-		links = append(links, ui.Link{Label: name, URL: s.collURL(conn, database, name)})
+		links = append(links, ui.Link{Icon: "documents", Label: name, URL: s.collURL(conn, database, name)})
 	}
 	extra := []elem.Node{ui.BucketList(s.bucketControls(r, conn, database), s.createBucketAction(conn, database))}
 	extra = append(extra, s.collectionControls(r, conn, database)...)

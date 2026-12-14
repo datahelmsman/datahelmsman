@@ -9,7 +9,11 @@ import (
 )
 
 // Link is a labelled URL.
-type Link struct{ Label, URL string }
+type Link struct {
+	Label, URL string
+	// Icon names a symbol of the icon sprite; empty for none.
+	Icon string
+}
 
 // Breadcrumbs renders the path from the connection list to the current page.
 func Breadcrumbs(links ...Link) elem.Node {
@@ -23,13 +27,21 @@ func Breadcrumbs(links ...Link) elem.Node {
 	return elem.Div(attrs.Props{attrs.Class: "breadcrumbs"}, items...)
 }
 
+// linkContent is a link's label with its icon in front.
+func linkContent(link Link) []elem.Node {
+	if link.Icon == "" {
+		return []elem.Node{elem.Text(link.Label)}
+	}
+	return Labeled(link.Icon, link.Label)
+}
+
 func linkList(title string, links []Link, empty string) elem.Node {
 	if len(links) == 0 {
 		return elem.Div(nil, elem.H1(nil, elem.Text(title)), elem.P(nil, elem.Text(empty)))
 	}
 	items := make([]elem.Node, 0, len(links))
 	for _, link := range links {
-		items = append(items, elem.Li(nil, elem.A(attrs.Props{attrs.Href: link.URL}, elem.Text(link.Label))))
+		items = append(items, elem.Li(nil, elem.A(attrs.Props{attrs.Href: link.URL}, linkContent(link)...)))
 	}
 	return elem.Div(nil, elem.H1(nil, elem.Text(title)), elem.Ul(nil, items...))
 }
@@ -249,7 +261,7 @@ func table(page CollectionPage) elem.Node {
 
 func pager(page CollectionPage) elem.Node {
 	children := []elem.Node{}
-	for _, link := range []Link{{"← Previous", page.PrevURL}, {"Next →", page.NextURL}} {
+	for _, link := range []Link{{Label: "← Previous", URL: page.PrevURL}, {Label: "Next →", URL: page.NextURL}} {
 		if link.URL == "" {
 			continue
 		}
@@ -347,7 +359,7 @@ func exportLinks(page CollectionPage) elem.Node {
 	}
 	children := []elem.Node{}
 	if page.SnippetURL != "" {
-		children = append(children, elem.A(attrs.Props{attrs.Href: page.SnippetURL}, elem.Text("</> Code")), elem.Text(" · "))
+		children = append(children, elem.A(attrs.Props{attrs.Href: page.SnippetURL}, Icon("code"), elem.Text(" Code")), elem.Text(" · "))
 	}
 	if page.PipelineURL != "" {
 		children = append(children, elem.A(attrs.Props{attrs.Href: page.PipelineURL}, elem.Text("⛓ Pipeline designer")), elem.Text(" · "))

@@ -41,15 +41,15 @@ func (n SQLNav) render() elem.Node {
 		items = append(items, elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: n.SearchURL, htmx.HXGet: n.SearchURL, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true", attrs.Class: "sql-search"},
 			elem.Input(attrs.Props{attrs.Type: "search", attrs.Name: "q", attrs.Placeholder: "Search tables, columns…", "aria-label": "Search names", "maxlength": "100"})))
 	}
-	for _, entry := range []struct{ label, url string }{
-		{"▶ Console", n.ConsoleURL}, {"⇄ Compare schemas", n.DiffURL}, {"+ New table", n.NewTableURL}, {"Databases", n.DatabasesURL},
+	for _, entry := range []struct{ icon, label, url string }{
+		{"console", "Console", n.ConsoleURL}, {"compare", "Compare schemas", n.DiffURL}, {"plus", "New table", n.NewTableURL}, {"db", "Databases", n.DatabasesURL},
 	} {
 		if entry.url != "" {
-			items = append(items, elem.Div(nil, swapLink(entry.url, elem.Text(entry.label))))
+			items = append(items, elem.Div(nil, swapLink(entry.url, Labeled(entry.icon, entry.label)...)))
 		}
 	}
 	if n.DumpURL != "" {
-		items = append(items, elem.Div(nil, elem.A(attrs.Props{attrs.Href: n.DumpURL}, elem.Text("⬇ Dump database"))))
+		items = append(items, elem.Div(nil, elem.A(attrs.Props{attrs.Href: n.DumpURL}, Labeled("export", "Dump database")...)))
 	}
 	return elem.Div(attrs.Props{attrs.Class: "sql-nav"}, items...)
 }
@@ -95,14 +95,18 @@ func SQLTree(tables []SQLTableNode, diagramURL string) elem.Node {
 	}
 	items := make([]elem.Node, 0, len(tables))
 	for _, table := range tables {
-		label := table.Name
+		icon := "table"
 		if table.View {
-			label += " (view)"
+			icon = "view"
 		}
-		items = append(items, elem.Li(nil, swapLink(table.URL, elem.Text(label))))
+		label := Labeled(icon, table.Name)
+		if table.View {
+			label = append(label, elem.Span(attrs.Props{attrs.Class: "hint"}, elem.Text(" (view)")))
+		}
+		items = append(items, elem.Li(nil, swapLink(table.URL, label...)))
 	}
 	if diagramURL != "" {
-		items = append([]elem.Node{elem.Li(attrs.Props{attrs.Class: "sql-tree-diagram"}, swapLink(diagramURL, elem.Text("▦ Diagram")))}, items...)
+		items = append([]elem.Node{elem.Li(attrs.Props{attrs.Class: "sql-tree-diagram"}, swapLink(diagramURL, Labeled("diagram", "Diagram")...))}, items...)
 	}
 	return elem.Ul(attrs.Props{attrs.Class: "sql-tree"}, items...)
 }
@@ -166,7 +170,7 @@ func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, 
 			if index > 0 {
 				links = append(links, elem.Text(" · "))
 			}
-			links = append(links, swapLink(tool.URL, elem.Text(tool.Label)))
+			links = append(links, swapLink(tool.URL, linkContent(tool)...))
 		}
 		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, links...))
 	}
@@ -279,12 +283,12 @@ func SQLDataView(grid SQLGrid) elem.Node {
 		head = append(head, elem.Th(nil))
 	}
 	for _, column := range grid.Columns {
-		label := column.Name
+		label := []elem.Node{elem.Text(column.Name + " " + column.Mark)}
 		if column.PK {
-			label = "🔑 " + label
+			label = append([]elem.Node{Icon("key"), elem.Text(" ")}, label...)
 		}
 		head = append(head, elem.Th(attrs.Props{attrs.Title: column.Type},
-			swapLink(column.SortURL, elem.Text(label+" "+column.Mark)),
+			swapLink(column.SortURL, label...),
 			elem.Br(nil), elem.Small(nil, elem.Text(column.Type)),
 		))
 	}

@@ -65,6 +65,7 @@ func Page(baseURL, title, csrfToken string, nav *Nav, content elem.Node) *elem.E
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/passkey.js", "defer": "true"}),
 		),
 		elem.Body(attrs.Props{htmx.HXHeaders: string(headers)},
+			Sprite(),
 			navBar(baseURL, csrfToken, nav),
 			elem.Main(nil, content),
 		),

@@ -243,14 +243,14 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 	if view.tab == "data" {
 		selection := view.values()
 		selection.Del("page")
-		tools = append(tools, ui.Link{Label: "</> Code", URL: withQuery(base+"/snippet", selection)})
+		tools = append(tools, ui.Link{Icon: "code", Label: "Code", URL: withQuery(base+"/snippet", selection)})
 	}
-	tools = append(tools, ui.Link{Label: "▦ Diagram", URL: withQuery(s.diagramURL(conn, schema), url.Values{"table": {table}})})
+	tools = append(tools, ui.Link{Icon: "diagram", Label: "Diagram", URL: withQuery(s.diagramURL(conn, schema), url.Values{"table": {table}})})
 	if !isView && view.tab == "data" && !s.sqlConnReadOnly(r, conn) {
-		tools = append(tools, ui.Link{Label: "✎ Edit page", URL: withQuery(base+"/bulk", view.values())})
+		tools = append(tools, ui.Link{Icon: "edit", Label: "Edit page", URL: withQuery(base+"/bulk", view.values())})
 	}
 	if !isView && !s.sqlConnReadOnly(r, conn) {
-		tools = append(tools, ui.Link{Label: "⇪ Import CSV", URL: base + "/import"})
+		tools = append(tools, ui.Link{Icon: "import", Label: "Import CSV", URL: base + "/import"})
 	}
 	s.sqlPage(w, r, schema+"."+table, elem.Div(nil, ui.SQLTableHeader(schema, table, isView, tabs, drop, base+"/dump", exports, tools), body))
 }

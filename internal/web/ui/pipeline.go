@@ -145,7 +145,7 @@ func PipelineDesigner(view PipelineView) elem.Node {
 			elem.Pre(attrs.Props{attrs.Class: "sql-ddl"}, elem.Code(nil, elem.Text(view.Text))),
 			elem.P(nil,
 				elem.A(attrs.Props{attrs.Href: view.CollectionURL}, elem.Text("Open in the collection view")), elem.Text(" · "),
-				elem.A(attrs.Props{attrs.Href: view.CodeURL}, elem.Text("</> Code")))))
+				elem.A(attrs.Props{attrs.Href: view.CodeURL}, Icon("code"), elem.Text(" Code")))))
 	}
 	return elem.Div(attrs.Props{attrs.ID: "designer"}, out...)
 }
