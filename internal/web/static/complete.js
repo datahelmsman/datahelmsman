@@ -117,6 +117,8 @@
   });
   document.addEventListener("keydown", function (event) {
     if (!popup || event.target !== area) { return; }
+    // Ctrl+Enter runs the script; it must not accept a suggestion first.
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { close(); return; }
     if (event.key === "ArrowDown") { active = (active + 1) % items.length; highlight(); event.preventDefault(); }
     else if (event.key === "ArrowUp") { active = (active + items.length - 1) % items.length; highlight(); event.preventDefault(); }
     else if (event.key === "Enter" || event.key === "Tab") { accept(active); event.preventDefault(); }

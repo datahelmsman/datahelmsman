@@ -16,7 +16,7 @@ func BucketList(buckets []Link, createAction string) elem.Node {
 	} else {
 		items := make([]elem.Node, 0, len(buckets))
 		for _, bucket := range buckets {
-			items = append(items, elem.Li(nil, elem.A(attrs.Props{attrs.Href: bucket.URL}, elem.Text(bucket.Label))))
+			items = append(items, elem.Li(nil, swapLink(bucket.URL, elem.Text(bucket.Label))))
 		}
 		children = append(children, elem.Ul(attrs.Props{attrs.ID: "buckets"}, items...))
 	}
@@ -76,10 +76,10 @@ func Bucket(page BucketPage) elem.Node {
 		elem.Table(nil, elem.THead(nil, header), elem.TBody(nil, rows...)),
 	}
 	if page.PrevURL != "" {
-		children = append(children, elem.A(attrs.Props{attrs.Href: page.PrevURL}, elem.Text("« Previous")), elem.Text(" "))
+		children = append(children, swapLink(page.PrevURL, elem.Text("« Previous")), elem.Text(" "))
 	}
 	if page.NextURL != "" {
-		children = append(children, elem.A(attrs.Props{attrs.Href: page.NextURL}, elem.Text("Next »")))
+		children = append(children, swapLink(page.NextURL, elem.Text("Next »")))
 	}
 	if page.UploadAction != "" {
 		children = append(children, ErrorSlot(), elem.Form(attrs.Props{

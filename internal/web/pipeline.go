@@ -113,10 +113,9 @@ func (s *Server) pipeline(w http.ResponseWriter, r *http.Request) {
 	}
 
 	designer := ui.PipelineDesigner(view)
-	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Boosted") == "" {
+	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "designer" {
 		render(w, status, ui.InjectCSRF(designer, s.sessions.get(w, r).CSRF).Render())
 		return
 	}
-	script := s.url("static/complete.js")
-	s.page(w, r, status, "Pipeline · "+collection, ui.PipelinePage(s.crumbs(conn, database, collection), collection, designer, script))
+	s.workspace(w, r, status, "Pipeline · "+collection, ui.PipelinePage(s.crumbs(conn, database, collection), collection, designer))
 }

@@ -41,8 +41,9 @@
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-nav { display: flex; gap: 1.25rem; align-items: center; background: var(--panel); border-bottom: 1px solid var(--line); padding: .7rem 1.5rem; font-weight: 600; }
+nav { display: flex; gap: 1rem; align-items: center; background: var(--panel); border-bottom: 1px solid var(--line); padding: .3rem .9rem; font-weight: 500; font-size: .92rem; }
 nav a { color: var(--text); }
+nav button, nav .theme-toggle { padding: .15rem .6rem; font-size: .8rem; }
 main { max-width: 90rem; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
 h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
 h2, h3 { font-size: 1.1rem; margin: 1.75rem 0 .6rem; }
@@ -97,13 +98,8 @@ nav .brand { font-weight: 700; }
 .narrow form { flex-direction: column; align-items: stretch; }
 td.actions { display: flex; gap: .4rem; flex-wrap: wrap; }
 
-/* SQL workspace (table-oriented UI, loosely after DataGrip) */
-.sql-workspace { display: grid; grid-template-columns: 17rem 1fr; grid-template-rows: 1fr auto; gap: 0 1rem; min-height: 60vh; }
-.sql-explorer { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .75rem; overflow: auto; }
-.sql-explorer summary { cursor: pointer; font-weight: 600; margin-top: .5rem; }
 .sql-tree { border: 0; background: none; margin: .25rem 0 0; }
 .sql-tree li { border: 0; padding: .15rem .25rem; font-family: var(--mono); font-size: .85rem; }
-.sql-main { min-width: 0; }
 .ico { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -.2em; flex: none; }
 .ico svg { width: 100%; height: 100%; }
 .ico-d { display: none; }
@@ -114,7 +110,6 @@ td.actions { display: flex; gap: .4rem; flex-wrap: wrap; }
 :root[data-theme=dark] .ico-l { display: none; }
 :root[data-theme=dark] .ico-d { display: inline; }
 .theme-toggle { font-size: .8rem; padding: .15rem .6rem; }
-.sql-status { grid-column: 1 / -1; margin-top: .75rem; color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); padding-top: .4rem; }
 .sql-head h1 { margin: 0 0 .5rem; font-family: var(--mono); font-size: 1.15rem; }
 .sql-tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--line); margin-bottom: .75rem; }
 .sql-tab { padding: .35rem .8rem; color: var(--muted); border-bottom: 2px solid transparent; }
@@ -206,3 +201,45 @@ ul.complete li.active, ul.complete li:hover { background: var(--accent); color: 
 #console-library { margin-top: 1rem; }
 ul.sql-library { list-style: none; padding: 0; margin: .3rem 0; }
 ul.sql-library li { display: flex; gap: .5rem; align-items: center; padding: .1rem 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; }
+
+/* IDE layout: menu bar, explorer, content, status bar. Plain pages (lists,
+   account, admin) keep the centred column. */
+body.ide-page { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+body.ide-page > nav { flex: none; }
+.ide-shell { flex: 1; min-height: 0; display: grid; grid-template-columns: 18rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+.ide-shell.explorer-hidden { grid-template-columns: minmax(0, 1fr); }
+.ide-shell.explorer-hidden .ide-explorer { display: none; }
+.ide-explorer { grid-row: 1; background: var(--panel); border-right: 1px solid var(--line); overflow: auto; padding: .4rem .5rem; font-size: .9rem; }
+.ide-content { grid-row: 1; overflow: auto; min-width: 0; padding: 1rem 1.25rem 2rem; }
+.ide-shell:not(.explorer-hidden) .ide-content { grid-column: 2; }
+.ide-status { grid-column: 1 / -1; display: flex; gap: 1rem; align-items: center; background: var(--code); border-top: 1px solid var(--line); padding: .15rem .8rem; font-size: .78rem; color: var(--muted); }
+.spacer { flex: 1; }
+.ide-explorer details { background: none; border: 0; border-radius: 0; padding: 0; margin: 0; }
+.ide-explorer summary { font-weight: 500; padding: .15rem .25rem; border-radius: 4px; list-style: none; }
+.ide-explorer summary::-webkit-details-marker { display: none; }
+.ide-explorer summary::before { content: "▸"; display: inline-block; width: 1em; color: var(--muted); }
+.ide-explorer details[open] > summary::before { content: "▾"; }
+.ide-explorer summary:hover { background: var(--hover); }
+.ide-explorer details > div { padding-left: .9rem; }
+.tree-conn > summary { font-weight: 600; }
+.ide-explorer .sql-nav { font-weight: 400; margin: .1rem 0 .3rem; }
+.ide-explorer .sql-nav a, .ide-explorer .sql-tree a { display: block; padding: .1rem .3rem; border-radius: 4px; color: var(--text); }
+.ide-explorer .sql-nav a:hover, .ide-explorer .sql-tree a:hover { background: var(--hover); text-decoration: none; }
+.ide-explorer .sql-tree li { display: block; padding: 0; }
+.badge { margin-left: .4rem; padding: 0 .35rem; border: 1px solid var(--line); border-radius: 1rem; font-size: .7rem; font-weight: 400; color: var(--muted); }
+
+/* menus: <details> dropdowns, shell.js closes them on outside clicks */
+.menu { position: relative; background: none; border: 0; padding: 0; margin: 0; }
+.menu > summary { list-style: none; cursor: pointer; padding: .1rem .5rem; border-radius: 4px; font-weight: 500; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary:hover, .menu[open] > summary { background: var(--hover); }
+.menu-items { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 11rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .25rem; box-shadow: 0 8px 20px rgb(0 0 0 / .25); display: flex; flex-direction: column; }
+.menu-items a, .menu-items button { display: block; text-align: left; padding: .25rem .6rem; border: 0; border-radius: 4px; background: none; color: var(--text); font-size: .88rem; }
+.menu-items a:hover, .menu-items button:hover { background: var(--hover); text-decoration: none; }
+
+@media (max-width: 900px) {
+  .ide-shell { grid-template-columns: minmax(0, 1fr); }
+  .ide-explorer { position: absolute; z-index: 20; top: 2.2rem; bottom: 1.6rem; left: 0; width: 18rem; box-shadow: 0 8px 20px rgb(0 0 0 / .3); }
+  .ide-shell:not(.explorer-hidden) .ide-content { grid-column: 1; }
+  .ide-content { padding: .75rem; }
+}

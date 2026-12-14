@@ -25,12 +25,14 @@ func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
 	if nav == nil {
 		return elem.Nav(nil, append(children, elem.Span(attrs.Props{attrs.Class: "spacer"}), themeToggle())...)
 	}
-	children = append(children, elem.A(attrs.Props{attrs.Href: baseURL + "tasks"}, elem.Text("Tasks")))
+	children = append(children, elem.A(attrs.Props{attrs.Href: baseURL}, elem.Text("Connections")), elem.A(attrs.Props{attrs.Href: baseURL + "tasks"}, elem.Text("Tasks")))
 	if nav.Admin {
-		children = append(children, elem.A(attrs.Props{attrs.Href: baseURL + "admin/users"}, elem.Text("Users")),
-			elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections")))
+		children = append(children, menu("Admin",
+			elem.A(attrs.Props{attrs.Href: baseURL + "admin/users"}, elem.Text("Users")),
+			elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections"))))
 	}
 	children = append(children,
+		menu("View", elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "explorer"}, elem.Text("Show/hide explorer"))),
 		elem.Span(attrs.Props{attrs.Class: "spacer"}),
 		themeToggle(),
 		elem.A(attrs.Props{attrs.Href: baseURL + "account"}, elem.Text(nav.Email)),
@@ -41,6 +43,14 @@ func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
 	return elem.Nav(nil, children...)
 }
 
+// menu is a dropdown that works without scripts; shell.js closes it when the
+// user clicks elsewhere.
+func menu(label string, items ...elem.Node) elem.Node {
+	return elem.Details(attrs.Props{attrs.Class: "menu"},
+		elem.Summary(nil, elem.Text(label)),
+		elem.Div(attrs.Props{attrs.Class: "menu-items"}, items...))
+}
+
 // themeToggle cycles auto, dark and light; theme.js does the work.
 func themeToggle() elem.Node {
 	return elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "theme-toggle", "data-theme-toggle": "true", attrs.Title: "Switch between system, dark (Macchiato) and light (Latte)"}, elem.Text("Theme: auto"))
@@ -49,6 +59,11 @@ func themeToggle() elem.Node {
 // Page wraps content in the full HTML document. Every htmx request made from
 // the page carries the CSRF token via hx-headers on the body.
 func Page(baseURL, title, csrfToken string, nav *Nav, content elem.Node) *elem.Element {
+	return document(baseURL, title, csrfToken, "plain-page", Sprite(), navBar(baseURL, csrfToken, nav), elem.Main(nil, content))
+}
+
+// document is the HTML skeleton shared by plain pages and the workspace.
+func document(baseURL, title, csrfToken, bodyClass string, body ...elem.Node) *elem.Element {
 	headers, _ := json.Marshal(map[string]string{"X-CSRF-Token": csrfToken})
 	return elem.Html(attrs.Props{attrs.Lang: "en"},
 		elem.Head(nil,
@@ -63,12 +78,11 @@ func Page(baseURL, title, csrfToken string, nav *Nav, content elem.Node) *elem.E
 			elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Type: "image/svg+xml", attrs.Href: baseURL + "static/favicon.svg"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/htmx.min.js"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/passkey.js", "defer": "true"}),
+			elem.Script(attrs.Props{attrs.Src: baseURL + "static/shell.js", "defer": "true"}),
+			// Completion listens on the document, so it is loaded once, not per page.
+			elem.Script(attrs.Props{attrs.Src: baseURL + "static/complete.js", "defer": "true"}),
 		),
-		elem.Body(attrs.Props{htmx.HXHeaders: string(headers)},
-			Sprite(),
-			navBar(baseURL, csrfToken, nav),
-			elem.Main(nil, content),
-		),
+		elem.Body(attrs.Props{htmx.HXHeaders: string(headers), attrs.Class: bodyClass}, body...),
 	)
 }
 

@@ -47,37 +47,20 @@ func isFragmentRequest(r *http.Request) bool {
 
 // sqlPage renders main inside the workspace, or alone for htmx swaps.
 func (s *Server) sqlPage(w http.ResponseWriter, r *http.Request, title string, main elem.Node) {
-	w.Header().Add("Vary", "HX-Request")
-	if isFragmentRequest(r) {
-		render(w, http.StatusOK, ui.InjectCSRF(main, s.sessions.get(w, r).CSRF).Render())
-		return
-	}
-	conn := r.PathValue("conn")
-	schemas, err := s.backend.SQLSchemas(r.Context(), conn)
-	if err != nil {
-		s.sqlFail(w, r, err, conn)
-		return
-	}
-	nodes := make([]ui.SQLSchemaNode, 0, len(schemas))
-	for _, schema := range schemas {
-		nodes = append(nodes, ui.SQLSchemaNode{Name: schema, TreeURL: s.sqlTreeURL(conn, schema)})
-	}
-	name := s.backend.ConnectionName(conn)
-	readOnly := s.opts.ReadOnly
-	for _, view := range s.backend.VisibleConnections(s.principal(r)) {
-		if view.ID == conn {
-			readOnly = readOnly || view.ReadOnly
-		}
-	}
-	kind := s.backend.ConnectionKind(conn)
-	links := ui.SQLNav{DiffURL: s.url("c/" + url.PathEscape(conn) + "/diff"), SearchURL: s.url("c/" + url.PathEscape(conn) + "/search"), ConsoleURL: s.consoleURL(conn), DumpURL: s.url("c/" + url.PathEscape(conn) + "/dump")}
+	s.workspace(w, r, http.StatusOK, title, main)
+}
+
+// sqlNav is the explorer's entry links of a SQL connection.
+func (s *Server) sqlNav(conn string, readOnly bool) ui.SQLNav {
+	base := s.url("c/" + url.PathEscape(conn))
+	links := ui.SQLNav{DiffURL: base + "/diff", SearchURL: base + "/search", ConsoleURL: s.consoleURL(conn), DumpURL: base + "/dump"}
 	if !readOnly {
-		links.NewTableURL = s.url("c/" + url.PathEscape(conn) + "/new-table")
+		links.NewTableURL = base + "/new-table"
 	}
-	if sqldb.KindHasDatabases(kind) {
-		links.DatabasesURL = s.url("c/" + url.PathEscape(conn) + "/databases")
+	if sqldb.KindHasDatabases(s.backend.ConnectionKind(conn)) {
+		links.DatabasesURL = base + "/databases"
 	}
-	s.page(w, r, http.StatusOK, title, ui.SQLWorkspace(name, kind, links, readOnly, nodes, main))
+	return links
 }
 
 func (s *Server) sqlTree(w http.ResponseWriter, r *http.Request) {

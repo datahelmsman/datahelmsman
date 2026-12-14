@@ -144,20 +144,19 @@ func PipelineDesigner(view PipelineView) elem.Node {
 			elem.Summary(nil, elem.Text("Pipeline as text")),
 			elem.Pre(attrs.Props{attrs.Class: "sql-ddl"}, elem.Code(nil, elem.Text(view.Text))),
 			elem.P(nil,
-				elem.A(attrs.Props{attrs.Href: view.CollectionURL}, elem.Text("Open in the collection view")), elem.Text(" · "),
-				elem.A(attrs.Props{attrs.Href: view.CodeURL}, Icon("code"), elem.Text(" Code")))))
+				swapLink(view.CollectionURL, elem.Text("Open in the collection view")), elem.Text(" · "),
+				swapLink(view.CodeURL, Icon("code"), elem.Text(" Code")))))
 	}
 	return elem.Div(attrs.Props{attrs.ID: "designer"}, out...)
 }
 
-// PipelinePage is the designer page: heading, designer and the script that
-// completes field and operator names.
-func PipelinePage(crumbs elem.Node, collection string, designer elem.Node, scriptURL string) elem.Node {
+// PipelinePage is the designer page: heading and designer. Completion of
+// field and operator names comes from complete.js, loaded with every page.
+func PipelinePage(crumbs elem.Node, collection string, designer elem.Node) elem.Node {
 	return elem.Div(attrs.Props{attrs.Class: "pipeline"},
 		crumbs,
 		elem.H1(nil, elem.Text("Aggregation pipeline: "+collection)),
 		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Each stage shows the documents it produces. Type $ or a field name for suggestions; Tab or Enter accepts.")),
 		designer,
-		elem.Script(attrs.Props{attrs.Src: scriptURL, attrs.Defer: "true"}),
 	)
 }

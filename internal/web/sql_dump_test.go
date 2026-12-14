@@ -79,9 +79,15 @@ func TestDumpLinksAreOffered(t *testing.T) {
 	backend.sqlRead = func(sqldb.ReadRequest) (sqldb.Result, error) { return sqldb.Result{}, nil }
 	c := newClient(t, backend, web.Options{ReadOnly: true})
 	_, body := c.get("/c/lite/sql/main/users")
-	for _, want := range []string{`href="/c/lite/sql/main/users/dump"`, `href="/c/lite/sql/main/users/dump?mode=schema"`, `href="/c/lite/dump"`, "Dump database"} {
+	for _, want := range []string{`href="/c/lite/sql/main/users/dump"`, `href="/c/lite/sql/main/users/dump?mode=schema"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
+		}
+	}
+	_, tree := c.get("/c/lite/tree")
+	for _, want := range []string{`href="/c/lite/dump"`, "Dump database"} {
+		if !strings.Contains(tree, want) {
+			t.Errorf("explorer lacks %q", want)
 		}
 	}
 }

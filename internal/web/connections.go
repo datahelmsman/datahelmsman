@@ -108,7 +108,7 @@ func (s *Server) editConnectionPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		action := strings.TrimSuffix(s.connURL(id), "/")
-		s.page(w, r, http.StatusOK, "Edit "+view.Name, elem.Div(nil,
+		s.workspace(w, r, http.StatusOK, "Edit "+view.Name, elem.Div(nil,
 			s.crumbs(id, "", ""),
 			elem.H1(nil, elem.Text("Edit connection "+view.Name)),
 			elem.P(nil, elem.Text("Current server: "+view.Redacted())),

@@ -13,6 +13,22 @@ type Link struct {
 	Label, URL string
 	// Icon names a symbol of the icon sprite; empty for none.
 	Icon string
+	// Page marks a link to a page outside the workspace: it loads the whole
+	// document instead of swapping #content.
+	Page bool
+}
+
+// PlainBreadcrumbs is Breadcrumbs for pages outside the workspace, whose
+// links load whole pages.
+func PlainBreadcrumbs(links ...Link) elem.Node {
+	items := make([]elem.Node, 0, 2*len(links))
+	for index, link := range links {
+		if index > 0 {
+			items = append(items, elem.Text(" / "))
+		}
+		items = append(items, elem.A(attrs.Props{attrs.Href: link.URL}, elem.Text(link.Label)))
+	}
+	return elem.Div(attrs.Props{attrs.Class: "breadcrumbs"}, items...)
 }
 
 // Breadcrumbs renders the path from the connection list to the current page.
@@ -22,7 +38,11 @@ func Breadcrumbs(links ...Link) elem.Node {
 		if index > 0 {
 			items = append(items, elem.Text(" / "))
 		}
-		items = append(items, elem.A(attrs.Props{attrs.Href: link.URL}, elem.Text(link.Label)))
+		if link.Page {
+			items = append(items, elem.A(attrs.Props{attrs.Href: link.URL}, elem.Text(link.Label)))
+		} else {
+			items = append(items, swapLink(link.URL, elem.Text(link.Label)))
+		}
 	}
 	return elem.Div(attrs.Props{attrs.Class: "breadcrumbs"}, items...)
 }
@@ -41,7 +61,7 @@ func linkList(title string, links []Link, empty string) elem.Node {
 	}
 	items := make([]elem.Node, 0, len(links))
 	for _, link := range links {
-		items = append(items, elem.Li(nil, elem.A(attrs.Props{attrs.Href: link.URL}, linkContent(link)...)))
+		items = append(items, elem.Li(nil, swapLink(link.URL, linkContent(link)...)))
 	}
 	return elem.Div(nil, elem.H1(nil, elem.Text(title)), elem.Ul(nil, items...))
 }
@@ -209,7 +229,7 @@ func resultBody(page CollectionPage) elem.Node {
 	for _, doc := range page.Docs {
 		children := []elem.Node{doc.Body}
 		if doc.Href != "" {
-			children = append(children, elem.A(attrs.Props{attrs.Href: doc.Href, attrs.Class: "mdoc-edit"}, elem.Text(page.ActionLabel)))
+			children = append(children, elem.A(attrs.Props{attrs.Href: doc.Href, attrs.Class: "mdoc-edit", htmx.HXGet: doc.Href, htmx.HXTarget: "#content", htmx.HXPushURL: "true"}, elem.Text(page.ActionLabel)))
 		}
 		cards = append(cards, elem.Div(attrs.Props{attrs.ID: doc.ID, attrs.Class: "mcard"}, children...))
 	}
@@ -252,7 +272,7 @@ func table(page CollectionPage) elem.Node {
 			cells = append(cells, elem.Td(attrs.Props{attrs.Class: "tableContent"}, elem.Text(cell)))
 		}
 		if row.Href != "" {
-			cells = append(cells, elem.Td(nil, elem.A(attrs.Props{attrs.Href: row.Href}, elem.Text(page.ActionLabel))))
+			cells = append(cells, elem.Td(nil, swapLink(row.Href, elem.Text(page.ActionLabel))))
 		}
 		rows = append(rows, elem.Tr(attrs.Props{attrs.ID: row.ID}, cells...))
 	}
@@ -331,7 +351,7 @@ func Document(page DocumentPage) elem.Node {
 		}
 	}
 	children = append(children,
-		elem.A(attrs.Props{attrs.Href: page.BackURL}, elem.Text("Back")),
+		swapLink(page.BackURL, elem.Text("Back")),
 		elem.Div(attrs.Props{attrs.ID: "doc-error"}),
 	)
 	content := []elem.Node{page.Crumbs, elem.H1(nil, elem.Text(page.Title))}
@@ -359,10 +379,10 @@ func exportLinks(page CollectionPage) elem.Node {
 	}
 	children := []elem.Node{}
 	if page.SnippetURL != "" {
-		children = append(children, elem.A(attrs.Props{attrs.Href: page.SnippetURL}, Icon("code"), elem.Text(" Code")), elem.Text(" · "))
+		children = append(children, swapLink(page.SnippetURL, Icon("code"), elem.Text(" Code")), elem.Text(" · "))
 	}
 	if page.PipelineURL != "" {
-		children = append(children, elem.A(attrs.Props{attrs.Href: page.PipelineURL}, elem.Text("⛓ Pipeline designer")), elem.Text(" · "))
+		children = append(children, swapLink(page.PipelineURL, Icon("pipeline"), elem.Text(" Pipeline designer")), elem.Text(" · "))
 	}
 	children = append(children, elem.Text("Export: "))
 	for index, link := range page.Exports {
@@ -385,7 +405,7 @@ type SnippetLanguage struct {
 func SnippetView(title string, languages []SnippetLanguage, code, backURL string) elem.Node {
 	tabs := make([]elem.Node, 0, len(languages))
 	for _, language := range languages {
-		props := attrs.Props{attrs.Href: language.URL, attrs.Class: "sql-tab"}
+		props := attrs.Props{attrs.Href: language.URL, attrs.Class: "sql-tab", htmx.HXGet: language.URL, htmx.HXTarget: "#content", htmx.HXPushURL: "true"}
 		if language.Active {
 			props[attrs.Class] = "sql-tab active"
 		}
@@ -396,6 +416,6 @@ func SnippetView(title string, languages []SnippetLanguage, code, backURL string
 		elem.Div(attrs.Props{attrs.Class: "sql-tabs"}, tabs...),
 		elem.Pre(attrs.Props{attrs.Class: "sql-ddl"}, elem.Code(nil, elem.Text(code))),
 		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("The program reads its connection settings from environment variables; no credentials are included."), elem.Text(" "),
-			elem.A(attrs.Props{attrs.Href: backURL}, elem.Text("← Back"))),
+			swapLink(backURL, elem.Text("← Back"))),
 	)
 }

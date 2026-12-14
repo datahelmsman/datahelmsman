@@ -103,7 +103,7 @@ func (s *Server) document(w http.ResponseWriter, r *http.Request) {
 		verb = "Viewing"
 	}
 	page.Title = verb + " Document: " + display
-	s.page(w, r, http.StatusOK, display, ui.Document(page))
+	s.workspace(w, r, http.StatusOK, display, ui.Document(page))
 }
 
 func (s *Server) addDocument(w http.ResponseWriter, r *http.Request) {

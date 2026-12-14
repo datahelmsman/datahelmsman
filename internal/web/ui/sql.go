@@ -38,7 +38,7 @@ type SQLNav struct {
 func (n SQLNav) render() elem.Node {
 	items := []elem.Node{}
 	if n.SearchURL != "" {
-		items = append(items, elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: n.SearchURL, htmx.HXGet: n.SearchURL, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true", attrs.Class: "sql-search"},
+		items = append(items, elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: n.SearchURL, htmx.HXGet: n.SearchURL, htmx.HXTarget: "#content", htmx.HXPushURL: "true", attrs.Class: "sql-search"},
 			elem.Input(attrs.Props{attrs.Type: "search", attrs.Name: "q", attrs.Placeholder: "Search tables, columns…", "aria-label": "Search names", "maxlength": "100"})))
 	}
 	for _, entry := range []struct{ icon, label, url string }{
@@ -54,38 +54,25 @@ func (n SQLNav) render() elem.Node {
 	return elem.Div(attrs.Props{attrs.Class: "sql-nav"}, items...)
 }
 
-// SQLWorkspace is the table-oriented layout: an explorer on the left, the
-// working area on the right and a status bar below, loosely after DataGrip.
-// It shares nothing with the document views.
-func SQLWorkspace(connName, kind string, links SQLNav, readOnly bool, schemas []SQLSchemaNode, main elem.Node) elem.Node {
+// SQLConnectionTree is the explorer's content below a SQL connection: the
+// entry links and the schemas, which load their tables when opened.
+func SQLConnectionTree(links SQLNav, schemas []SQLSchemaNode) elem.Node {
 	eager := len(schemas) == 1
 	nodes := make([]elem.Node, 0, len(schemas))
 	for _, schema := range schemas {
-		props := attrs.Props{attrs.Class: "sql-schema"}
+		props := attrs.Props{attrs.Class: "tree-node"}
 		trigger := "toggle from:closest details once" // toggle does not bubble
 		if eager {
 			props["open"] = "true"
 			trigger = "load"
 		}
 		nodes = append(nodes, elem.Details(props,
-			elem.Summary(nil, elem.Text(schema.Name)),
+			elem.Summary(nil, Icon("schema"), elem.Text(" "+schema.Name)),
 			elem.Div(attrs.Props{htmx.HXGet: schema.TreeURL, htmx.HXTrigger: trigger, htmx.HXSwap: "innerHTML"},
 				elem.Text("loading…")),
 		))
 	}
-	status := kind
-	if readOnly {
-		status += " · read-only"
-	}
-	return elem.Div(attrs.Props{attrs.Class: "sql-workspace"},
-		elem.Aside(attrs.Props{attrs.Class: "sql-explorer"},
-			elem.Strong(nil, elem.Text(connName)),
-			links.render(),
-			elem.Div(nil, nodes...),
-		),
-		elem.Section(attrs.Props{attrs.Class: "sql-main", attrs.ID: "sql-main"}, main),
-		elem.Footer(attrs.Props{attrs.Class: "sql-status"}, elem.Text(connName+" · "+status)),
-	)
+	return elem.Div(nil, links.render(), elem.Div(nil, nodes...))
 }
 
 // SQLTree is the fragment listing the tables and views of one schema.
@@ -127,7 +114,7 @@ type SQLTab struct {
 
 func swapLink(url string, children ...elem.Node) elem.Node {
 	return elem.A(attrs.Props{
-		attrs.Href: url, htmx.HXGet: url, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true",
+		attrs.Href: url, htmx.HXGet: url, htmx.HXTarget: "#content", htmx.HXPushURL: "true",
 	}, children...)
 }
 
@@ -275,7 +262,7 @@ func SQLDataView(grid SQLGrid) elem.Node {
 	form = append(form, elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Apply")))
 	filter := elem.Form(attrs.Props{
 		attrs.Method: "get", attrs.Action: grid.Action, attrs.Class: "sql-filterbar",
-		htmx.HXGet: grid.Action, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true",
+		htmx.HXGet: grid.Action, htmx.HXTarget: "#content", htmx.HXPushURL: "true",
 	}, form...)
 
 	head := make([]elem.Node, 0, len(grid.Columns)+1)
@@ -515,7 +502,7 @@ func SQLRecordFormView(form SQLRecordForm) elem.Node {
 }
 
 // SQLConsoleForm is the console page: a script box and a result area.
-func SQLConsoleForm(action, script string, library elem.Node, wordsURL, scriptURL string) elem.Node {
+func SQLConsoleForm(action, script string, library elem.Node, wordsURL string) elem.Node {
 	area := elem.Textarea(attrs.Props{
 		attrs.Name: "sql", attrs.ID: "sql-text", attrs.Rows: "10", attrs.Class: "sql-input sql-console", "spellcheck": "false", "data-words-url": wordsURL, "autocomplete": "off",
 		attrs.Placeholder: "SELECT * FROM …;   Ctrl+Enter runs",
@@ -535,7 +522,6 @@ func SQLConsoleForm(action, script string, library elem.Node, wordsURL, scriptUR
 	if library != nil {
 		nodes = append(nodes, library)
 	}
-	nodes = append(nodes, elem.Script(attrs.Props{attrs.Src: scriptURL, attrs.Defer: "true"}))
 	return elem.Div(nil, nodes...)
 }
 
@@ -917,7 +903,7 @@ type SQLSearchHit struct {
 func SQLSearchView(action, query string, hits []SQLSearchHit, truncated bool) elem.Node {
 	nodes := []elem.Node{
 		elem.H1(nil, elem.Text("Search")),
-		elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: action, htmx.HXGet: action, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true"},
+		elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: action, htmx.HXGet: action, htmx.HXTarget: "#content", htmx.HXPushURL: "true"},
 			elem.Input(attrs.Props{attrs.Type: "search", attrs.Name: "q", attrs.Value: query, attrs.Placeholder: "Part of a table or column name", "maxlength": "100", "autofocus": "true"}),
 			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Search"))),
 	}
@@ -982,7 +968,7 @@ func SQLDiffView(form SQLDiffForm) elem.Node {
 	}
 	nodes := []elem.Node{
 		elem.H1(nil, elem.Text("Compare schemas")),
-		elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: form.Action, htmx.HXGet: form.Action, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true", attrs.Class: "sql-diff-form"},
+		elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: form.Action, htmx.HXGet: form.Action, htmx.HXTarget: "#content", htmx.HXPushURL: "true", attrs.Class: "sql-diff-form"},
 			elem.Label(nil, elem.Text(form.Left+" schema "),
 				elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "schema", attrs.Value: form.LeftSchema, "maxlength": "100", "required": "true"})),
 			elem.Label(nil, elem.Text(" with "), elem.Select(attrs.Props{attrs.Name: "to"}, options...)),
@@ -1106,7 +1092,7 @@ func SQLBulkFormView(form SQLBulkForm) elem.Node {
 	return elem.Div(nil,
 		elem.H1(nil, elem.Text(form.Heading)),
 		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Change values, tick NULL or Delete, then save. All changes are applied together or not at all. Primary keys, binary and multi-line values are not editable here.")),
-		elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: form.Action, htmx.HXPost: form.Action, htmx.HXTarget: "#sql-main", attrs.Class: "sql-bulk"},
+		elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: form.Action, htmx.HXPost: form.Action, htmx.HXTarget: "#content", attrs.Class: "sql-bulk"},
 			elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "ret", attrs.Value: form.Ret}),
 			elem.Div(attrs.Props{attrs.Class: "grid-wrap"},
 				elem.Table(attrs.Props{attrs.Class: "grid"}, elem.THead(nil, elem.Tr(nil, head...)), elem.TBody(nil, rows...))),

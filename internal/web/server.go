@@ -211,6 +211,8 @@ func New(backend Backend, opts Options) http.Handler {
 	route("PUT /c/{conn}", server.writable(server.updateConnection))
 	route("DELETE /c/{conn}", server.writable(server.removeConnection))
 	route("GET /c/{conn}/{$}", server.connectionHome)
+	route("GET /c/{conn}/tree", server.connTree)
+	route("GET /c/{conn}/mongotree/{db}", server.mongoTree)
 	route("GET /c/{conn}/sqltree/{schema}", server.sqlTree)
 	route("GET /c/{conn}/new-table", server.sqlNewTablePage)
 	route("POST /c/{conn}/new-table", server.writable(server.sqlNewTable))

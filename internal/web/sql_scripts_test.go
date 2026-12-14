@@ -102,7 +102,7 @@ func TestConsoleWordsAndCompletionHooks(t *testing.T) {
 		t.Errorf("words = %s", body)
 	}
 	_, page := c.get("/c/lite/console")
-	for _, want := range []string{`data-words-url="/c/lite/console/words"`, `src="/static/complete.js"`} {
+	for _, want := range []string{`data-words-url="/c/lite/console/words"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("console lacks %q", want)
 		}

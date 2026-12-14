@@ -22,7 +22,7 @@ func TestSQLConnectionOpensTableWorkspace(t *testing.T) {
 	c := newClient(t, sqlBackend(), web.Options{})
 	response, body := c.get("/c/lite/")
 	expectStatus(t, response, 200)
-	for _, want := range []string{"sql-workspace", "/c/lite/sqltree/main", "sqlite"} {
+	for _, want := range []string{"ide-shell", `id="explorer"`, "/c/lite/tree", "lite · sqlite"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q:\n%s", want, body)
 		}
@@ -46,7 +46,7 @@ func TestSQLWrongKindIsNotFound(t *testing.T) {
 	backend := sqlBackend()
 	backend.err = service.ErrWrongKind
 	c := newClient(t, backend, web.Options{})
-	response, _ := c.get("/c/lite/")
+	response, _ := c.get("/c/lite/sql/main/users")
 	expectStatus(t, response, 404)
 	response, _ = c.get("/c/lite/db/x")
 	expectStatus(t, response, 404)
@@ -56,7 +56,7 @@ func TestSQLFailureHidesDriverDetails(t *testing.T) {
 	backend := sqlBackend()
 	backend.err = errString("dial tcp 10.0.0.5:5432: refused")
 	c := newClient(t, backend, web.Options{})
-	response, body := c.get("/c/lite/")
+	response, body := c.get("/c/lite/sql/main/users")
 	expectStatus(t, response, 502)
 	if strings.Contains(body, "10.0.0.5") {
 		t.Fatalf("leaked: %s", body)
@@ -113,12 +113,12 @@ func TestSQLTableShowsGridWithPaging(t *testing.T) {
 func TestSQLTableFragmentOmitsWorkspace(t *testing.T) {
 	c := newClient(t, gridBackend(func(sqldb.ReadRequest) (sqldb.Result, error) { return sqldb.Result{}, nil }), web.Options{})
 	_, full := c.get("/c/lite/sql/main/users")
-	if !strings.Contains(full, "sql-workspace") || !strings.Contains(full, "<html") {
+	if !strings.Contains(full, "ide-shell") || !strings.Contains(full, "<html") {
 		t.Fatalf("full page: %s", full)
 	}
 	response, fragment := c.do("GET", "/c/lite/sql/main/users", map[string][]string{"HX-Request": {"true"}}, nil)
 	expectStatus(t, response, 200)
-	if strings.Contains(fragment, "sql-workspace") || strings.Contains(fragment, "<html") || !strings.Contains(fragment, "no rows") {
+	if strings.Contains(fragment, "ide-shell") || strings.Contains(fragment, "<html") || !strings.Contains(fragment, "no rows") {
 		t.Fatalf("fragment: %s", fragment)
 	}
 	// History restores need the whole page.
@@ -240,5 +240,19 @@ func TestStructureTabLinksRelations(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("structure lacks %q:\n%s", want, body)
 		}
+	}
+}
+
+func TestExplorerTreeListsSchemasOfASQLConnection(t *testing.T) {
+	c := newClient(t, sqlBackend(), web.Options{})
+	response, body := c.get("/c/lite/tree")
+	expectStatus(t, response, 200)
+	for _, want := range []string{"/c/lite/sqltree/main", `href="/c/lite/console"`, `type="search"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("tree lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "<html") {
+		t.Errorf("tree is a fragment:\n%s", body)
 	}
 }

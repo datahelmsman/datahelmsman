@@ -79,7 +79,7 @@ func (s *Server) bucket(w http.ResponseWriter, r *http.Request) {
 			page.DropAction = here
 		}
 	}
-	s.page(w, r, http.StatusOK, bucket, ui.Bucket(page))
+	s.workspace(w, r, http.StatusOK, bucket, ui.Bucket(page))
 }
 
 func (s *Server) gridfsDownload(w http.ResponseWriter, r *http.Request) {

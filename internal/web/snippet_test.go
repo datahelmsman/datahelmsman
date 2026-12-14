@@ -45,7 +45,7 @@ func TestSQLSnippetPage(t *testing.T) {
 	c := newClient(t, backend, web.Options{ReadOnly: true})
 	response, body := c.get("/c/lite/sql/main/users/snippet?lang=java&where=id%3E1&m%5Bname%5D=x")
 	expectStatus(t, response, 200)
-	for _, want := range []string{"Code for main.users", "DriverManager", "jdbc:sqlite", "sql-workspace"} {
+	for _, want := range []string{"Code for main.users", "DriverManager", "jdbc:sqlite", "ide-shell"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}

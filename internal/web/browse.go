@@ -35,7 +35,7 @@ func (s *Server) collURL(conn, database, collection string) string {
 }
 
 func (s *Server) crumbs(conn, database, collection string) elem.Node {
-	links := []ui.Link{{Label: "Connections", URL: s.url("/")}}
+	links := []ui.Link{{Label: "Connections", URL: s.url("/"), Page: true}}
 	if conn != "" {
 		label := s.backend.ConnectionName(conn)
 		if label == "" {
@@ -76,7 +76,7 @@ func (s *Server) unreachable(w http.ResponseWriter, r *http.Request, conn string
 		http.Error(w, "could not reach the database", http.StatusBadGateway)
 		return
 	}
-	s.page(w, r, http.StatusBadGateway, "Connection failed", elem.Div(nil,
+	s.workspace(w, r, http.StatusBadGateway, "Connection failed", elem.Div(nil,
 		elem.H2(nil, elem.Text("Cannot connect to "+s.backend.ConnectionName(conn))),
 		elem.P(nil, elem.Text("The server did not answer or refused the login. Check the address and credentials of the connection; the server log has the details.")),
 		elem.P(nil, elem.A(attrs.Props{attrs.Href: s.url("connections")}, elem.Text("Back to connections")))))
@@ -101,7 +101,7 @@ func (s *Server) databases(w http.ResponseWriter, r *http.Request) {
 	for _, name := range names {
 		links = append(links, ui.Link{Icon: "schema", Label: name, URL: s.dbURL(conn, name)})
 	}
-	s.page(w, r, http.StatusOK, conn, ui.DatabaseList(conn, s.crumbs(conn, "", ""), links, s.databaseControls(conn)...))
+	s.workspace(w, r, http.StatusOK, conn, ui.DatabaseList(conn, s.crumbs(conn, "", ""), links, s.databaseControls(conn)...))
 }
 
 func (s *Server) collections(w http.ResponseWriter, r *http.Request) {
@@ -117,7 +117,7 @@ func (s *Server) collections(w http.ResponseWriter, r *http.Request) {
 	}
 	extra := []elem.Node{ui.BucketList(s.bucketControls(r, conn, database), s.createBucketAction(conn, database))}
 	extra = append(extra, s.collectionControls(r, conn, database)...)
-	s.page(w, r, http.StatusOK, database, ui.CollectionList(database, s.crumbs(conn, database, ""), links, extra...))
+	s.workspace(w, r, http.StatusOK, database, ui.CollectionList(database, s.crumbs(conn, database, ""), links, extra...))
 }
 
 // sortFromQuery reads sort[column]=1|-1 parameters, ordered by column name so
@@ -210,7 +210,7 @@ func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 		s.fill(&view, result, values, r.URL.RawQuery)
 	}
 
-	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Boosted") == "" {
+	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "results" {
 		render(w, status, ui.Results(view).Render())
 		return
 	}
@@ -221,7 +221,7 @@ func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
 		view.SnippetURL += "?" + r.URL.RawQuery
 	}
-	s.page(w, r, status, collection, ui.Collection(view))
+	s.workspace(w, r, status, collection, ui.Collection(view))
 }
 
 // viewURL is the collection URL with the same search and the given view

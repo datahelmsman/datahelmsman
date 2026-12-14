@@ -112,7 +112,7 @@ func (s *Server) tasksFragment(r *http.Request) elem.Node {
 
 func (s *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	content := elem.Div(nil,
-		ui.Breadcrumbs(ui.Link{Label: "Connections", URL: s.url("/")}),
+		ui.PlainBreadcrumbs(ui.Link{Label: "Connections", URL: s.url("/")}),
 		elem.H1(nil, elem.Text("Background tasks")),
 		s.tasksFragment(r),
 	)

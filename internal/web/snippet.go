@@ -69,7 +69,7 @@ func (s *Server) mongoSnippet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	view := ui.SnippetView("Code for "+collection, languageLinks(base, values, language), code, back)
-	s.page(w, r, http.StatusOK, "Code · "+collection, elem.Div(nil, s.crumbs(conn, database, collection), view))
+	s.workspace(w, r, http.StatusOK, "Code · "+collection, elem.Div(nil, s.crumbs(conn, database, collection), view))
 }
 
 // sqlSnippet shows the table's current data view as a program.

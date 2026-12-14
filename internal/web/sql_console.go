@@ -32,7 +32,7 @@ func (s *Server) sqlConsolePage(w http.ResponseWriter, r *http.Request) {
 	if s.backend.ScriptsAvailable() {
 		library = s.library(r, conn, "", false)
 	}
-	s.sqlPage(w, r, "Console", ui.SQLConsoleForm(s.consoleURL(conn), script, library, s.consoleURL(conn)+"/words", s.url("static/complete.js")))
+	s.sqlPage(w, r, "Console", ui.SQLConsoleForm(s.consoleURL(conn), script, library, s.consoleURL(conn)+"/words"))
 }
 
 // firstLine shortens a script to one line for lists.

@@ -21,13 +21,13 @@ func consoleBackend(writes *[]string, console func(sqldb.ConsoleRequest) (sqldb.
 
 func TestConsolePageHasFormAndIsLinkedFromTheExplorer(t *testing.T) {
 	c := newClient(t, consoleBackend(nil, nil), web.Options{})
-	_, home := c.get("/c/lite/")
+	_, home := c.get("/c/lite/tree")
 	if !strings.Contains(home, `href="/c/lite/console"`) {
 		t.Fatalf("explorer has no console link:\n%s", home)
 	}
 	response, body := c.get("/c/lite/console")
 	expectStatus(t, response, 200)
-	for _, want := range []string{`name="sql"`, `value="run"`, `value="check"`, "console-result", "Ctrl+Enter", "sql-workspace"} {
+	for _, want := range []string{`name="sql"`, `value="run"`, `value="check"`, "console-result", "Ctrl+Enter", "ide-shell"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("console lacks %q", want)
 		}
