@@ -498,6 +498,23 @@ undoes the whole batch; the error names the failing change. Keys, binary,
 multi-line and long values are not editable there (use the record form). At
 most 500 rows; with `DATACRAFT_NO_DELETE` the Delete boxes are ignored.
 
+## Shell, tabs and query panel
+
+Every page of a connection (Mongo and SQL) is rendered by `ui.Workspace` into one IDE shell: menu bar,
+explorer (all visible connections, lazy trees via `/c/{conn}/tree`, `/c/{conn}/sqltree/{schema}`,
+`/c/{conn}/mongotree/{db}`), connection tabs, item tabs, `#content`, a collapsible bottom panel and a status bar.
+The content of Mongo (documents) and SQL (tables) stays separate; only the shell is shared.
+
+- **Fragments:** links swap `#content`; for `HX-Request` (not history restore) the server returns a fragment
+  (`<title>`, `ContextRoot`, out-of-band status bar). Partial handlers check `HX-Target` (`results`, `designer`).
+- **Tabs:** the server decides what is a tab (`tabFor`: SQL table, Mongo collection, ERD, pipeline) and describes
+  the page in `#ctx` (`data-*`). `tabs.js` keeps them in `sessionStorage` (`datacraft.tabs.v1`, max 12 per connection).
+- **Query panel:** `#panel` is filled from `data-panel-url`: the SQL console (`/c/{conn}/console?panel=1`) or the
+  Mongo search form (`.../{coll}/query`). Visibility and height are kept in `localStorage`; Ctrl+` toggles it.
+  Opening `/c/{conn}/console` directly shows the page with the panel opened.
+- **Theme:** Catppuccin Latte/Macchiato via `--ctp-*` tokens; `theme.js` (auto/dark/light) runs in the head.
+- **Icons:** `ui/icons/sprite.svg` built by `icons/build.py` from catppuccin/vscode-icons (MIT, `LICENSE` alongside).
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

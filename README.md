@@ -84,3 +84,13 @@ Run it behind TLS (a reverse proxy is fine): passwords and sessions travel in
 every request. The old `DATACRAFT_AUTH`, `DATACRAFT_USER` and `DATACRAFT_PASSWORD`
 no longer exist; an existing `connections.json` is imported once as shared
 connections of the first admin.
+
+## The interface
+
+DataCraft looks like an IDE: menu bar on top, an explorer with all your connections on the left, connection and
+table/collection tabs above the content, a query panel at the bottom and a status bar. Open tabs are remembered in
+the browser session.
+
+- **Theme:** Catppuccin Latte (light) and Macchiato (dark); follows the system, the sun/moon button in the menu bar overrides it.
+- **Query panel:** SQL console or MongoDB search for the current page. Toggle with `Ctrl+\`` or the *Queries* button in the status bar; drag its top edge to resize.
+- **Icons:** from [catppuccin/vscode-icons](https://github.com/catppuccin/vscode-icons) (MIT, see `internal/web/ui/icons/LICENSE`).

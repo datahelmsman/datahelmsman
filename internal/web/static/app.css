@@ -74,10 +74,12 @@ button[hx-delete]:hover { border-color: var(--danger); }
 
 table { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--line);
   border-radius: 6px; display: block; overflow-x: auto; }
-th, td { text-align: left; padding: .45rem .75rem; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
+th, td { text-align: left; padding: .25rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; white-space: nowrap; }
 th { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); background: var(--code); }
 th a { color: inherit; }
+tbody tr:nth-child(even) { background: color-mix(in srgb, var(--code) 55%, transparent); }
 tbody tr:hover { background: var(--hover); }
+.sql-scroll th { position: sticky; top: 0; z-index: 1; }
 td.tableContent { font-family: var(--mono); font-size: .85rem; max-width: 28rem; overflow: hidden; text-overflow: ellipsis; }
 
 .pager, .exports { margin: .75rem 0; color: var(--muted); }
@@ -266,3 +268,7 @@ body.ide-page > nav { flex: none; }
   .ide-shell:not(.explorer-hidden) .ide-main { grid-column: 1; }
   .ide-content { padding: .75rem; }
 }
+
+/* Phase 6: toolbars wrap instead of overflowing on narrow screens */
+.sql-tabs, .sql-tools { flex-wrap: wrap; }
+@media (max-width: 800px) { .ide-panel { max-height: 45vh; } td.tableContent { max-width: 14rem; } }
