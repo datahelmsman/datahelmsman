@@ -25,6 +25,59 @@ type Shell struct {
 	Status string
 }
 
+// Tab is a page the user can come back to: a table, a collection, the
+// console or a diagram. Key identifies it without the query string.
+type Tab struct {
+	Key, URL, Title, Hint, Icon string
+}
+
+// Context says which connection and which tab the content belongs to. tabs.js
+// reads it to keep the two tab bars up to date.
+type Context struct {
+	Conn, ConnName, ConnIcon string
+	// HomeURL opens the connection's start page.
+	HomeURL string
+	// Tab is nil for pages that are not tabs of their own (forms, lists).
+	Tab *Tab
+}
+
+// ContextRoot wraps the content of a connection page. It is replaced with
+// every swap of #content, which is how tabs.js notices where the user is.
+func ContextRoot(ctx Context, content elem.Node) elem.Node {
+	props := attrs.Props{
+		attrs.ID: "ctx", "data-conn": ctx.Conn, "data-conn-name": ctx.ConnName, "data-conn-icon": ctx.ConnIcon, "data-home": ctx.HomeURL,
+	}
+	if ctx.Tab != nil {
+		props["data-tab-key"], props["data-tab-url"], props["data-tab-title"] = ctx.Tab.Key, ctx.Tab.URL, ctx.Tab.Title
+		props["data-tab-hint"], props["data-tab-icon"] = ctx.Tab.Hint, ctx.Tab.Icon
+	}
+	return elem.Div(props, content)
+}
+
+// tabLink is one tab of a bar. tabs.js draws the same markup from the
+// browser's list of open tabs; the server only knows the current one.
+func tabLink(url, title, hint, icon string, active bool, closeLabel string) elem.Node {
+	class := "tab"
+	if active {
+		class += " active"
+	}
+	return elem.Span(attrs.Props{attrs.Class: class},
+		elem.A(attrs.Props{attrs.Href: url, htmx.HXGet: url, htmx.HXTarget: "#content", htmx.HXPushURL: "true", attrs.Title: hint},
+			Icon(icon), elem.Text(" "+title)))
+}
+
+func tabBars(ctx Context) []elem.Node {
+	conns := elem.Div(attrs.Props{attrs.ID: "conn-tabs", attrs.Class: "tabbar tabbar-conns"})
+	items := elem.Div(attrs.Props{attrs.ID: "item-tabs", attrs.Class: "tabbar"})
+	if ctx.Conn != "" {
+		conns = elem.Div(attrs.Props{attrs.ID: "conn-tabs", attrs.Class: "tabbar tabbar-conns"}, tabLink(ctx.HomeURL, ctx.ConnName, ctx.ConnName, ctx.ConnIcon, true, ""))
+	}
+	if ctx.Tab != nil {
+		items = elem.Div(attrs.Props{attrs.ID: "item-tabs", attrs.Class: "tabbar"}, tabLink(ctx.Tab.URL, ctx.Tab.Title, ctx.Tab.Hint, ctx.Tab.Icon, true, ""))
+	}
+	return []elem.Node{conns, items}
+}
+
 // MongoDBNode is one database in the explorer; TreeURL returns the fragment
 // with its collections.
 type MongoDBNode struct {
@@ -108,13 +161,14 @@ func StatusInfo(text string, oob bool) elem.Node {
 
 // Workspace is the IDE layout of a connection page: menu bar, explorer,
 // content and status bar. The content is the only part htmx swaps.
-func Workspace(baseURL, title, csrfToken string, nav *Nav, shell Shell, content elem.Node) *elem.Element {
+func Workspace(baseURL, title, csrfToken string, nav *Nav, shell Shell, ctx Context, content elem.Node) *elem.Element {
 	return document(baseURL, title, csrfToken, "ide-page",
 		Sprite(),
 		navBar(baseURL, csrfToken, nav),
 		elem.Div(attrs.Props{attrs.Class: "ide-shell"},
 			explorer(baseURL, shell),
-			elem.Section(attrs.Props{attrs.ID: "content", attrs.Class: "ide-content"}, content),
+			elem.Div(attrs.Props{attrs.Class: "ide-main"},
+				append(tabBars(ctx), elem.Section(attrs.Props{attrs.ID: "content", attrs.Class: "ide-content"}, ContextRoot(ctx, content)))...),
 			elem.Footer(attrs.Props{attrs.ID: "status", attrs.Class: "ide-status"},
 				StatusInfo(shell.Status, false), elem.Span(attrs.Props{attrs.Class: "spacer"}), elem.Span(attrs.Props{attrs.ID: "status-info"})),
 		),

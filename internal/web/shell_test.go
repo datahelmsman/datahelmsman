@@ -51,3 +51,31 @@ func TestResultsFragmentIsOnlyForTheResultsTarget(t *testing.T) {
 		t.Errorf("results = %q\npage = %q", results, page)
 	}
 }
+
+func TestOnlyTablesCollectionsAndToolsAreTabs(t *testing.T) {
+	backend := sqlBackend()
+	c := newClient(t, backend, web.Options{})
+	_, table := c.get("/c/lite/sql/main/users?page=2")
+	for _, want := range []string{`id="ctx"`, `data-conn="lite"`, `data-tab-key="/c/lite/sql/main/users"`, `data-tab-url="/c/lite/sql/main/users?page=2"`, `data-tab-title="users"`, `data-tab-icon="table"`, `id="item-tabs"`} {
+		if !strings.Contains(table, want) {
+			t.Errorf("table page lacks %q", want)
+		}
+	}
+	for _, path := range []string{"/c/lite/sql/main/users/new", "/c/lite/search?q=x", "/c/lite/diff", "/c/lite/new-table"} {
+		_, body := c.get(path)
+		if strings.Contains(body, "data-tab-key") {
+			t.Errorf("%s must not be a tab", path)
+		}
+		if path != "/c/lite/sql/main/users/new" && !strings.Contains(body, `data-conn="lite"`) {
+			t.Errorf("%s lacks the connection", path)
+		}
+	}
+	_, console := c.get("/c/lite/console")
+	if !strings.Contains(console, `data-tab-icon="console"`) {
+		t.Errorf("console is a tab")
+	}
+	_, fragment := c.do(http.MethodGet, "/c/lite/sql/main/users", http.Header{"Hx-Request": {"true"}, "Hx-Target": {"content"}}, nil)
+	if !strings.Contains(fragment, `data-tab-key="/c/lite/sql/main/users"`) || strings.Contains(fragment, `id="conn-tabs"`) {
+		t.Errorf("a swap carries the tab data but not the bars: %s", fragment)
+	}
+}

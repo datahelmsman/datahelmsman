@@ -79,6 +79,7 @@ func document(baseURL, title, csrfToken, bodyClass string, body ...elem.Node) *e
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/htmx.min.js"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/passkey.js", "defer": "true"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/shell.js", "defer": "true"}),
+			elem.Script(attrs.Props{attrs.Src: baseURL + "static/tabs.js", "defer": "true"}),
 			// Completion listens on the document, so it is loaded once, not per page.
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/complete.js", "defer": "true"}),
 		),

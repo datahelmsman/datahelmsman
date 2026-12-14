@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/chasefleming/elem-go"
 	"github.com/chasefleming/elem-go/attrs"
@@ -46,13 +47,14 @@ func (s *Server) workspace(w http.ResponseWriter, r *http.Request, status int, t
 	}
 	content = ui.InjectCSRF(content, session.CSRF)
 	conn := r.PathValue("conn")
+	ctx := s.contextFor(r, conn)
 	if isFragmentRequest(r) {
 		shell := s.shellFor(r, conn)
 		// The title and the status bar follow the swap.
-		render(w, status, elem.Title(nil, elem.Text(title+" · DataCraft")).Render()+content.Render()+ui.StatusInfo(shell.Status, true).Render())
+		render(w, status, elem.Title(nil, elem.Text(title+" · DataCraft")).Render()+ui.ContextRoot(ctx, content).Render()+ui.StatusInfo(shell.Status, true).Render())
 		return
 	}
-	render(w, status, ui.Workspace(s.opts.BaseURL, title, session.CSRF, s.nav(r, session), s.shellFor(r, conn), content).Render())
+	render(w, status, ui.Workspace(s.opts.BaseURL, title, session.CSRF, s.nav(r, session), s.shellFor(r, conn), ctx, content).Render())
 }
 
 // connTree is the explorer's content below one connection.
@@ -109,4 +111,43 @@ func (s *Server) mongoTree(w http.ResponseWriter, r *http.Request) {
 func (s *Server) treeFail(w http.ResponseWriter, err error, conn string) {
 	slog.Error("explorer request failed", "connection", conn, "error", err)
 	render(w, http.StatusOK, elem.Em(attrs.Props{attrs.Class: "hint"}, elem.Text("could not load")).Render())
+}
+
+// contextFor tells the client which connection and which tab a page belongs
+// to. Tables, collections, the console, diagrams and the pipeline designer
+// are tabs; forms and lists below them are not, they stay under their tab.
+func (s *Server) contextFor(r *http.Request, conn string) ui.Context {
+	ctx := ui.Context{Conn: conn, ConnName: s.backend.ConnectionName(conn), HomeURL: s.connURL(conn), ConnIcon: "db"}
+	if !config.IsSQL(s.backend.ConnectionKind(conn)) {
+		ctx.ConnIcon = "doc"
+	}
+	if tab, ok := tabFor(r.URL.Path); ok {
+		tab.URL = s.url(strings.TrimPrefix(r.URL.RequestURI(), "/"))
+		ctx.Tab = &tab
+	}
+	return ctx
+}
+
+// tabFor recognises the pages that get a tab from their path.
+func tabFor(path string) (ui.Tab, bool) {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) < 3 || parts[0] != "c" {
+		return ui.Tab{}, false
+	}
+	tab := ui.Tab{Key: path}
+	switch {
+	case len(parts) == 3 && parts[2] == "console":
+		tab.Title, tab.Icon = "Console", "console"
+	case len(parts) == 4 && parts[2] == "erd":
+		tab.Title, tab.Icon = "Diagram "+parts[3], "diagram"
+	case len(parts) == 5 && parts[2] == "sql":
+		tab.Title, tab.Hint, tab.Icon = parts[4], parts[3]+"."+parts[4], "table"
+	case len(parts) == 5 && parts[2] == "db":
+		tab.Title, tab.Hint, tab.Icon = parts[4], parts[3]+"."+parts[4], "documents"
+	case len(parts) == 6 && parts[2] == "db" && parts[5] == "pipeline":
+		tab.Title, tab.Hint, tab.Icon = "Pipeline "+parts[4], parts[3]+"."+parts[4], "pipeline"
+	default:
+		return ui.Tab{}, false
+	}
+	return tab, true
 }
