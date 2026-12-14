@@ -22,21 +22,28 @@ type Nav struct {
 
 func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
 	children := []elem.Node{elem.A(attrs.Props{attrs.Href: baseURL, attrs.Class: "brand"}, elem.Text("DataCraft"))}
-	if nav != nil {
-		children = append(children, elem.A(attrs.Props{attrs.Href: baseURL + "tasks"}, elem.Text("Tasks")))
-		if nav.Admin {
-			children = append(children, elem.A(attrs.Props{attrs.Href: baseURL + "admin/users"}, elem.Text("Users")),
-				elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections")))
-		}
-		children = append(children,
-			elem.Span(attrs.Props{attrs.Class: "spacer"}),
-			elem.A(attrs.Props{attrs.Href: baseURL + "account"}, elem.Text(nav.Email)),
-			elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: nav.LogoutAction},
-				elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "_csrf", attrs.Value: csrfToken}),
-				elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Sign out"))),
-		)
+	if nav == nil {
+		return elem.Nav(nil, append(children, elem.Span(attrs.Props{attrs.Class: "spacer"}), themeToggle())...)
 	}
+	children = append(children, elem.A(attrs.Props{attrs.Href: baseURL + "tasks"}, elem.Text("Tasks")))
+	if nav.Admin {
+		children = append(children, elem.A(attrs.Props{attrs.Href: baseURL + "admin/users"}, elem.Text("Users")),
+			elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections")))
+	}
+	children = append(children,
+		elem.Span(attrs.Props{attrs.Class: "spacer"}),
+		themeToggle(),
+		elem.A(attrs.Props{attrs.Href: baseURL + "account"}, elem.Text(nav.Email)),
+		elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: nav.LogoutAction},
+			elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "_csrf", attrs.Value: csrfToken}),
+			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Sign out"))),
+	)
 	return elem.Nav(nil, children...)
+}
+
+// themeToggle cycles auto, dark and light; theme.js does the work.
+func themeToggle() elem.Node {
+	return elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "theme-toggle", "data-theme-toggle": "true", attrs.Title: "Switch between system, dark (Macchiato) and light (Latte)"}, elem.Text("Theme: auto"))
 }
 
 // Page wraps content in the full HTML document. Every htmx request made from
@@ -51,6 +58,7 @@ func Page(baseURL, title, csrfToken string, nav *Nav, content elem.Node) *elem.E
 			// htmx ignores 4xx/5xx responses by default; swap them so error
 			// messages from the server reach the page.
 			elem.Meta(attrs.Props{attrs.Name: "htmx-config", attrs.Content: htmxConfig}),
+			elem.Script(attrs.Props{attrs.Src: baseURL + "static/theme.js"}),
 			elem.Link(attrs.Props{attrs.Rel: "stylesheet", attrs.Href: baseURL + "static/app.css"}),
 			elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Type: "image/svg+xml", attrs.Href: baseURL + "static/favicon.svg"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/htmx.min.js"}),

@@ -9,9 +9,9 @@ import (
 
 // style is embedded in standalone SVG files; inside a page the same classes
 // are styled by the page's stylesheet.
-const style = `.erd-box{fill:#1e222b;stroke:#4b5563}.erd-head{fill:#2f3b52}.erd-title{fill:#e5e7eb;font-weight:bold}` +
-	`.erd-col{fill:#d1d5db}.erd-type{fill:#9ca3af}.erd-key{fill:#fbbf24;font-weight:bold}.erd-fk{fill:#60a5fa;font-weight:bold}` +
-	`.erd-edge{fill:none;stroke:#60a5fa;stroke-width:1.4}.erd-arrow{fill:#60a5fa}.erd-note{fill:#9ca3af}` +
+const style = `.erd-box{fill:#1e2030;stroke:#494d64}.erd-head{fill:#363a4f}.erd-title{fill:#cad3f5;font-weight:bold}` +
+	`.erd-col{fill:#cad3f5}.erd-type{fill:#a5adcb}.erd-key{fill:#eed49f;font-weight:bold}.erd-fk{fill:#8aadf4;font-weight:bold}` +
+	`.erd-edge{fill:none;stroke:#8aadf4;stroke-width:1.4}.erd-arrow{fill:#8aadf4}.erd-note{fill:#a5adcb}` +
 	`text{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}`
 
 // SVG draws the diagram. With standalone the result is a complete SVG file
@@ -24,7 +24,7 @@ func (d *Diagram) SVG(standalone bool) string {
 		out.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 		fmt.Fprintf(&out, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" role="img">`, width, height, width, height)
 		fmt.Fprintf(&out, "<style>%s</style>", style)
-		fmt.Fprintf(&out, `<rect width="%d" height="%d" fill="#111418"/>`, width, height)
+		fmt.Fprintf(&out, `<rect width="%d" height="%d" fill="#24273a"/>`, width, height)
 	} else {
 		fmt.Fprintf(&out, `<svg class="erd" width="%d" height="%d" viewBox="0 0 %d %d" role="img" aria-label="Entity relationship diagram">`, width, height, width, height)
 	}
