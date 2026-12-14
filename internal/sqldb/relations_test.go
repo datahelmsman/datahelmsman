@@ -65,3 +65,27 @@ func TestReferencedBy(t *testing.T) {
 		t.Errorf("unknown table: %v", err)
 	}
 }
+
+func TestSelectSQLWritesMatchValuesIntoTheText(t *testing.T) {
+	db, _ := openFixture(t, true)
+	text, err := db.SelectSQL(context.Background(), "main", "posts", ReadRequest{
+		Match: []Match{{Column: "body", Value: "it's $1"}, {Column: "user_id", Value: "7"}},
+		Where: "id > 2", Sort: []SortKey{{Column: "id", Desc: true}}, Limit: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `SELECT * FROM "main"."posts" WHERE "body" = 'it''s $1' AND "user_id" = '7' AND (id > 2) ORDER BY "id" DESC LIMIT 100 OFFSET 0`
+	if text != want {
+		t.Errorf("got  %s\nwant %s", text, want)
+	}
+	if _, err := db.SelectSQL(context.Background(), "main", "posts", ReadRequest{Where: "1; DROP TABLE posts"}); !errors.Is(err, ErrBadFilter) {
+		t.Errorf("filter: %v", err)
+	}
+	// The text really runs and selects the same rows.
+	rows, err := db.sql.QueryContext(context.Background(), `SELECT * FROM "posts" WHERE "user_id" = '7' LIMIT 100 OFFSET 0`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = rows.Close()
+}

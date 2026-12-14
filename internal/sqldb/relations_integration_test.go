@@ -36,6 +36,23 @@ func checkRelations(t *testing.T, db *DB) {
 	if len(result.ForeignKeys) != 1 || result.ForeignKeys[0].RefTable != "customers" {
 		t.Errorf("foreign keys: %+v", result.ForeignKeys)
 	}
+	// The snippet statement runs on the engine and finds the same rows.
+	statement, err := db.SelectSQL(ctx, "shop", "orders", ReadRequest{Match: []Match{{Column: "customer_id", Value: "1"}}, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.sql.QueryContext(ctx, statement)
+	if err != nil {
+		t.Fatalf("%s: %v", statement, err)
+	}
+	count := 0
+	for rows.Next() {
+		count++
+	}
+	_ = rows.Close()
+	if count != 2 {
+		t.Errorf("%s returned %d rows, want 2", statement, count)
+	}
 	hostile, err := db.Read(ctx, "shop", "orders", ReadRequest{Match: []Match{{Column: "note", Value: "x' OR '1'='1"}}, Limit: 10})
 	if err != nil || hostile.Total != 0 {
 		t.Errorf("hostile value: total=%d err=%v", hostile.Total, err)

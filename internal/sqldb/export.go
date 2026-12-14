@@ -357,3 +357,41 @@ func (d *DB) ExportQuery(ctx context.Context, text, format string, w io.Writer) 
 		return out.close()
 	})
 }
+
+// SelectSQL renders the statement Read runs for a page, as text a person can
+// run elsewhere: Match values are written in as string literals. It is not
+// used to execute anything.
+func (d *DB) SelectSQL(ctx context.Context, schema, table string, request ReadRequest) (string, error) {
+	info, err := d.info(ctx, schema, table, false)
+	if err != nil {
+		return "", err
+	}
+	request.Limit = max(request.Limit, 1)
+	var literals []string
+	for _, match := range request.Match {
+		column, ok := info.column(match.Column)
+		if !ok {
+			return "", fmt.Errorf("%w: unknown column %q", ErrBadFilter, match.Column)
+		}
+		text := strings.ReplaceAll(match.Value, "'", "''")
+		if kind := d.dialect.Kind(); kind == "mysql" || kind == "mariadb" {
+			text = strings.ReplaceAll(match.Value, `\`, `\\`)
+			text = strings.ReplaceAll(text, "'", "''")
+		}
+		literals = append(literals, d.dialect.QuoteIdent(column.Name)+" = '"+text+"'")
+	}
+	request.Match = nil
+	where, order, _, err := d.clauses(info, request)
+	if err != nil {
+		return "", err
+	}
+	if len(literals) > 0 {
+		joined := strings.Join(literals, " AND ")
+		if where == "" {
+			where = " WHERE " + joined
+		} else {
+			where = " WHERE " + joined + " AND " + strings.TrimPrefix(where, " WHERE ")
+		}
+	}
+	return "SELECT * FROM " + d.dialect.QuoteTable(schema, table) + where + order + d.dialect.Page(request.Limit, max(request.Offset, 0), order != ""), nil
+}

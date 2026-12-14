@@ -117,7 +117,7 @@ func swapLink(url string, children ...elem.Node) elem.Node {
 }
 
 // SQLTableHeader shows the table name and its Data | Structure | DDL tabs.
-func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, dumpURL string, exports []Link) elem.Node {
+func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, dumpURL string, exports []Link, snippetURL string) elem.Node {
 	title := schema + "." + table
 	if view {
 		title += " (view)"
@@ -148,6 +148,9 @@ func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, 
 			links = append(links, elem.A(attrs.Props{attrs.Href: link.URL}, elem.Text(link.Label)))
 		}
 		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, links...))
+	}
+	if snippetURL != "" {
+		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, swapLink(snippetURL, elem.Text("</> Code"))))
 	}
 	if dropAction != "" {
 		kind := "table"

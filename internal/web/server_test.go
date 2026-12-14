@@ -248,6 +248,16 @@ func (f fakeBackend) SQLDump(_ context.Context, _ string, w io.Writer, request s
 	return f.err
 }
 
+func (f fakeBackend) QueryJSON(request service.DocumentsRequest) (service.QueryJSON, error) {
+	f.record(fmt.Sprintf("queryjson:%s|%s", request.Query, request.Order))
+	return service.QueryJSON{Filter: `{"a": 1}`, Limit: 10}, f.err
+}
+
+func (f fakeBackend) SQLSelect(_ context.Context, _, schema, table string, request sqldb.ReadRequest) (string, error) {
+	f.record(fmt.Sprintf("sqlselect:%s.%s:%+v", schema, table, request))
+	return `SELECT * FROM "` + table + `" LIMIT 100`, f.err
+}
+
 func (f fakeBackend) SQLReferencedBy(_ context.Context, _, schema, table string) ([]sqldb.Reference, error) {
 	f.record(fmt.Sprintf("sqlreferencedby:%s.%s", schema, table))
 	return f.references, f.err

@@ -154,3 +154,30 @@ func TestResolveSort(t *testing.T) {
 		t.Errorf("$meta rejected: %v", err)
 	}
 }
+
+func TestQueryJSON(t *testing.T) {
+	pool := &Pool{pageSize: 25}
+	got, err := pool.QueryJSON(DocumentsRequest{Query: "{age: {$gt: 5}, _id: ObjectId('507f1f77bcf86cd799439011')}", Projection: "{name: 1}", Order: "{age: -1}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Limit != 25 || got.Pipeline != "" {
+		t.Errorf("limit/pipeline = %d %q", got.Limit, got.Pipeline)
+	}
+	for field, want := range map[string]string{
+		got.Filter:     `{"age":{"$gt":5},"_id":{"$oid":"507f1f77bcf86cd799439011"}}`,
+		got.Projection: `{"name":1}`,
+		got.Sort:       `{"age":-1}`,
+	} {
+		if field != want {
+			t.Errorf("got %s, want %s", field, want)
+		}
+	}
+	aggregate, err := pool.QueryJSON(DocumentsRequest{Query: "[{$match: {a: 1}}]", Aggregate: true, Order: "{a: 1}"})
+	if err != nil || aggregate.Pipeline != `[{"$match":{"a":1}}, {"$sort":{"a":1}}]` || aggregate.Filter != "" {
+		t.Errorf("aggregate = %+v, %v", aggregate, err)
+	}
+	if _, err := pool.QueryJSON(DocumentsRequest{Query: "{"}); !errors.Is(err, ErrBadQuery) {
+		t.Errorf("bad query: %v", err)
+	}
+}

@@ -195,3 +195,13 @@ func (p *Pool) SQLReferencedBy(ctx context.Context, conn, schema, table string) 
 	}
 	return db.ReferencedBy(ctx, schema, table)
 }
+
+// SQLSelect renders the SELECT that SQLRead would run for a request, with the
+// filter values written into the text, for code snippets.
+func (p *Pool) SQLSelect(ctx context.Context, conn, schema, table string, request sqldb.ReadRequest) (string, error) {
+	db, err := p.sqlDB(ctx, conn)
+	if err != nil {
+		return "", err
+	}
+	return db.SelectSQL(ctx, schema, table, request)
+}

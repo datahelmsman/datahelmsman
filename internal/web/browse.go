@@ -216,6 +216,10 @@ func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Manage = s.manageCollection(r, conn, database, collection)
 	view.Exports = s.exportLinks(base, values)
+	view.SnippetURL = base + "/snippet"
+	if r.URL.RawQuery != "" {
+		view.SnippetURL += "?" + r.URL.RawQuery
+	}
 	s.page(w, r, status, collection, ui.Collection(view))
 }
 

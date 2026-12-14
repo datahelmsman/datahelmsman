@@ -342,3 +342,68 @@ func requireCollection(ctx context.Context, client lister, database, collection 
 	}
 	return nil
 }
+
+// QueryJSON is a collection query written as MongoDB Extended JSON, the form
+// code snippets embed.
+type QueryJSON struct {
+	// Filter, Projection and Sort are JSON objects, empty when unused.
+	Filter, Projection, Sort string
+	// Pipeline is a JSON array; set when the request aggregates.
+	Pipeline string
+	// Limit is the page size.
+	Limit int64
+}
+
+// QueryJSON renders what Documents would run as Extended JSON. It needs no
+// connection.
+func (p *Pool) QueryJSON(request DocumentsRequest) (QueryJSON, error) {
+	filter, pipeline, err := filterOrPipeline(request)
+	if err != nil {
+		return QueryJSON{}, err
+	}
+	projection, err := parseProjection(request.Projection)
+	if err != nil {
+		return QueryJSON{}, err
+	}
+	sortOrder, err := resolveSort(request)
+	if err != nil {
+		return QueryJSON{}, err
+	}
+	out := QueryJSON{Limit: p.PageSize()}
+	document := func(value bson.D) (string, error) {
+		if len(value) == 0 {
+			return "", nil
+		}
+		text, err := bson.MarshalExtJSON(value, false, false)
+		return string(text), err
+	}
+	if pipeline != nil {
+		stages := slices.Clone(pipeline)
+		if len(sortOrder) > 0 {
+			stages = append(stages, bson.D{{Key: "$sort", Value: sortOrder}})
+		}
+		if len(projection) > 0 {
+			stages = append(stages, bson.D{{Key: "$project", Value: projection}})
+		}
+		parts := make([]string, len(stages))
+		for index, stage := range stages {
+			text, err := bson.MarshalExtJSON(stage, false, false)
+			if err != nil {
+				return QueryJSON{}, fmt.Errorf("render pipeline: %w", err)
+			}
+			parts[index] = string(text)
+		}
+		out.Pipeline = "[" + strings.Join(parts, ", ") + "]"
+		return out, nil
+	}
+	if out.Filter, err = document(filter); err != nil {
+		return QueryJSON{}, fmt.Errorf("render filter: %w", err)
+	}
+	if out.Projection, err = document(projection); err != nil {
+		return QueryJSON{}, fmt.Errorf("render projection: %w", err)
+	}
+	if out.Sort, err = document(sortOrder); err != nil {
+		return QueryJSON{}, fmt.Errorf("render sort: %w", err)
+	}
+	return out, nil
+}

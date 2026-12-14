@@ -62,6 +62,8 @@ type Backend interface {
 	Healthy(ctx context.Context) error
 	Databases(ctx context.Context, conn string) ([]string, error)
 	Collections(ctx context.Context, conn, database string) ([]string, error)
+	QueryJSON(request service.DocumentsRequest) (service.QueryJSON, error)
+	SQLSelect(ctx context.Context, conn, schema, table string, request sqldb.ReadRequest) (string, error)
 	Documents(ctx context.Context, conn, database, collection string, request service.DocumentsRequest) (service.DocumentsResult, error)
 	Document(ctx context.Context, conn, database, collection, id string) (bson.Raw, error)
 	AddDocument(ctx context.Context, conn, database, collection, text string) error
@@ -208,6 +210,7 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/dump", server.sqlDump)
 	route("GET /c/{conn}/sql/{schema}/{table}/dump", server.sqlDump)
 	route("GET /c/{conn}/sql/{schema}/{table}/export", server.sqlExport)
+	route("GET /c/{conn}/sql/{schema}/{table}/snippet", server.sqlSnippet)
 	route("POST /c/{conn}/console", server.sqlConsoleRun)
 	route("POST /c/{conn}/console/export", server.sqlConsoleExport)
 	route("GET /c/{conn}/sql/{schema}/{table}", server.sqlTable)
@@ -221,6 +224,7 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/db/{db}/{coll}/export", server.export(exportLines))
 	route("GET /c/{conn}/db/{db}/{coll}/expArr", server.export(exportArray))
 	route("GET /c/{conn}/db/{db}/{coll}/expCsv", server.export(exportCSV))
+	route("GET /c/{conn}/db/{db}/{coll}/snippet", server.mongoSnippet)
 	route("GET /c/{conn}/db/{db}/{coll}/{id}", server.document)
 	route("POST /c/{conn}/db/{db}/{coll}/import", server.writable(server.importFile))
 	// Every route that changes data goes through writable, which enforces

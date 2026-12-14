@@ -81,6 +81,8 @@ type CollectionPage struct {
 	AddAction string
 	// Exports are download links for the current selection.
 	Exports []Link
+	// SnippetURL opens the search as code; empty hides the link.
+	SnippetURL string
 	// Manage holds rename/drop/copy/index controls; nil hides them.
 	Manage elem.Node
 	// ActionLabel is "Edit" or "View" depending on read-only mode.
@@ -341,7 +343,11 @@ func exportLinks(page CollectionPage) elem.Node {
 	if len(page.Exports) == 0 {
 		return elem.Div(nil)
 	}
-	children := []elem.Node{elem.Text("Export: ")}
+	children := []elem.Node{}
+	if page.SnippetURL != "" {
+		children = append(children, elem.A(attrs.Props{attrs.Href: page.SnippetURL}, elem.Text("</> Code")), elem.Text(" · "))
+	}
+	children = append(children, elem.Text("Export: "))
 	for index, link := range page.Exports {
 		if index > 0 {
 			children = append(children, elem.Text(" · "))
@@ -349,4 +355,30 @@ func exportLinks(page CollectionPage) elem.Node {
 		children = append(children, elem.A(attrs.Props{attrs.Href: link.URL, attrs.Download: ""}, elem.Text(link.Label)))
 	}
 	return elem.Div(attrs.Props{attrs.Class: "exports"}, children...)
+}
+
+// SnippetLanguage is one language tab of the code snippet page.
+type SnippetLanguage struct {
+	Label, URL string
+	Active     bool
+}
+
+// SnippetView shows generated code with a tab per language. Links are plain,
+// so the page also works without htmx; htmx boosts them like any other link.
+func SnippetView(title string, languages []SnippetLanguage, code, backURL string) elem.Node {
+	tabs := make([]elem.Node, 0, len(languages))
+	for _, language := range languages {
+		props := attrs.Props{attrs.Href: language.URL, attrs.Class: "sql-tab"}
+		if language.Active {
+			props[attrs.Class] = "sql-tab active"
+		}
+		tabs = append(tabs, elem.A(props, elem.Text(language.Label)))
+	}
+	return elem.Div(attrs.Props{attrs.Class: "snippet"},
+		elem.H1(nil, elem.Text(title)),
+		elem.Div(attrs.Props{attrs.Class: "sql-tabs"}, tabs...),
+		elem.Pre(attrs.Props{attrs.Class: "sql-ddl"}, elem.Code(nil, elem.Text(code))),
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("The program reads its connection settings from environment variables; no credentials are included."), elem.Text(" "),
+			elem.A(attrs.Props{attrs.Href: backURL}, elem.Text("← Back"))),
+	)
 }
