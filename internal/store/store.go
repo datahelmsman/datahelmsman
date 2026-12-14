@@ -89,7 +89,7 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("open database %q: %w", path, err)
 	}
 	err = db.Update(func(tx *bolt.Tx) error {
-		for _, name := range [][]byte{usersBucket, emailsBucket, connsBucket} {
+		for _, name := range [][]byte{usersBucket, emailsBucket, connsBucket, scriptsBucket} {
 			if _, err := tx.CreateBucketIfNotExists(name); err != nil {
 				return err
 			}
@@ -265,6 +265,9 @@ func (s *Store) DeleteUser(id string) error {
 		if err := tx.Bucket(emailsBucket).Delete(key(user.Email)); err != nil {
 			return err
 		}
+		if err := dropScripts(tx, "", id); err != nil {
+			return err
+		}
 		after, err := all(tx)
 		if err != nil {
 			return err
@@ -305,7 +308,12 @@ func (s *Store) PutConnection(c Connection) error {
 
 // DeleteConnection removes a connection; a missing one is not an error.
 func (s *Store) DeleteConnection(id string) error {
-	return s.db.Update(func(tx *bolt.Tx) error { return tx.Bucket(connsBucket).Delete([]byte(id)) })
+	return s.db.Update(func(tx *bolt.Tx) error {
+		if err := dropScripts(tx, id, ""); err != nil {
+			return err
+		}
+		return tx.Bucket(connsBucket).Delete([]byte(id))
+	})
 }
 
 // Connections lists all saved connections, oldest first.

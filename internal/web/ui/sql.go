@@ -506,7 +506,7 @@ func SQLRecordFormView(form SQLRecordForm) elem.Node {
 }
 
 // SQLConsoleForm is the console page: a script box and a result area.
-func SQLConsoleForm(action, script string) elem.Node {
+func SQLConsoleForm(action, script string, library elem.Node) elem.Node {
 	area := elem.Textarea(attrs.Props{
 		attrs.Name: "sql", attrs.ID: "sql-text", attrs.Rows: "10", attrs.Class: "sql-input sql-console", "spellcheck": "false",
 		attrs.Placeholder: "SELECT * FROM …;   Ctrl+Enter runs",
@@ -521,7 +521,11 @@ func SQLConsoleForm(action, script string) elem.Node {
 			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "check"}, elem.Text("Check syntax")),
 		),
 	)
-	return elem.Div(nil, elem.H1(nil, elem.Text("Console")), form, elem.Div(attrs.Props{attrs.ID: "console-result"}))
+	nodes := []elem.Node{elem.H1(nil, elem.Text("Console")), form, elem.Div(attrs.Props{attrs.ID: "console-result"})}
+	if library != nil {
+		nodes = append(nodes, library)
+	}
+	return elem.Div(nil, nodes...)
 }
 
 // SQLStatementResult is one statement's outcome in the console.
@@ -786,4 +790,76 @@ func SQLDiagramView(diagram SQLDiagram) elem.Node {
 		nodes = append(nodes, elem.Div(attrs.Props{attrs.Class: "erd-scroll"}, elem.Raw(diagram.SVG)))
 	}
 	return elem.Div(nil, nodes...)
+}
+
+// ConsoleEntry is one line of the script library: a saved script or a past run.
+type ConsoleEntry struct {
+	// Label is the first line of the script; Title shows more on hover.
+	Label, Title string
+	// LoadURL opens the script in the console; DeleteURL removes a saved one
+	// (empty for history entries).
+	LoadURL, DeleteURL string
+}
+
+// ConsoleLibrary is the saved scripts and history next to the console.
+type ConsoleLibrary struct {
+	SaveURL, ClearURL string
+	Saved, History    []ConsoleEntry
+	// Message reports a refused save.
+	Message string
+	// OOB makes the block replace the one on the page when it arrives with
+	// other content (after a run).
+	OOB bool
+}
+
+func libraryList(entries []ConsoleEntry, empty string) elem.Node {
+	if len(entries) == 0 {
+		return elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text(empty))
+	}
+	items := make([]elem.Node, 0, len(entries))
+	for _, entry := range entries {
+		link := swapLink(entry.LoadURL, elem.Text(entry.Label))
+		link.(*elem.Element).Attrs[attrs.Title] = entry.Title
+		parts := []elem.Node{link}
+		if entry.DeleteURL != "" {
+			parts = append(parts, elem.Button(attrs.Props{
+				attrs.Type: "button", attrs.Class: "stage-btn", attrs.Title: "Delete this script",
+				htmx.HXDelete: entry.DeleteURL, htmx.HXTarget: "#console-library", htmx.HXSwap: "outerHTML",
+				htmx.HXConfirm: "Delete the script " + entry.Label + "?",
+			}, elem.Text("✕")))
+		}
+		items = append(items, elem.Li(nil, parts...))
+	}
+	return elem.Ul(attrs.Props{attrs.Class: "sql-library"}, items...)
+}
+
+// SQLConsoleLibrary renders the save box, the saved scripts and the history.
+func SQLConsoleLibrary(library ConsoleLibrary) elem.Node {
+	props := attrs.Props{attrs.ID: "console-library"}
+	if library.OOB {
+		props[htmx.HXSwapOOB] = "true"
+	}
+	save := elem.Div(attrs.Props{attrs.Class: "sql-filterbar"},
+		elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "script_name", attrs.Placeholder: "script name", attrs.Class: "sql-filter", "autocomplete": "off"}),
+		elem.Button(attrs.Props{
+			attrs.Type: "button", htmx.HXPost: library.SaveURL, htmx.HXInclude: "#sql-text, [name=script_name]",
+			htmx.HXTarget: "#console-library", htmx.HXSwap: "outerHTML",
+		}, elem.Text("Save script")),
+	)
+	nodes := []elem.Node{save}
+	if library.Message != "" {
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Role: "alert"}, elem.Text(library.Message)))
+	}
+	history := []elem.Node{elem.Summary(nil, elem.Text("History")), libraryList(library.History, "Nothing run yet.")}
+	if len(library.History) > 0 {
+		history = append(history, elem.Button(attrs.Props{
+			attrs.Type: "button", htmx.HXDelete: library.ClearURL, htmx.HXTarget: "#console-library", htmx.HXSwap: "outerHTML",
+			htmx.HXConfirm: "Forget the history of this connection?",
+		}, elem.Text("Clear history")))
+	}
+	nodes = append(nodes,
+		elem.Details(attrs.Props{"open": "true"}, elem.Summary(nil, elem.Text("Saved scripts")), libraryList(library.Saved, "No saved scripts yet.")),
+		elem.Details(nil, history...),
+	)
+	return elem.Div(props, nodes...)
 }

@@ -166,3 +166,8 @@ ul.complete li { padding: .15rem .6rem; cursor: pointer; }
 ul.complete li.active, ul.complete li:hover { background: #0f6b4e; color: #fff; }
 #designer-form { display: block; }
 #designer-form .sql-buttons { margin-top: .6rem; }
+
+/* console script library */
+#console-library { margin-top: 1rem; }
+ul.sql-library { list-style: none; padding: 0; margin: .3rem 0; }
+ul.sql-library li { display: flex; gap: .5rem; align-items: center; padding: .1rem 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; }

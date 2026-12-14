@@ -18,6 +18,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
+	"github.com/datahelmsman/datahelmsman/internal/store"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
@@ -40,6 +41,7 @@ type fakeBackend struct {
 	dump         func(io.Writer) error
 	references   []sqldb.Reference
 	graph        sqldb.SchemaGraph
+	scripts      *scriptBook
 	pipeline     func(stages []service.PipelineStage) (service.PipelineRun, error)
 
 	document     func(id string) (bson.Raw, error)
@@ -596,4 +598,71 @@ func (f fakeBackend) UpdateConnection(_ service.Principal, id, uri string, readO
 func (f fakeBackend) RemoveConnection(_ service.Principal, id string) error {
 	f.record("removeconn:" + id)
 	return f.err
+}
+
+// scriptBook is an in-memory stand-in for the script store.
+type scriptBook struct {
+	history []service.ScriptView
+	saved   []service.ScriptView
+}
+
+func (f fakeBackend) ScriptsAvailable() bool { return f.scripts != nil }
+
+func (f fakeBackend) RecordConsoleRun(_ service.Principal, _, sql string) error {
+	f.scripts.history = append([]service.ScriptView{{ID: fmt.Sprintf("h%d", len(f.scripts.history)), SQL: sql}}, f.scripts.history...)
+	return nil
+}
+
+func (f fakeBackend) ConsoleHistory(service.Principal, string) ([]service.ScriptView, error) {
+	if f.scripts == nil {
+		return nil, nil
+	}
+	return f.scripts.history, nil
+}
+
+func (f fakeBackend) ClearConsoleHistory(service.Principal, string) error {
+	f.scripts.history = nil
+	return nil
+}
+
+func (f fakeBackend) ConsoleScripts(service.Principal, string) ([]service.ScriptView, error) {
+	if f.scripts == nil {
+		return nil, nil
+	}
+	return f.scripts.saved, nil
+}
+
+func (f fakeBackend) SaveConsoleScript(_ service.Principal, _, name, sql string) (service.ScriptView, error) {
+	if name == "" {
+		return service.ScriptView{}, fmt.Errorf("%w: give the script a name", store.ErrScriptInvalid)
+	}
+	script := service.ScriptView{ID: fmt.Sprintf("s%d", len(f.scripts.saved)), Name: name, SQL: sql}
+	f.scripts.saved = append(f.scripts.saved, script)
+	return script, nil
+}
+
+func (f fakeBackend) ConsoleScript(_ service.Principal, _, id string) (service.ScriptView, error) {
+	if f.scripts != nil {
+		for _, list := range [][]service.ScriptView{f.scripts.saved, f.scripts.history} {
+			for _, script := range list {
+				if script.ID == id {
+					return script, nil
+				}
+			}
+		}
+	}
+	return service.ScriptView{}, store.ErrScriptNotFound
+}
+
+func (f fakeBackend) DeleteConsoleScript(_ service.Principal, _, id string) error {
+	for index, script := range f.scripts.saved {
+		if script.ID == id {
+			f.scripts.saved = append(f.scripts.saved[:index], f.scripts.saved[index+1:]...)
+		}
+	}
+	return nil
+}
+
+func scriptView(id, name, sql string) service.ScriptView {
+	return service.ScriptView{ID: id, Name: name, SQL: sql}
 }

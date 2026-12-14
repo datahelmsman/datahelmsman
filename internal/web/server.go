@@ -62,6 +62,14 @@ type Backend interface {
 	Healthy(ctx context.Context) error
 	Databases(ctx context.Context, conn string) ([]string, error)
 	Collections(ctx context.Context, conn, database string) ([]string, error)
+	ScriptsAvailable() bool
+	RecordConsoleRun(pr service.Principal, conn, sql string) error
+	ConsoleHistory(pr service.Principal, conn string) ([]service.ScriptView, error)
+	ClearConsoleHistory(pr service.Principal, conn string) error
+	ConsoleScripts(pr service.Principal, conn string) ([]service.ScriptView, error)
+	SaveConsoleScript(pr service.Principal, conn, name, sql string) (service.ScriptView, error)
+	ConsoleScript(pr service.Principal, conn, id string) (service.ScriptView, error)
+	DeleteConsoleScript(pr service.Principal, conn, id string) error
 	PreviewPipeline(ctx context.Context, conn, database, collection string, stages []service.PipelineStage) (service.PipelineRun, error)
 	QueryJSON(request service.DocumentsRequest) (service.QueryJSON, error)
 	SQLGraph(ctx context.Context, conn, schema string) (sqldb.SchemaGraph, error)
@@ -216,6 +224,9 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/sql/{schema}/{table}/snippet", server.sqlSnippet)
 	route("POST /c/{conn}/console", server.sqlConsoleRun)
 	route("POST /c/{conn}/console/export", server.sqlConsoleExport)
+	route("POST /c/{conn}/console/scripts", server.sqlSaveScript)
+	route("DELETE /c/{conn}/console/scripts/{id}", server.sqlDeleteScript)
+	route("DELETE /c/{conn}/console/history", server.sqlClearHistory)
 	route("GET /c/{conn}/sql/{schema}/{table}", server.sqlTable)
 	route("GET /c/{conn}/sql/{schema}/{table}/new", server.sqlNewForm)
 	route("POST /c/{conn}/sql/{schema}/{table}/rows", server.writable(server.sqlInsert))
