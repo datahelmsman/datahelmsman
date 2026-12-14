@@ -400,7 +400,57 @@ Not in v1: triggers, procedures, grants, extensions, comments, ownership,
 (PostgreSQL); MySQL: events, stored routines, triggers, partitions beyond what
 `SHOW CREATE TABLE` prints, sequences (MariaDB); SQL Server: triggers, synonyms,
 sequences, user-defined types, columnstore/XML/spatial indexes, full-text,
-temporal and in-memory tables; relation diagrams; Valkey/Redis.
+temporal and in-memory tables; Valkey/Redis.
+
+## Tools around the data
+
+**Sort (MongoDB).** The collection view's `sort {field: -1}` field takes a
+mongo-shell document and replaces the column-header sort; values must be 1, -1
+or `{$meta: ...}`. It applies to the view and to the exports.
+
+**Export (SQL).** The table page exports the rows the filter selects (all of
+them, not one page) as CSV, JSON, JSON lines or `INSERT` statements. Console
+results export as CSV/JSON/JSON lines by running the single read-only statement
+again, in a read-only context. Values are written whole; NULL is an empty CSV
+field and JSON `null`; binary values are `0x` hex text. `INSERT` reuses the
+dump's server-side value quoting.
+
+**Foreign keys.** `ForeignKey` carries structured columns and the referenced
+table next to the display text, for all engines (JSON aggregation in PostgreSQL,
+`CHAR(31)`-separated lists in SQL Server). Cells of foreign key columns link to
+the referenced rows, using `m[column]=value` conditions that travel as query
+parameters (`ReadRequest.Match`, bound as parameters, shown as removable chips).
+The Structure tab lists the keys of the table and the tables referencing it
+(`ReferencedBy`, same schema only, at most 500 tables).
+
+**Code snippets.** `internal/snippet` generates a program per language (Go, Java,
+Python, PHP, TypeScript, JavaScript) for the current collection search or table
+view. MongoDB queries are embedded as Extended JSON that each driver parses, so
+BSON types survive; SQL uses each language's usual library with the statement
+`SelectSQL` renders (match values written in as literals; for display only).
+Snippets read connection settings from environment variables and never contain
+the saved URI. Tests parse the Go output and syntax-check Python and JavaScript
+when the interpreters exist.
+
+**Relation diagrams.** `internal/erd` lays tables out in columns (referenced
+tables left, longest-path layering, barycenter ordering, cycles cut) and draws
+SVG itself; no JavaScript. Tables without relations sit in a grid below. The page
+`/c/{conn}/erd/{schema}` (optionally `?table=` for one table and its neighbours)
+offers SVG and Mermaid downloads. Foreign keys into other schemas are counted,
+not drawn; at most 120 tables are read. Names are escaped when drawn and the SVG
+download carries a restrictive CSP.
+
+**Aggregation designer (MongoDB).** `/c/{conn}/db/{db}/{coll}/pipeline` is a stage
+list: operator, enabled switch, mongo-shell body, move and remove buttons. Every
+action posts the whole form, so state lives in the page and the designer works
+without JavaScript; htmx only swaps the result. A run previews each stage by
+running the enabled stages up to it plus `$limit 20` (30 s in total, at most 20
+stages). Field names for completion come from a 50-document sample for the
+first stage and from the previous stage's output after that. `pipeline.js`
+(about 90 lines) shows the completion list; nothing else is scripted. `$out`,
+`$merge`, `$function`, `$accumulator` and `$where` are refused, so a preview
+never writes or runs server-side code. The pipeline can be opened in the
+collection view (Aggregate) or as a code snippet.
 
 ## Optimistic concurrency
 
@@ -429,7 +479,8 @@ without transactions. Deleting does not check a revision.
 
 ## TODO (not yet implemented)
 
-Valkey/Redis as a separate key-browser UI, relation diagrams, saved console
-scripts and history, a UI for the visual design. OIDC (not planned). Password reset by email (there is no mail sending; an
+Valkey/Redis as a separate key-browser UI, saved console scripts and history,
+SQL console completion, pending changes in the grid (one transaction), CSV import,
+explain plans, global search, schema diff, a UI for the visual design. OIDC (not planned). Password reset by email (there is no mail sending; an
 admin resets). A UI to move connections between owners. Sessions survive no
 restart.

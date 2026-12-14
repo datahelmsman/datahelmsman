@@ -3,7 +3,9 @@
 Web admin UI for MongoDB and SQL databases as a single Go binary (no cgo),
 with users, roles and per-user or shared connections. MongoDB gets a document
 view; PostgreSQL, MySQL, MariaDB, SQL Server and SQLite get a table view with
-SQL console, structure editor and dump (Valkey/Redis is planned). See
+SQL console, structure editor, dump, export, foreign key navigation and relation
+diagrams. Both get code snippets (Go, Java, Python, PHP, TypeScript, JavaScript);
+MongoDB also gets an aggregation pipeline designer (Valkey/Redis is planned). See
 `architecture.md`.
 
     task dev:stack:up   # development servers: MongoDB x3, PostgreSQL, MySQL, MariaDB, SQL Server
