@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -31,7 +32,7 @@ func (s *Server) sqlConsolePage(w http.ResponseWriter, r *http.Request) {
 	if s.backend.ScriptsAvailable() {
 		library = s.library(r, conn, "", false)
 	}
-	s.sqlPage(w, r, "Console", ui.SQLConsoleForm(s.consoleURL(conn), script, library))
+	s.sqlPage(w, r, "Console", ui.SQLConsoleForm(s.consoleURL(conn), script, library, s.consoleURL(conn)+"/words", s.url("static/complete.js")))
 }
 
 // firstLine shortens a script to one line for lists.
@@ -67,6 +68,29 @@ func (s *Server) library(r *http.Request, conn, message string, oob bool) elem.N
 		})
 	}
 	return ui.SQLConsoleLibrary(view)
+}
+
+// sqlWords serves the names the console completes: SQL keywords are added by
+// the script; this is the schema's tables and their columns.
+func (s *Server) sqlWords(w http.ResponseWriter, r *http.Request) {
+	conn := r.PathValue("conn")
+	vocabulary, err := s.backend.SQLVocabulary(r.Context(), conn)
+	if err != nil {
+		s.sqlFail(w, r, err, conn)
+		return
+	}
+	columns := vocabulary.Columns
+	if columns == nil {
+		columns = map[string][]string{}
+	}
+	tables := vocabulary.Tables
+	if tables == nil {
+		tables = []string{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{"tables": tables, "columns": columns})
 }
 
 func (s *Server) sqlSaveScript(w http.ResponseWriter, r *http.Request) {

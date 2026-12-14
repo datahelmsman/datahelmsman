@@ -506,9 +506,9 @@ func SQLRecordFormView(form SQLRecordForm) elem.Node {
 }
 
 // SQLConsoleForm is the console page: a script box and a result area.
-func SQLConsoleForm(action, script string, library elem.Node) elem.Node {
+func SQLConsoleForm(action, script string, library elem.Node, wordsURL, scriptURL string) elem.Node {
 	area := elem.Textarea(attrs.Props{
-		attrs.Name: "sql", attrs.ID: "sql-text", attrs.Rows: "10", attrs.Class: "sql-input sql-console", "spellcheck": "false",
+		attrs.Name: "sql", attrs.ID: "sql-text", attrs.Rows: "10", attrs.Class: "sql-input sql-console", "spellcheck": "false", "data-words-url": wordsURL, "autocomplete": "off",
 		attrs.Placeholder: "SELECT * FROM …;   Ctrl+Enter runs",
 	}, elem.Text(script))
 	form := elem.Form(attrs.Props{
@@ -525,6 +525,7 @@ func SQLConsoleForm(action, script string, library elem.Node) elem.Node {
 	if library != nil {
 		nodes = append(nodes, library)
 	}
+	nodes = append(nodes, elem.Script(attrs.Props{attrs.Src: scriptURL, attrs.Defer: "true"}))
 	return elem.Div(nil, nodes...)
 }
 

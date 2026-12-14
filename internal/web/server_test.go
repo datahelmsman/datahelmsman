@@ -606,6 +606,10 @@ type scriptBook struct {
 	saved   []service.ScriptView
 }
 
+func (f fakeBackend) SQLVocabulary(context.Context, string) (sqldb.Vocabulary, error) {
+	return sqldb.Vocabulary{Tables: []string{"users"}, Columns: map[string][]string{"users": {"id", "name"}}}, f.err
+}
+
 func (f fakeBackend) ScriptsAvailable() bool { return f.scripts != nil }
 
 func (f fakeBackend) RecordConsoleRun(_ service.Principal, _, sql string) error {

@@ -162,3 +162,66 @@ func (d *DB) Graph(ctx context.Context, schema string) (SchemaGraph, error) {
 	}
 	return graph, nil
 }
+
+// Vocabulary limits keep the completion list small enough to send to a browser.
+const (
+	maxVocabularyTables  = 1000
+	maxVocabularyColumns = 300 // tables whose columns are listed
+)
+
+// Vocabulary is the table and column names of a database, for completion.
+type Vocabulary struct {
+	// Tables are the names of tables and views; with several schemas the
+	// qualified names follow the bare ones.
+	Tables []string
+	// Columns maps a table name to its column names.
+	Columns map[string][]string
+}
+
+// Vocabulary lists the names a user might type in a script.
+func (d *DB) Vocabulary(ctx context.Context) (Vocabulary, error) {
+	schemas, err := d.dialect.Schemas(ctx, d.sql)
+	if err != nil {
+		return Vocabulary{}, err
+	}
+	vocabulary := Vocabulary{Columns: map[string][]string{}}
+	seen := map[string]bool{}
+	add := func(name string) {
+		if !seen[name] && len(seen) < 2*maxVocabularyTables {
+			seen[name] = true
+			vocabulary.Tables = append(vocabulary.Tables, name)
+		}
+	}
+	listed := 0
+	for _, schema := range schemas {
+		tables, err := d.dialect.Tables(ctx, d.sql, schema)
+		if err != nil {
+			return Vocabulary{}, err
+		}
+		for _, table := range tables {
+			add(table.Name)
+			if len(schemas) > 1 {
+				add(schema + "." + table.Name)
+			}
+			if listed >= maxVocabularyColumns {
+				continue
+			}
+			columns, err := d.dialect.Columns(ctx, d.sql, table)
+			if err != nil {
+				return Vocabulary{}, err
+			}
+			listed++
+			names := make([]string, len(columns))
+			for index, column := range columns {
+				names[index] = column.Name
+			}
+			if _, taken := vocabulary.Columns[table.Name]; !taken {
+				vocabulary.Columns[table.Name] = names
+			}
+			if len(schemas) > 1 {
+				vocabulary.Columns[schema+"."+table.Name] = names
+			}
+		}
+	}
+	return vocabulary, nil
+}

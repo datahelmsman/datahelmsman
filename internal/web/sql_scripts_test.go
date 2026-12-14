@@ -90,3 +90,21 @@ func TestConsoleWithoutScriptStoreHasNoLibrary(t *testing.T) {
 		t.Errorf("library shown without a store:\n%s", body)
 	}
 }
+
+func TestConsoleWordsAndCompletionHooks(t *testing.T) {
+	c := newClient(t, consoleBackend(nil, nil), web.Options{ReadOnly: true})
+	response, body := c.get("/c/lite/console/words")
+	expectStatus(t, response, 200)
+	if response.Header.Get("Content-Type") != "application/json" || response.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("headers = %v", response.Header)
+	}
+	if !strings.Contains(body, `"tables":["users"]`) || !strings.Contains(body, `"users":["id","name"]`) {
+		t.Errorf("words = %s", body)
+	}
+	_, page := c.get("/c/lite/console")
+	for _, want := range []string{`data-words-url="/c/lite/console/words"`, `src="/static/complete.js"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("console lacks %q", want)
+		}
+	}
+}

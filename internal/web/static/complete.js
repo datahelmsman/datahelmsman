@@ -1,6 +1,7 @@
-// Completion for the aggregation designer: while you type in a stage's text
-// box, a list offers field names of the previous stage and operator names.
-// Everything else on the page is plain HTML and htmx.
+// Completion for text boxes: in the aggregation designer (.stage-body) a list
+// offers field names of the previous stage and operator names; in the SQL
+// console (.sql-console) it offers keywords, table names and, after "table.",
+// that table's columns. Everything else on the pages is plain HTML and htmx.
 (function () {
   "use strict";
   var popup = null, items = [], active = 0, area = null, from = 0;
@@ -10,7 +11,45 @@
     items = []; area = null;
   }
 
-  function candidates(box) {
+  var KEYWORDS = ("SELECT FROM WHERE GROUP BY ORDER HAVING LIMIT OFFSET JOIN INNER LEFT RIGHT FULL OUTER CROSS ON AS AND OR NOT NULL IS IN " +
+    "LIKE BETWEEN EXISTS DISTINCT UNION ALL CASE WHEN THEN ELSE END INSERT INTO VALUES UPDATE SET DELETE CREATE TABLE ALTER DROP INDEX VIEW " +
+    "PRIMARY KEY FOREIGN REFERENCES DEFAULT COUNT SUM AVG MIN MAX ASC DESC WITH EXPLAIN").split(" ");
+
+  function load(box) {
+    if (box._words || box._loading || !box.dataset.wordsUrl) { return; }
+    box._loading = true;
+    fetch(box.dataset.wordsUrl, { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (words) {
+        box._words = words || { tables: [], columns: {} };
+        var seen = {}, flat = [];
+        Object.keys(box._words.columns || {}).forEach(function (table) {
+          box._words.columns[table].forEach(function (column) {
+            if (!seen[column] && flat.length < 3000) { seen[column] = true; flat.push(column); }
+          });
+        });
+        box._words.flat = flat;
+        if (document.activeElement === box) { show(box); }
+      })
+      .catch(function () { box._words = { tables: [], columns: {}, flat: [] }; });
+  }
+
+  function sqlCandidates(box, token) {
+    load(box);
+    var words = box._words;
+    if (!words) { return []; }
+    var dot = token.lastIndexOf(".");
+    if (dot >= 0) {
+      var columns = words.columns[token.slice(0, dot)] || [];
+      return columns.map(function (column) { return token.slice(0, dot + 1) + column; });
+    }
+    var lower = token === token.toLowerCase();
+    var keywords = KEYWORDS.map(function (word) { return lower ? word.toLowerCase() : word; });
+    return (words.tables || []).concat(words.flat || [], keywords);
+  }
+
+  function candidates(box, token) {
+    if (box.classList.contains("sql-console")) { return sqlCandidates(box, token); }
     var fields = [], ops = [];
     try { fields = JSON.parse(box.dataset.fields || "[]"); } catch (e) { /* none */ }
     try { ops = JSON.parse(box.dataset.ops || "[]"); } catch (e) { /* none */ }
@@ -27,11 +66,12 @@
 
   function show(box) {
     var token = tokenBefore(box);
-    if (!token) { close(); return; }
+    var minimum = box.classList.contains("sql-console") ? 2 : 1;
+    if (!token || token.text.length < minimum) { close(); return; }
     var prefix = token.text.toLowerCase();
     var found = [];
     var seen = {};
-    candidates(box).forEach(function (candidate) {
+    candidates(box, token.text).forEach(function (candidate) {
       if (found.length < 12 && !seen[candidate] && candidate.toLowerCase().indexOf(prefix) === 0 && candidate !== token.text) {
         seen[candidate] = true; found.push(candidate);
       }
@@ -72,7 +112,8 @@
   }
 
   document.addEventListener("input", function (event) {
-    if (event.target.classList && event.target.classList.contains("stage-body")) { show(event.target); }
+    var cl = event.target.classList;
+    if (cl && (cl.contains("stage-body") || cl.contains("sql-console"))) { show(event.target); }
   });
   document.addEventListener("keydown", function (event) {
     if (!popup || event.target !== area) { return; }

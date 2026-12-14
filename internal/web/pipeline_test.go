@@ -31,7 +31,7 @@ func TestPipelineDesignerPageShowsStagesPreviewsAndCompletionData(t *testing.T) 
 	c := newClient(t, pipelineBackend(&writes), web.Options{ReadOnly: true}) // previews only read
 	response, body := c.get("/c/dev/db/app/people/pipeline")
 	expectStatus(t, response, 200)
-	for _, want := range []string{"Aggregation pipeline: people", `name="op.0"`, `name="body.0"`, "Output: 1 document in the preview", "Ada", "+ Stage", "pipeline.js", `data-fields="[&quot;age&quot;,&quot;name&quot;]"`} {
+	for _, want := range []string{"Aggregation pipeline: people", `name="op.0"`, `name="body.0"`, "Output: 1 document in the preview", "Ada", "+ Stage", "complete.js", `data-fields="[&quot;age&quot;,&quot;name&quot;]"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}

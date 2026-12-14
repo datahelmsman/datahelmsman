@@ -110,3 +110,23 @@ func TestGraphListsTablesWithForeignKeysButNoViews(t *testing.T) {
 		t.Error("unknown schema accepted")
 	}
 }
+
+func TestVocabularyListsTablesViewsAndColumns(t *testing.T) {
+	db, _ := openFixture(t, true)
+	vocabulary, err := db.Vocabulary(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"users", "posts", "names"} {
+		found := false
+		for _, name := range vocabulary.Tables {
+			found = found || name == want
+		}
+		if !found {
+			t.Errorf("tables lack %q: %v", want, vocabulary.Tables)
+		}
+	}
+	if got := vocabulary.Columns["posts"]; len(got) != 3 || got[1] != "user_id" {
+		t.Errorf("posts columns = %v", got)
+	}
+}

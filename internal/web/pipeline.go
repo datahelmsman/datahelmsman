@@ -117,6 +117,6 @@ func (s *Server) pipeline(w http.ResponseWriter, r *http.Request) {
 		render(w, status, ui.InjectCSRF(designer, s.sessions.get(w, r).CSRF).Render())
 		return
 	}
-	script := s.url("static/pipeline.js")
+	script := s.url("static/complete.js")
 	s.page(w, r, status, "Pipeline · "+collection, ui.PipelinePage(s.crumbs(conn, database, collection), collection, designer, script))
 }

@@ -214,3 +214,12 @@ func (p *Pool) SQLGraph(ctx context.Context, conn, schema string) (sqldb.SchemaG
 	}
 	return db.Graph(ctx, schema)
 }
+
+// SQLVocabulary returns table and column names for console completion.
+func (p *Pool) SQLVocabulary(ctx context.Context, conn string) (sqldb.Vocabulary, error) {
+	db, err := p.sqlDB(ctx, conn)
+	if err != nil {
+		return sqldb.Vocabulary{}, err
+	}
+	return db.Vocabulary(ctx)
+}

@@ -446,11 +446,20 @@ action posts the whole form, so state lives in the page and the designer works
 without JavaScript; htmx only swaps the result. A run previews each stage by
 running the enabled stages up to it plus `$limit 20` (30 s in total, at most 20
 stages). Field names for completion come from a 50-document sample for the
-first stage and from the previous stage's output after that. `pipeline.js`
-(about 90 lines) shows the completion list; nothing else is scripted. `$out`,
+first stage and from the previous stage's output after that. `complete.js`
+(about 130 lines, shared with the SQL console) shows the completion list; nothing else is scripted. `$out`,
 `$merge`, `$function`, `$accumulator` and `$where` are refused, so a preview
 never writes or runs server-side code. The pipeline can be opened in the
 collection view (Aggregate) or as a code snippet.
+
+**Console library and completion (SQL).** Every run of the console is kept in a
+per-user, per-connection history (50 entries, identical texts collapse), and
+named scripts can be saved (200 per connection; saving under an existing name
+replaces it). Both live in the account database (`scripts` bucket) and go away
+with their connection or user; an instance without an account database shows no
+library. In the console, `complete.js` loads `/c/{conn}/console/words` (tables
+and columns of up to 300 tables) on first use and offers keywords, table names,
+column names and, after `table.`, that table's columns.
 
 ## Optimistic concurrency
 
@@ -479,8 +488,7 @@ without transactions. Deleting does not check a revision.
 
 ## TODO (not yet implemented)
 
-Valkey/Redis as a separate key-browser UI, saved console scripts and history,
-SQL console completion, pending changes in the grid (one transaction), CSV import,
+Valkey/Redis as a separate key-browser UI, pending changes in the grid (one transaction), CSV import,
 explain plans, global search, schema diff, a UI for the visual design. OIDC (not planned). Password reset by email (there is no mail sending; an
 admin resets). A UI to move connections between owners. Sessions survive no
 restart.
