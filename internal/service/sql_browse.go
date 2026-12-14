@@ -205,3 +205,12 @@ func (p *Pool) SQLSelect(ctx context.Context, conn, schema, table string, reques
 	}
 	return db.SelectSQL(ctx, schema, table, request)
 }
+
+// SQLGraph returns the tables of a schema with their foreign keys.
+func (p *Pool) SQLGraph(ctx context.Context, conn, schema string) (sqldb.SchemaGraph, error) {
+	db, err := p.sqlDB(ctx, conn)
+	if err != nil {
+		return sqldb.SchemaGraph{}, err
+	}
+	return db.Graph(ctx, schema)
+}

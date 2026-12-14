@@ -123,3 +123,42 @@ func (d *DB) ReferencedBy(ctx context.Context, schema, table string) ([]Referenc
 	}
 	return references, nil
 }
+
+// MaxGraphTables bounds how many tables a diagram reads.
+const MaxGraphTables = 120
+
+// SchemaGraph holds the tables of one schema with their columns and foreign
+// keys, for diagrams.
+type SchemaGraph struct {
+	Tables []TableInfo
+	// Skipped counts tables left out because the schema has more than
+	// MaxGraphTables.
+	Skipped int
+}
+
+// Graph reads the base tables of a schema, views excluded.
+func (d *DB) Graph(ctx context.Context, schema string) (SchemaGraph, error) {
+	tables, err := d.dialect.Tables(ctx, d.sql, schema)
+	if err != nil {
+		return SchemaGraph{}, err
+	}
+	var graph SchemaGraph
+	for _, table := range tables {
+		if table.View {
+			continue
+		}
+		if len(graph.Tables) == MaxGraphTables {
+			graph.Skipped++
+			continue
+		}
+		info := TableInfo{Table: table}
+		if info.Columns, err = d.dialect.Columns(ctx, d.sql, table); err != nil {
+			return SchemaGraph{}, err
+		}
+		if info.ForeignKeys, err = d.dialect.ForeignKeys(ctx, d.sql, table); err != nil {
+			return SchemaGraph{}, err
+		}
+		graph.Tables = append(graph.Tables, info)
+	}
+	return graph, nil
+}

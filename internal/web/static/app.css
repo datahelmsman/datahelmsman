@@ -135,3 +135,18 @@ td.actions { display: flex; gap: .4rem; flex-wrap: wrap; }
 .mdoc .syn-type { color: #c792ea; }
 .mdoc-edit { position: absolute; top: .5rem; right: .8rem; font-size: .8rem; }
 .mdoc details.mgroup { background: none; border: 0; border-radius: 0; padding: 0; margin: 0; }
+
+/* entity-relationship diagram */
+.erd-scroll { overflow: auto; max-width: 100%; border: 1px solid var(--border, #444); border-radius: 6px; padding: .5rem; }
+svg.erd .erd-box { fill: #1e222b; stroke: #4b5563; }
+svg.erd .erd-head { fill: #2f3b52; }
+svg.erd .erd-title { fill: #e5e7eb; font-weight: bold; }
+svg.erd .erd-col { fill: #d1d5db; }
+svg.erd .erd-type, svg.erd .erd-note { fill: #9ca3af; }
+svg.erd .erd-key { fill: #fbbf24; font-weight: bold; }
+svg.erd .erd-fk { fill: #60a5fa; font-weight: bold; }
+svg.erd .erd-edge { fill: none; stroke: #60a5fa; stroke-width: 1.4; }
+svg.erd .erd-edge:hover { stroke: #fbbf24; stroke-width: 2.4; }
+svg.erd .erd-arrow { fill: #60a5fa; }
+svg.erd text { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+svg.erd a:hover .erd-box { stroke: #fbbf24; }

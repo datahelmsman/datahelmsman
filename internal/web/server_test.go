@@ -39,6 +39,7 @@ type fakeBackend struct {
 	ddlErr       error // returned by table preview and creation only
 	dump         func(io.Writer) error
 	references   []sqldb.Reference
+	graph        sqldb.SchemaGraph
 
 	document     func(id string) (bson.Raw, error)
 	writes       *[]string // records "op:args" for write calls
@@ -246,6 +247,11 @@ func (f fakeBackend) SQLDump(_ context.Context, _ string, w io.Writer, request s
 	}
 	_, _ = io.WriteString(w, "-- dump\n")
 	return f.err
+}
+
+func (f fakeBackend) SQLGraph(_ context.Context, _, schema string) (sqldb.SchemaGraph, error) {
+	f.record("sqlgraph:" + schema)
+	return f.graph, f.err
 }
 
 func (f fakeBackend) QueryJSON(request service.DocumentsRequest) (service.QueryJSON, error) {

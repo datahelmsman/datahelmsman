@@ -53,6 +53,22 @@ func checkRelations(t *testing.T, db *DB) {
 	if count != 2 {
 		t.Errorf("%s returned %d rows, want 2", statement, count)
 	}
+	graph, err := db.Graph(ctx, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	related := false
+	for _, info := range graph.Tables {
+		for _, key := range info.ForeignKeys {
+			related = related || (info.Table.Name == "orders" && key.RefTable == "customers")
+		}
+		if info.Table.View {
+			t.Errorf("view %s in the graph", info.Table.Name)
+		}
+	}
+	if !related || len(graph.Tables) < 4 {
+		t.Errorf("graph: %d tables, orders→customers found: %v", len(graph.Tables), related)
+	}
 	hostile, err := db.Read(ctx, "shop", "orders", ReadRequest{Match: []Match{{Column: "note", Value: "x' OR '1'='1"}}, Limit: 10})
 	if err != nil || hostile.Total != 0 {
 		t.Errorf("hostile value: total=%d err=%v", hostile.Total, err)

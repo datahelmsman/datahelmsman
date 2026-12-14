@@ -91,7 +91,7 @@ func (s *Server) sqlTree(w http.ResponseWriter, r *http.Request) {
 	for _, table := range tables {
 		nodes = append(nodes, ui.SQLTableNode{Name: table.Name, View: table.View, URL: s.sqlTableURL(conn, schema, table.Name)})
 	}
-	render(w, http.StatusOK, ui.SQLTree(nodes).Render())
+	render(w, http.StatusOK, ui.SQLTree(nodes, s.diagramURL(conn, schema)).Render())
 }
 
 // sqlView is the state of the table page, carried in the query string so
@@ -245,7 +245,7 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 		selection.Del("page")
 		snippetURL = withQuery(base+"/snippet", selection)
 	}
-	s.sqlPage(w, r, schema+"."+table, elem.Div(nil, ui.SQLTableHeader(schema, table, isView, tabs, drop, base+"/dump", exports, snippetURL), body))
+	s.sqlPage(w, r, schema+"."+table, elem.Div(nil, ui.SQLTableHeader(schema, table, isView, tabs, drop, base+"/dump", exports, snippetURL, withQuery(s.diagramURL(conn, schema), url.Values{"table": {table}})), body))
 }
 
 func (s *Server) isView(r *http.Request, conn, schema, table string) bool {

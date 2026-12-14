@@ -89,3 +89,24 @@ func TestSelectSQLWritesMatchValuesIntoTheText(t *testing.T) {
 	}
 	_ = rows.Close()
 }
+
+func TestGraphListsTablesWithForeignKeysButNoViews(t *testing.T) {
+	db, _ := openFixture(t, true)
+	graph, err := db.Graph(context.Background(), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, info := range graph.Tables {
+		names = append(names, info.Table.Name)
+		if info.Table.Name == "posts" && (len(info.ForeignKeys) != 1 || info.ForeignKeys[0].RefTable != "users") {
+			t.Errorf("posts foreign keys: %+v", info.ForeignKeys)
+		}
+	}
+	if len(names) != 3 || names[0] != "posts" || names[1] != "users" || names[2] != `we"ird` {
+		t.Errorf("tables = %v (the view must not appear)", names)
+	}
+	if _, err := db.Graph(context.Background(), "nope"); err == nil {
+		t.Error("unknown schema accepted")
+	}
+}

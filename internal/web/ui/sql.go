@@ -81,7 +81,7 @@ func SQLWorkspace(connName, kind string, links SQLNav, readOnly bool, schemas []
 }
 
 // SQLTree is the fragment listing the tables and views of one schema.
-func SQLTree(tables []SQLTableNode) elem.Node {
+func SQLTree(tables []SQLTableNode, diagramURL string) elem.Node {
 	if len(tables) == 0 {
 		return elem.Em(nil, elem.Text("no tables"))
 	}
@@ -92,6 +92,9 @@ func SQLTree(tables []SQLTableNode) elem.Node {
 			label += " (view)"
 		}
 		items = append(items, elem.Li(nil, swapLink(table.URL, elem.Text(label))))
+	}
+	if diagramURL != "" {
+		items = append([]elem.Node{elem.Li(attrs.Props{attrs.Class: "sql-tree-diagram"}, swapLink(diagramURL, elem.Text("▦ Diagram")))}, items...)
 	}
 	return elem.Ul(attrs.Props{attrs.Class: "sql-tree"}, items...)
 }
@@ -117,7 +120,7 @@ func swapLink(url string, children ...elem.Node) elem.Node {
 }
 
 // SQLTableHeader shows the table name and its Data | Structure | DDL tabs.
-func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, dumpURL string, exports []Link, snippetURL string) elem.Node {
+func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, dumpURL string, exports []Link, snippetURL, diagramURL string) elem.Node {
 	title := schema + "." + table
 	if view {
 		title += " (view)"
@@ -149,8 +152,18 @@ func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, 
 		}
 		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, links...))
 	}
-	if snippetURL != "" {
-		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, swapLink(snippetURL, elem.Text("</> Code"))))
+	if snippetURL != "" || diagramURL != "" {
+		var links []elem.Node
+		if snippetURL != "" {
+			links = append(links, swapLink(snippetURL, elem.Text("</> Code")))
+		}
+		if diagramURL != "" {
+			if len(links) > 0 {
+				links = append(links, elem.Text(" · "))
+			}
+			links = append(links, swapLink(diagramURL, elem.Text("▦ Diagram")))
+		}
+		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, links...))
 	}
 	if dropAction != "" {
 		kind := "table"
@@ -714,6 +727,63 @@ func SQLDatabasesView(rows []SQLDatabaseRow, createAction string) elem.Node {
 			elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "database name", attrs.Required: "true", "autocomplete": "off"}),
 			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Create")),
 		))
+	}
+	return elem.Div(nil, nodes...)
+}
+
+// SQLDiagram is the entity-relationship page of one schema.
+type SQLDiagram struct {
+	Schema string
+	// SVG is trusted markup produced by the erd package, which escapes every
+	// name it draws.
+	SVG                string
+	Tables, Relations  int
+	Skipped, Foreign   int
+	SVGURL, MermaidURL string
+	// Focus names the single table shown with its neighbours; AllURL leaves it.
+	Focus, AllURL string
+	// Others link to the diagrams of the other schemas.
+	Others []Link
+}
+
+// SQLDiagramView renders the diagram with its download links and notes.
+func SQLDiagramView(diagram SQLDiagram) elem.Node {
+	title := "Diagram of " + diagram.Schema
+	if diagram.Focus != "" {
+		title = "Diagram of " + diagram.Schema + "." + diagram.Focus + " and its neighbours"
+	}
+	info := strconv.Itoa(diagram.Tables) + " tables, " + strconv.Itoa(diagram.Relations) + " relations"
+	nodes := []elem.Node{
+		elem.H1(nil, elem.Text(title)),
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text(info+" · Click a table to open it · "),
+			elem.A(attrs.Props{attrs.Href: diagram.SVGURL}, elem.Text("Download SVG")), elem.Text(" · "),
+			elem.A(attrs.Props{attrs.Href: diagram.MermaidURL}, elem.Text("Download Mermaid"))),
+	}
+	if diagram.AllURL != "" {
+		nodes = append(nodes, elem.P(nil, swapLink(diagram.AllURL, elem.Text("← Show the whole schema"))))
+	}
+	if len(diagram.Others) > 0 {
+		links := []elem.Node{elem.Text("Other schemas: ")}
+		for index, link := range diagram.Others {
+			if index > 0 {
+				links = append(links, elem.Text(" · "))
+			}
+			links = append(links, swapLink(link.URL, elem.Text(link.Label)))
+		}
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Class: "hint"}, links...))
+	}
+	if diagram.Skipped > 0 {
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text(
+			"Only the first "+strconv.Itoa(diagram.Tables)+" tables are drawn; "+strconv.Itoa(diagram.Skipped)+" more are left out.")))
+	}
+	if diagram.Foreign > 0 {
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text(
+			strconv.Itoa(diagram.Foreign)+" foreign keys point into other schemas and are not drawn.")))
+	}
+	if diagram.Tables == 0 {
+		nodes = append(nodes, elem.P(nil, elem.Em(nil, elem.Text("This schema has no tables."))))
+	} else {
+		nodes = append(nodes, elem.Div(attrs.Props{attrs.Class: "erd-scroll"}, elem.Raw(diagram.SVG)))
 	}
 	return elem.Div(nil, nodes...)
 }
