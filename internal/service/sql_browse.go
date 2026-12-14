@@ -223,3 +223,12 @@ func (p *Pool) SQLVocabulary(ctx context.Context, conn string) (sqldb.Vocabulary
 	}
 	return db.Vocabulary(ctx)
 }
+
+// SQLImportCSV inserts the rows of a CSV file into a table.
+func (p *Pool) SQLImportCSV(ctx context.Context, conn, schema, table string, input io.Reader, options sqldb.ImportOptions) (sqldb.ImportResult, error) {
+	db, err := p.sqlDB(ctx, conn)
+	if err != nil {
+		return sqldb.ImportResult{}, err
+	}
+	return db.ImportCSV(ctx, schema, table, input, options)
+}

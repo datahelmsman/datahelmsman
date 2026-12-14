@@ -120,7 +120,7 @@ func swapLink(url string, children ...elem.Node) elem.Node {
 }
 
 // SQLTableHeader shows the table name and its Data | Structure | DDL tabs.
-func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, dumpURL string, exports []Link, snippetURL, diagramURL string) elem.Node {
+func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, dumpURL string, exports, tools []Link) elem.Node {
 	title := schema + "." + table
 	if view {
 		title += " (view)"
@@ -152,16 +152,13 @@ func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, 
 		}
 		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, links...))
 	}
-	if snippetURL != "" || diagramURL != "" {
+	if len(tools) > 0 {
 		var links []elem.Node
-		if snippetURL != "" {
-			links = append(links, swapLink(snippetURL, elem.Text("</> Code")))
-		}
-		if diagramURL != "" {
-			if len(links) > 0 {
+		for index, tool := range tools {
+			if index > 0 {
 				links = append(links, elem.Text(" · "))
 			}
-			links = append(links, swapLink(diagramURL, elem.Text("▦ Diagram")))
+			links = append(links, swapLink(tool.URL, elem.Text(tool.Label)))
 		}
 		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, links...))
 	}
@@ -864,4 +861,36 @@ func SQLConsoleLibrary(library ConsoleLibrary) elem.Node {
 		elem.Details(nil, history...),
 	)
 	return elem.Div(props, nodes...)
+}
+
+// SQLImportForm is the CSV import page of one table.
+func SQLImportForm(action, schema, table, backURL string) elem.Node {
+	check := func(name, label string, checked bool) elem.Node {
+		props := attrs.Props{attrs.Type: "checkbox", attrs.Name: name, attrs.Value: "on", attrs.ID: name}
+		if checked {
+			props[attrs.Checked] = "true"
+		}
+		return elem.Span(nil, elem.Input(props), elem.Label(attrs.Props{attrs.For: name}, elem.Text(label)))
+	}
+	form := elem.Form(attrs.Props{
+		attrs.Method: "post", attrs.Action: action, "enctype": "multipart/form-data", attrs.Class: "import-form",
+		htmx.HXPost: action, "hx-encoding": "multipart/form-data", htmx.HXTarget: "#import-result",
+	},
+		elem.Input(attrs.Props{attrs.Type: "file", attrs.Name: "file", "accept": ".csv,.tsv,.txt,text/csv", attrs.Required: "true"}),
+		elem.Select(attrs.Props{attrs.Name: "delimiter", attrs.Title: "Field separator"},
+			elem.Option(attrs.Props{attrs.Value: ","}, elem.Text("comma ,")),
+			elem.Option(attrs.Props{attrs.Value: ";"}, elem.Text("semicolon ;")),
+			elem.Option(attrs.Props{attrs.Value: "tab"}, elem.Text("tab"))),
+		check("empty_null", "Empty fields are NULL", true),
+		check("dry_run", "Dry run (check only, then roll back)", true),
+		elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Import")),
+	)
+	return elem.Div(nil,
+		elem.H1(nil, elem.Text("Import CSV into "+schema+"."+table)),
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("The first line must name columns of the table; columns the file leaves out take their defaults. "+
+			"Everything is inserted in one transaction: if one row is refused, nothing is imported. Start with a dry run.")),
+		form,
+		elem.Div(attrs.Props{attrs.ID: "import-result"}),
+		elem.P(nil, swapLink(backURL, elem.Text("← Back to the table"))),
+	)
 }

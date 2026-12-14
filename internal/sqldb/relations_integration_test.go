@@ -4,6 +4,8 @@ package sqldb
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 )
 
@@ -104,3 +106,45 @@ func TestMySQLExplain(t *testing.T) {
 }
 
 func TestMSSQLExplainIsRefused(t *testing.T) { checkExplain(t, openMS(t, false), false) }
+
+func checkImport(t *testing.T, db *DB) {
+	t.Helper()
+	ctx := context.Background()
+	cleanup := func() { _, _ = db.sql.ExecContext(ctx, "DELETE FROM shop.orders WHERE number >= 900") }
+	cleanup()
+	t.Cleanup(cleanup)
+	count := func() int {
+		var n int
+		if err := db.sql.QueryRowContext(ctx, "SELECT COUNT(*) FROM shop.orders WHERE number >= 900").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	file := "customer_id,number,total,note\n1,900,12.50,first\n1,901,3,\n2,902,0.99,\"a,b\"\n"
+	dry, err := db.ImportCSV(ctx, "shop", "orders", strings.NewReader(file), ImportOptions{EmptyAsNull: true, DryRun: true})
+	if err != nil || dry.Rows != 3 || count() != 0 {
+		t.Fatalf("dry run: %+v %v count=%d", dry, err, count())
+	}
+	result, err := db.ImportCSV(ctx, "shop", "orders", strings.NewReader(file), ImportOptions{EmptyAsNull: true})
+	if err != nil || result.Rows != 3 || count() != 3 {
+		t.Fatalf("import: %+v %v count=%d", result, err, count())
+	}
+	// The same keys again: the server refuses, and nothing from this file stays.
+	if _, err := db.ImportCSV(ctx, "shop", "orders", strings.NewReader("customer_id,number,total\n1,903,1\n1,900,1\n"), ImportOptions{}); !errors.Is(err, ErrBadValue) {
+		t.Errorf("duplicate key: %v", err)
+	}
+	if count() != 3 {
+		t.Errorf("a failed import left rows: %d", count())
+	}
+	if _, err := db.ImportCSV(ctx, "shop", "orders", strings.NewReader("customer_id,number,total\n1,904,not-a-number\n"), ImportOptions{}); !errors.Is(err, ErrBadValue) {
+		t.Errorf("bad number: %v", err)
+	}
+}
+
+func TestPostgresImport(t *testing.T) { checkImport(t, openPG(t, false)) }
+
+func TestMySQLImport(t *testing.T) {
+	eachMySQL(t, func(t *testing.T, kind, uri string) { checkImport(t, openMy(t, kind, uri, false)) })
+}
+
+func TestMSSQLImport(t *testing.T) { checkImport(t, openMS(t, false)) }

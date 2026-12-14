@@ -466,6 +466,14 @@ column names and, after `table.`, that table's columns.
 never uses `ANALYZE`, so the query is not executed. SQL Server needs a session
 setting around the statement and is not supported.
 
+**CSV import.** "Import CSV" on an editable table (primary key, not a view,
+connection not read-only) uploads a file of up to 64 MB. The header row maps to
+columns by name (exact, then case-insensitive); the delimiter is `,`, `;` or
+tab; empty fields can become NULL. Everything runs in one transaction with a
+prepared insert, so a bad row rolls the whole file back and the error names the
+line. "Dry run" rolls back at the end and only reports the row count. At most
+200,000 rows per import.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

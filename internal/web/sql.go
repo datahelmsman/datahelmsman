@@ -239,13 +239,17 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 			exports = append(exports, ui.Link{Label: label, URL: base + "/export?" + next.Encode()})
 		}
 	}
-	snippetURL := ""
+	var tools []ui.Link
 	if view.tab == "data" {
 		selection := view.values()
 		selection.Del("page")
-		snippetURL = withQuery(base+"/snippet", selection)
+		tools = append(tools, ui.Link{Label: "</> Code", URL: withQuery(base+"/snippet", selection)})
 	}
-	s.sqlPage(w, r, schema+"."+table, elem.Div(nil, ui.SQLTableHeader(schema, table, isView, tabs, drop, base+"/dump", exports, snippetURL, withQuery(s.diagramURL(conn, schema), url.Values{"table": {table}})), body))
+	tools = append(tools, ui.Link{Label: "▦ Diagram", URL: withQuery(s.diagramURL(conn, schema), url.Values{"table": {table}})})
+	if !isView && !s.sqlConnReadOnly(r, conn) {
+		tools = append(tools, ui.Link{Label: "⇪ Import CSV", URL: base + "/import"})
+	}
+	s.sqlPage(w, r, schema+"."+table, elem.Div(nil, ui.SQLTableHeader(schema, table, isView, tabs, drop, base+"/dump", exports, tools), body))
 }
 
 func (s *Server) isView(r *http.Request, conn, schema, table string) bool {

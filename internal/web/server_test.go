@@ -289,6 +289,15 @@ func (f fakeBackend) SQLExportQuery(_ context.Context, _, text, format string, w
 	return err
 }
 
+func (f fakeBackend) SQLImportCSV(_ context.Context, _, schema, table string, input io.Reader, options sqldb.ImportOptions) (sqldb.ImportResult, error) {
+	data, _ := io.ReadAll(input)
+	f.record(fmt.Sprintf("sqlimport:%s.%s:%+v:%q", schema, table, options, data))
+	if f.err != nil {
+		return sqldb.ImportResult{}, f.err
+	}
+	return sqldb.ImportResult{Rows: 2, DryRun: options.DryRun}, nil
+}
+
 func (f fakeBackend) SQLExport(_ context.Context, _, schema, table string, request sqldb.ReadRequest, format string, w io.Writer) error {
 	f.record(fmt.Sprintf("sqlexport:%s.%s:%s:%+v", schema, table, format, request))
 	if f.err != nil {

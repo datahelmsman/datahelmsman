@@ -44,6 +44,7 @@ type Backend interface {
 	SQLDump(ctx context.Context, conn string, w io.Writer, request sqldb.DumpRequest) error
 	SQLReferencedBy(ctx context.Context, conn, schema, table string) ([]sqldb.Reference, error)
 	SQLExportQuery(ctx context.Context, conn, text, format string, w io.Writer) error
+	SQLImportCSV(ctx context.Context, conn, schema, table string, input io.Reader, options sqldb.ImportOptions) (sqldb.ImportResult, error)
 	SQLExport(ctx context.Context, conn, schema, table string, request sqldb.ReadRequest, format string, w io.Writer) error
 	SQLPreviewTable(ctx context.Context, conn string, spec sqldb.TableSpec) (string, error)
 	SQLCreateTable(ctx context.Context, conn string, spec sqldb.TableSpec) (string, error)
@@ -223,6 +224,8 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/sql/{schema}/{table}/dump", server.sqlDump)
 	route("GET /c/{conn}/sql/{schema}/{table}/export", server.sqlExport)
 	route("GET /c/{conn}/sql/{schema}/{table}/snippet", server.sqlSnippet)
+	route("GET /c/{conn}/sql/{schema}/{table}/import", server.sqlImportForm)
+	route("POST /c/{conn}/sql/{schema}/{table}/import", server.writable(server.sqlImport))
 	route("POST /c/{conn}/console", server.sqlConsoleRun)
 	route("POST /c/{conn}/console/export", server.sqlConsoleExport)
 	route("GET /c/{conn}/console/words", server.sqlWords)
