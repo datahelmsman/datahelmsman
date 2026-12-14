@@ -44,7 +44,8 @@ func (s *Server) sqlConsoleRun(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.sqlFail(w, r, err, conn)
 	default:
-		render(w, http.StatusOK, ui.SQLConsoleResults(consoleViews(result)).Render())
+		node := ui.SQLConsoleResults(consoleViews(result), s.consoleURL(conn)+"/export")
+		render(w, http.StatusOK, ui.InjectCSRF(node, s.sessions.get(w, r).CSRF).Render())
 	}
 }
 

@@ -117,7 +117,7 @@ func swapLink(url string, children ...elem.Node) elem.Node {
 }
 
 // SQLTableHeader shows the table name and its Data | Structure | DDL tabs.
-func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, dumpURL string) elem.Node {
+func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, dumpURL string, exports []Link) elem.Node {
 	title := schema + "." + table
 	if view {
 		title += " (view)"
@@ -138,6 +138,16 @@ func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, 
 			elem.A(attrs.Props{attrs.Href: dumpURL}, elem.Text("structure + data")), elem.Text(" · "),
 			elem.A(attrs.Props{attrs.Href: dumpURL + "?mode=schema"}, elem.Text("structure")), elem.Text(" · "),
 			elem.A(attrs.Props{attrs.Href: dumpURL + "?mode=data"}, elem.Text("data"))))
+	}
+	if len(exports) > 0 {
+		links := []elem.Node{elem.Text("Export rows: ")}
+		for index, link := range exports {
+			if index > 0 {
+				links = append(links, elem.Text(" · "))
+			}
+			links = append(links, elem.A(attrs.Props{attrs.Href: link.URL}, elem.Text(link.Label)))
+		}
+		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump"}, links...))
 	}
 	if dropAction != "" {
 		kind := "table"
@@ -474,7 +484,7 @@ type SQLStatementResult struct {
 }
 
 // SQLConsoleResults renders the outcome of a run.
-func SQLConsoleResults(results []SQLStatementResult) elem.Node {
+func SQLConsoleResults(results []SQLStatementResult, exportAction string) elem.Node {
 	items := make([]elem.Node, 0, len(results))
 	for _, result := range results {
 		card := []elem.Node{elem.Pre(attrs.Props{attrs.Class: "sql-statement"}, elem.Code(nil, elem.Text(result.Text)))}
@@ -508,6 +518,12 @@ func SQLConsoleResults(results []SQLStatementResult) elem.Node {
 			if result.Truncated {
 				card = append(card, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Only the first rows are shown.")))
 			}
+			card = append(card, elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: exportAction, attrs.Class: "sql-dump", "hx-boost": "false"},
+				elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "sql", attrs.Value: result.Text}),
+				elem.Text("Export all rows: "),
+				elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "format", attrs.Value: "csv"}, elem.Text("CSV")),
+				elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "format", attrs.Value: "json"}, elem.Text("JSON")),
+				elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "format", attrs.Value: "jsonl"}, elem.Text("JSON lines"))))
 		}
 		items = append(items, elem.Div(attrs.Props{attrs.Class: "sql-result"}, card...))
 	}

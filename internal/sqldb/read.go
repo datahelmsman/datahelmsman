@@ -65,27 +65,13 @@ func (d *DB) Read(ctx context.Context, schema, table string, request ReadRequest
 	if err != nil {
 		return Result{}, err
 	}
-	opts := d.dialect.CheckOptions()
-	if err := sqlcheck.Fragment(request.Where, opts, false); err != nil {
-		return Result{Columns: info.Columns}, fmt.Errorf("%w: where: %w", ErrBadFilter, err)
-	}
-	if err := sqlcheck.Fragment(request.OrderBy, opts, true); err != nil {
-		return Result{Columns: info.Columns}, fmt.Errorf("%w: order by: %w", ErrBadFilter, err)
+	where, order, err := d.clauses(info, request)
+	if err != nil {
+		return Result{Columns: info.Columns}, err
 	}
 	limit := min(max(request.Limit, 1), MaxPageSize)
 	offset := max(request.Offset, 0)
 	from := d.dialect.QuoteTable(schema, table)
-	where := ""
-	if strings.TrimSpace(request.Where) != "" {
-		where = " WHERE (" + request.Where + ")"
-	}
-	order := strings.TrimSpace(request.OrderBy)
-	if order == "" {
-		order = d.sortClause(info, request.Sort)
-	}
-	if order != "" {
-		order = " ORDER BY " + order
-	}
 
 	var result Result
 	result.Columns = info.Columns
@@ -103,6 +89,29 @@ func (d *DB) Read(ctx context.Context, schema, table string, request ReadRequest
 		return err
 	})
 	return result, err
+}
+
+// clauses validates the user's filter fragments and returns the WHERE and
+// ORDER BY clauses (with their keywords, or empty).
+func (d *DB) clauses(info TableInfo, request ReadRequest) (where, order string, err error) {
+	opts := d.dialect.CheckOptions()
+	if err := sqlcheck.Fragment(request.Where, opts, false); err != nil {
+		return "", "", fmt.Errorf("%w: where: %w", ErrBadFilter, err)
+	}
+	if err := sqlcheck.Fragment(request.OrderBy, opts, true); err != nil {
+		return "", "", fmt.Errorf("%w: order by: %w", ErrBadFilter, err)
+	}
+	if strings.TrimSpace(request.Where) != "" {
+		where = " WHERE (" + request.Where + ")"
+	}
+	order = strings.TrimSpace(request.OrderBy)
+	if order == "" {
+		order = d.sortClause(info, request.Sort)
+	}
+	if order != "" {
+		order = " ORDER BY " + order
+	}
+	return where, order, nil
 }
 
 // filterError marks server errors from user supplied fragments as filter

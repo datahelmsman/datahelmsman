@@ -247,6 +247,24 @@ func (f fakeBackend) SQLDump(_ context.Context, _ string, w io.Writer, request s
 	return f.err
 }
 
+func (f fakeBackend) SQLExportQuery(_ context.Context, _, text, format string, w io.Writer) error {
+	f.record(fmt.Sprintf("sqlexportquery:%s:%s", format, text))
+	if f.err != nil {
+		return f.err
+	}
+	_, err := io.WriteString(w, "a\n1\n")
+	return err
+}
+
+func (f fakeBackend) SQLExport(_ context.Context, _, schema, table string, request sqldb.ReadRequest, format string, w io.Writer) error {
+	f.record(fmt.Sprintf("sqlexport:%s.%s:%s:%+v", schema, table, format, request))
+	if f.err != nil {
+		return f.err
+	}
+	_, err := io.WriteString(w, "id\n1\n")
+	return err
+}
+
 func (f fakeBackend) SQLColumnTypes(context.Context, string) ([]string, error) {
 	return []string{"integer", "text"}, f.err
 }

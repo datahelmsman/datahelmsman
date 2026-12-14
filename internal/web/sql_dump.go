@@ -14,9 +14,11 @@ import (
 
 var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
-func fileName(parts ...string) string {
+func fileName(parts ...string) string { return safeName(parts...) + ".sql" }
+
+func safeName(parts ...string) string {
 	name := unsafeFileChars.ReplaceAllString(strings.Join(parts, "-"), "_")
-	return strings.Trim(name, "._-") + ".sql"
+	return strings.Trim(name, "._-")
 }
 
 // headerWriter sends the download headers with the first byte, so an error

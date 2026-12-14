@@ -42,6 +42,8 @@ type Backend interface {
 	SQLConsole(ctx context.Context, conn string, request sqldb.ConsoleRequest) (sqldb.ConsoleResult, error)
 	SQLColumnTypes(ctx context.Context, conn string) ([]string, error)
 	SQLDump(ctx context.Context, conn string, w io.Writer, request sqldb.DumpRequest) error
+	SQLExportQuery(ctx context.Context, conn, text, format string, w io.Writer) error
+	SQLExport(ctx context.Context, conn, schema, table string, request sqldb.ReadRequest, format string, w io.Writer) error
 	SQLPreviewTable(ctx context.Context, conn string, spec sqldb.TableSpec) (string, error)
 	SQLCreateTable(ctx context.Context, conn string, spec sqldb.TableSpec) (string, error)
 	SQLDropTable(ctx context.Context, conn, schema, table string) error
@@ -204,7 +206,9 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/console", server.sqlConsolePage)
 	route("GET /c/{conn}/dump", server.sqlDump)
 	route("GET /c/{conn}/sql/{schema}/{table}/dump", server.sqlDump)
+	route("GET /c/{conn}/sql/{schema}/{table}/export", server.sqlExport)
 	route("POST /c/{conn}/console", server.sqlConsoleRun)
+	route("POST /c/{conn}/console/export", server.sqlConsoleExport)
 	route("GET /c/{conn}/sql/{schema}/{table}", server.sqlTable)
 	route("GET /c/{conn}/sql/{schema}/{table}/new", server.sqlNewForm)
 	route("POST /c/{conn}/sql/{schema}/{table}/rows", server.writable(server.sqlInsert))

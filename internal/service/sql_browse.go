@@ -168,3 +168,21 @@ func (p *Pool) SQLDump(ctx context.Context, conn string, w io.Writer, request sq
 	}
 	return db.Dump(ctx, w, request)
 }
+
+// SQLExport streams the rows a table request selects in one export format.
+func (p *Pool) SQLExport(ctx context.Context, conn, schema, table string, request sqldb.ReadRequest, format string, w io.Writer) error {
+	db, err := p.sqlDB(ctx, conn)
+	if err != nil {
+		return err
+	}
+	return db.Export(ctx, schema, table, request, format, w)
+}
+
+// SQLExportQuery streams the result of one read-only statement.
+func (p *Pool) SQLExportQuery(ctx context.Context, conn, text, format string, w io.Writer) error {
+	db, err := p.sqlDB(ctx, conn)
+	if err != nil {
+		return err
+	}
+	return db.ExportQuery(ctx, text, format, w)
+}

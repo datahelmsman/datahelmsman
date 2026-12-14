@@ -201,7 +201,24 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 	if !s.sqlConnReadOnly(r, conn) && !s.opts.NoDelete {
 		drop = base
 	}
-	s.sqlPage(w, r, schema+"."+table, elem.Div(nil, ui.SQLTableHeader(schema, table, isView, tabs, drop, base+"/dump"), body))
+	var exports []ui.Link
+	if view.tab == "data" {
+		selection := url.Values{}
+		for _, key := range []string{"where", "order", "sort", "dir"} {
+			if value := r.URL.Query().Get(key); value != "" {
+				selection.Set(key, value)
+			}
+		}
+		for _, format := range sqldb.ExportFormats {
+			next := url.Values{"format": {format}}
+			for key, list := range selection {
+				next[key] = list
+			}
+			label := map[string]string{"csv": "CSV", "json": "JSON", "jsonl": "JSON lines", "sql": "INSERTs"}[format]
+			exports = append(exports, ui.Link{Label: label, URL: base + "/export?" + next.Encode()})
+		}
+	}
+	s.sqlPage(w, r, schema+"."+table, elem.Div(nil, ui.SQLTableHeader(schema, table, isView, tabs, drop, base+"/dump", exports), body))
 }
 
 func (s *Server) isView(r *http.Request, conn, schema, table string) bool {
