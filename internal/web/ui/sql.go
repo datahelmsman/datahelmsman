@@ -27,12 +27,18 @@ type SQLTableNode struct {
 // SQLNav holds the explorer's entry links; empty URLs are left out.
 type SQLNav struct {
 	ConsoleURL, NewTableURL, DatabasesURL string
+	// SearchURL is the name search (a GET form in the explorer).
+	SearchURL string
 	// DumpURL downloads the whole database (a plain link, not an htmx swap).
 	DumpURL string
 }
 
 func (n SQLNav) render() elem.Node {
 	items := []elem.Node{}
+	if n.SearchURL != "" {
+		items = append(items, elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: n.SearchURL, htmx.HXGet: n.SearchURL, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true", attrs.Class: "sql-search"},
+			elem.Input(attrs.Props{attrs.Type: "search", attrs.Name: "q", attrs.Placeholder: "Search tables, columns…", "aria-label": "Search names", "maxlength": "100"})))
+	}
 	for _, entry := range []struct{ label, url string }{
 		{"▶ Console", n.ConsoleURL}, {"+ New table", n.NewTableURL}, {"Databases", n.DatabasesURL},
 	} {
@@ -893,4 +899,49 @@ func SQLImportForm(action, schema, table, backURL string) elem.Node {
 		elem.Div(attrs.Props{attrs.ID: "import-result"}),
 		elem.P(nil, swapLink(backURL, elem.Text("← Back to the table"))),
 	)
+}
+
+// SQLSearchHit is one table or column found by the name search.
+type SQLSearchHit struct {
+	Schema, Table, Column, URL string
+	View                       bool
+}
+
+// SQLSearchView lists the hits of a name search, each linking to its table.
+func SQLSearchView(action, query string, hits []SQLSearchHit, truncated bool) elem.Node {
+	nodes := []elem.Node{
+		elem.H1(nil, elem.Text("Search")),
+		elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: action, htmx.HXGet: action, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true"},
+			elem.Input(attrs.Props{attrs.Type: "search", attrs.Name: "q", attrs.Value: query, attrs.Placeholder: "Part of a table or column name", "maxlength": "100", "autofocus": "true"}),
+			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Search"))),
+	}
+	if query == "" {
+		return elem.Div(nil, nodes...)
+	}
+	if len(hits) == 0 {
+		return elem.Div(nil, append(nodes, elem.P(nil, elem.Text("No table or column name contains “"+query+"”.")))...)
+	}
+	rows := make([]elem.Node, 0, len(hits))
+	for _, hit := range hits {
+		kind := "table"
+		if hit.View {
+			kind = "view"
+		}
+		name := hit.Table
+		if hit.Column != "" {
+			name += "." + hit.Column
+			kind = "column"
+		}
+		rows = append(rows, elem.Tr(nil,
+			elem.Td(nil, swapLink(hit.URL, elem.Text(name))),
+			elem.Td(nil, elem.Text(hit.Schema)),
+			elem.Td(nil, elem.Text(kind))))
+	}
+	nodes = append(nodes, elem.Table(attrs.Props{attrs.Class: "grid"},
+		elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Name")), elem.Th(nil, elem.Text("Schema")), elem.Th(nil, elem.Text("Kind")))),
+		elem.TBody(nil, rows...)))
+	if truncated {
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("More matches exist; refine the search.")))
+	}
+	return elem.Div(nil, nodes...)
 }

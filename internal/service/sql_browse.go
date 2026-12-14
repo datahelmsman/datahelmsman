@@ -215,6 +215,15 @@ func (p *Pool) SQLGraph(ctx context.Context, conn, schema string) (sqldb.SchemaG
 	return db.Graph(ctx, schema)
 }
 
+// SQLSearch finds tables and columns by name.
+func (p *Pool) SQLSearch(ctx context.Context, conn, query string) (sqldb.SearchResult, error) {
+	db, err := p.sqlDB(ctx, conn)
+	if err != nil {
+		return sqldb.SearchResult{}, err
+	}
+	return db.Search(ctx, query)
+}
+
 // SQLVocabulary returns table and column names for console completion.
 func (p *Pool) SQLVocabulary(ctx context.Context, conn string) (sqldb.Vocabulary, error) {
 	db, err := p.sqlDB(ctx, conn)

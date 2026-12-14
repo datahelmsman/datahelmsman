@@ -64,6 +64,7 @@ type Backend interface {
 	Databases(ctx context.Context, conn string) ([]string, error)
 	Collections(ctx context.Context, conn, database string) ([]string, error)
 	SQLVocabulary(ctx context.Context, conn string) (sqldb.Vocabulary, error)
+	SQLSearch(ctx context.Context, conn, query string) (sqldb.SearchResult, error)
 	ScriptsAvailable() bool
 	RecordConsoleRun(pr service.Principal, conn, sql string) error
 	ConsoleHistory(pr service.Principal, conn string) ([]service.ScriptView, error)
@@ -229,6 +230,7 @@ func New(backend Backend, opts Options) http.Handler {
 	route("POST /c/{conn}/console", server.sqlConsoleRun)
 	route("POST /c/{conn}/console/export", server.sqlConsoleExport)
 	route("GET /c/{conn}/console/words", server.sqlWords)
+	route("GET /c/{conn}/search", server.sqlSearch)
 	route("POST /c/{conn}/console/scripts", server.sqlSaveScript)
 	route("DELETE /c/{conn}/console/scripts/{id}", server.sqlDeleteScript)
 	route("DELETE /c/{conn}/console/history", server.sqlClearHistory)

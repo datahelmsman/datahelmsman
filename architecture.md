@@ -474,6 +474,11 @@ prepared insert, so a bad row rolls the whole file back and the error names the
 line. "Dry run" rolls back at the end and only reports the row count. At most
 200,000 rows per import.
 
+**Name search.** The search box in the explorer finds tables, views and columns
+whose name contains the text (case-insensitive, at most 200 hits, at most 2000
+tables walked). It reads the catalogue only, never table data; each hit links
+to its table.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

@@ -615,6 +615,13 @@ type scriptBook struct {
 	saved   []service.ScriptView
 }
 
+func (f fakeBackend) SQLSearch(_ context.Context, _, query string) (sqldb.SearchResult, error) {
+	if query == "" {
+		return sqldb.SearchResult{}, f.err
+	}
+	return sqldb.SearchResult{Hits: []sqldb.Hit{{Schema: "main", Table: "users"}, {Schema: "main", Table: "users", Column: "name"}}}, f.err
+}
+
 func (f fakeBackend) SQLVocabulary(context.Context, string) (sqldb.Vocabulary, error) {
 	return sqldb.Vocabulary{Tables: []string{"users"}, Columns: map[string][]string{"users": {"id", "name"}}}, f.err
 }
