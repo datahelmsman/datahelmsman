@@ -1010,3 +1010,103 @@ func SQLDiffView(form SQLDiffForm) elem.Node {
 	}
 	return elem.Div(nil, nodes...)
 }
+
+// SQLBulkCell is one cell of the page editor.
+type SQLBulkCell struct {
+	Name, Value string
+	Null        bool
+	Nullable    bool
+	// ReadOnly cells (keys, binary or multi-line values) are shown as text.
+	ReadOnly bool
+}
+
+// SQLBulkRow is one row of the page editor; Key is in primary key order.
+type SQLBulkRow struct {
+	Key      []SQLBulkKey
+	Cells    []SQLBulkCell
+	NoDelete bool
+}
+
+// SQLBulkKey is one primary key column of a row.
+type SQLBulkKey struct{ Column, Value string }
+
+// SQLBulkForm edits many rows of the current page and saves them together.
+type SQLBulkForm struct {
+	Heading, Action, Ret, BackURL string
+	Columns                       []string
+	Rows                          []SQLBulkRow
+	AllowDelete                   bool
+}
+
+// SQLBulkFormView renders the page editor. Field names are k<row>:<column>
+// (key), v (value), z (set NULL), o (value as loaded), p (was NULL as loaded)
+// and x<row> (delete).
+func SQLBulkFormView(form SQLBulkForm) elem.Node {
+	head := []elem.Node{}
+	if form.AllowDelete {
+		head = append(head, elem.Th(nil, elem.Text("Delete")))
+	}
+	for _, name := range form.Columns {
+		head = append(head, elem.Th(nil, elem.Text(name)))
+	}
+	rows := make([]elem.Node, 0, len(form.Rows))
+	for index, row := range form.Rows {
+		n := strconv.Itoa(index)
+		cells := []elem.Node{}
+		if form.AllowDelete {
+			if len(row.Key) == 0 {
+				cells = append(cells, elem.Td(nil))
+			} else {
+				cells = append(cells, elem.Td(nil, elem.Input(attrs.Props{attrs.Type: "checkbox", attrs.Name: "x" + n, attrs.Value: "on", "aria-label": "Delete row " + n})))
+			}
+		}
+		hidden := make([]elem.Node, 0, len(row.Key))
+		for _, key := range row.Key {
+			hidden = append(hidden, elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "k" + n + ":" + key.Column, attrs.Value: key.Value}))
+		}
+		for position, cell := range row.Cells {
+			var content []elem.Node
+			switch {
+			case cell.ReadOnly:
+				text := cell.Value
+				if cell.Null {
+					text = "NULL"
+				}
+				content = append(content, elem.Text(text))
+			default:
+				input := attrs.Props{attrs.Type: "text", attrs.Name: "v" + n + ":" + cell.Name, attrs.Value: cell.Value, "aria-label": cell.Name + " of row " + n}
+				if cell.Null {
+					input[attrs.Placeholder] = "NULL"
+				}
+				content = append(content,
+					elem.Input(input),
+					elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "o" + n + ":" + cell.Name, attrs.Value: cell.Value}))
+				if cell.Null {
+					content = append(content, elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "p" + n + ":" + cell.Name, attrs.Value: "1"}))
+				}
+				if cell.Nullable {
+					check := attrs.Props{attrs.Type: "checkbox", attrs.Name: "z" + n + ":" + cell.Name, attrs.Value: "on", attrs.Title: "Set NULL"}
+					if cell.Null {
+						check[attrs.Checked] = "true"
+					}
+					content = append(content, elem.Input(check), elem.Small(nil, elem.Text("NULL")))
+				}
+			}
+			if position == 0 {
+				content = append(content, hidden...)
+			}
+			cells = append(cells, elem.Td(nil, content...))
+		}
+		rows = append(rows, elem.Tr(nil, cells...))
+	}
+	return elem.Div(nil,
+		elem.H1(nil, elem.Text(form.Heading)),
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Change values, tick NULL or Delete, then save. All changes are applied together or not at all. Primary keys, binary and multi-line values are not editable here.")),
+		elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: form.Action, htmx.HXPost: form.Action, htmx.HXTarget: "#sql-main", attrs.Class: "sql-bulk"},
+			elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "ret", attrs.Value: form.Ret}),
+			elem.Div(attrs.Props{attrs.Class: "grid-wrap"},
+				elem.Table(attrs.Props{attrs.Class: "grid"}, elem.THead(nil, elem.Tr(nil, head...)), elem.TBody(nil, rows...))),
+			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save all changes")), elem.Text(" "),
+			swapLink(form.BackURL, elem.Text("Cancel"))),
+	)
+}

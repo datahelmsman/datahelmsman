@@ -246,6 +246,9 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 		tools = append(tools, ui.Link{Label: "</> Code", URL: withQuery(base+"/snippet", selection)})
 	}
 	tools = append(tools, ui.Link{Label: "▦ Diagram", URL: withQuery(s.diagramURL(conn, schema), url.Values{"table": {table}})})
+	if !isView && view.tab == "data" && !s.sqlConnReadOnly(r, conn) {
+		tools = append(tools, ui.Link{Label: "✎ Edit page", URL: withQuery(base+"/bulk", view.values())})
+	}
 	if !isView && !s.sqlConnReadOnly(r, conn) {
 		tools = append(tools, ui.Link{Label: "⇪ Import CSV", URL: base + "/import"})
 	}

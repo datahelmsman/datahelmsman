@@ -488,6 +488,16 @@ compared as text, so two engines report notation differences. It is a report;
 no migration script is generated. Schemas beyond the diagram limit (120 tables)
 are cut, and the page says so.
 
+**Edit page.** "Edit page" turns the current page of an editable table into one
+form: every plain value is an input, with a NULL box and a Delete box per row.
+Saving sends only the changed cells, together with the values the page was
+loaded with, and `DB.ApplyChanges` runs all updates and deletes in one
+transaction. Each updated row is locked and its changed columns are compared
+with the loaded values (otherwise `ErrConflict`), so one stale or invalid row
+undoes the whole batch; the error names the failing change. Keys, binary,
+multi-line and long values are not editable there (use the record form). At
+most 500 rows; with `DATACRAFT_NO_DELETE` the Delete boxes are ignored.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

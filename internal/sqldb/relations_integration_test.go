@@ -148,3 +148,76 @@ func TestMySQLImport(t *testing.T) {
 }
 
 func TestMSSQLImport(t *testing.T) { checkImport(t, openMS(t, false)) }
+
+func checkBatch(t *testing.T, db *DB) {
+	t.Helper()
+	ctx := context.Background()
+	cleanup := func() { _, _ = db.sql.ExecContext(ctx, "DELETE FROM shop.orders WHERE number >= 910") }
+	cleanup()
+	t.Cleanup(cleanup)
+	file := "customer_id,number,total,note\n1,910,1,a\n1,911,2,b\n1,912,3,c\n"
+	if _, err := db.ImportCSV(ctx, "shop", "orders", strings.NewReader(file), ImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	read := func() map[string]string {
+		result, err := db.Read(ctx, "shop", "orders", ReadRequest{Where: "number >= 910", Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		notes := map[string]string{}
+		var number, note int
+		for index, column := range result.Columns {
+			switch column.Name {
+			case "number":
+				number = index
+			case "note":
+				note = index
+			}
+		}
+		for _, row := range result.Rows {
+			notes[row[number].Text] = row[note].Text
+		}
+		return notes
+	}
+	result, _ := db.Read(ctx, "shop", "orders", ReadRequest{Where: "number >= 910", Limit: 10, OrderBy: "number"})
+	var pk []string
+	for _, column := range result.Columns {
+		if column.PK > 0 {
+			pk = append(pk, column.Name)
+		}
+	}
+	keyOf := func(row int) map[string]string {
+		key := map[string]string{}
+		for index, name := range pk {
+			key[name] = result.Keys[row][index]
+		}
+		return key
+	}
+	note := func(row int, from, to string) RowChange {
+		return RowChange{Key: keyOf(row), Values: map[string]FieldValue{"note": {Text: to}}, Original: map[string]FieldValue{"note": {Text: from}}}
+	}
+	// A conflict in the second change undoes the first.
+	err := db.ApplyChanges(ctx, "shop", "orders", []RowChange{note(0, "a", "A"), note(1, "stale", "B")})
+	if !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale original: %v", err)
+	}
+	if got := read(); got["910"] != "a" {
+		t.Errorf("a failed batch left changes: %v", got)
+	}
+	err = db.ApplyChanges(ctx, "shop", "orders", []RowChange{note(0, "a", "A"), {Key: keyOf(1), Delete: true}, note(2, "c", "C")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := read()
+	if _, deleted := got["911"]; deleted || got["910"] != "A" || got["912"] != "C" {
+		t.Errorf("after commit: %v", got)
+	}
+}
+
+func TestPostgresBatch(t *testing.T) { checkBatch(t, openPG(t, false)) }
+
+func TestMySQLBatch(t *testing.T) {
+	eachMySQL(t, func(t *testing.T, kind, uri string) { checkBatch(t, openMy(t, kind, uri, false)) })
+}
+
+func TestMSSQLBatch(t *testing.T) { checkBatch(t, openMS(t, false)) }

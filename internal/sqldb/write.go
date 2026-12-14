@@ -289,26 +289,22 @@ func (d *DB) Update(ctx context.Context, schema, table string, key map[string]st
 	return nil
 }
 
-// checkRevision locks the row and compares its current revision. An empty
-// revision skips the check.
-func (d *DB) checkRevision(ctx context.Context, tx *sql.Tx, info TableInfo, key map[string]string, revision string) error {
+// lockRow reads the row with the given key, locking it where the engine can.
+func (d *DB) lockRow(ctx context.Context, tx *sql.Tx, info TableInfo, key map[string]string) ([]any, error) {
 	condition, args, err := d.keyCondition(info, key, 1)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, d.lockedSelect(info, condition), args...)
 	if err != nil {
-		return fmt.Errorf("lock row: %w", err)
+		return nil, fmt.Errorf("lock row: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return err
+			return nil, err
 		}
-		return fmt.Errorf("%w: row", ErrNotFound)
-	}
-	if revision == "" {
-		return nil
+		return nil, fmt.Errorf("%w: row", ErrNotFound)
 	}
 	values := make([]any, len(info.Columns))
 	pointers := make([]any, len(values))
@@ -316,9 +312,19 @@ func (d *DB) checkRevision(ctx context.Context, tx *sql.Tx, info TableInfo, key 
 		pointers[index] = &values[index]
 	}
 	if err := rows.Scan(pointers...); err != nil {
-		return fmt.Errorf("scan row: %w", err)
+		return nil, fmt.Errorf("scan row: %w", err)
 	}
-	if revisionOf(values) != revision {
+	return values, nil
+}
+
+// checkRevision locks the row and compares its current revision. An empty
+// revision skips the check.
+func (d *DB) checkRevision(ctx context.Context, tx *sql.Tx, info TableInfo, key map[string]string, revision string) error {
+	values, err := d.lockRow(ctx, tx, info, key)
+	if err != nil {
+		return err
+	}
+	if revision != "" && revisionOf(values) != revision {
 		return ErrConflict
 	}
 	return nil

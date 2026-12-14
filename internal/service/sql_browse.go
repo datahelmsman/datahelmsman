@@ -79,6 +79,15 @@ func (p *Pool) SQLUpdate(ctx context.Context, conn, schema, table string, key ma
 	return db.Update(ctx, schema, table, key, revision, values)
 }
 
+// SQLApplyChanges runs a batch of updates and deletes in one transaction.
+func (p *Pool) SQLApplyChanges(ctx context.Context, conn, schema, table string, changes []sqldb.RowChange) error {
+	db, err := p.sqlDB(ctx, conn)
+	if err != nil {
+		return err
+	}
+	return db.ApplyChanges(ctx, schema, table, changes)
+}
+
 // SQLDelete removes a record.
 func (p *Pool) SQLDelete(ctx context.Context, conn, schema, table string, key map[string]string) error {
 	db, err := p.sqlDB(ctx, conn)

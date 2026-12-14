@@ -105,7 +105,7 @@ func TestSQLTableShowsGridWithPaging(t *testing.T) {
 		t.Error("cell value was not escaped")
 	}
 	// Clicking the sorted column flips the direction and resets the page.
-	if !strings.Contains(body, "sort=name") || strings.Contains(body, "dir=desc&amp;page=2") {
+	if !strings.Contains(body, `users?sort=name&amp;where=id%3E3"`) {
 		t.Errorf("sort links:\n%s", body)
 	}
 }

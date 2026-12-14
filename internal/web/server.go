@@ -59,6 +59,7 @@ type Backend interface {
 	SQLInsert(ctx context.Context, conn, schema, table string, values map[string]sqldb.FieldValue) error
 	SQLUpdate(ctx context.Context, conn, schema, table string, key map[string]string, revision string, values map[string]sqldb.FieldValue) error
 	SQLDelete(ctx context.Context, conn, schema, table string, key map[string]string) error
+	SQLApplyChanges(ctx context.Context, conn, schema, table string, changes []sqldb.RowChange) error
 	Ping(ctx context.Context, name string) error
 	Healthy(ctx context.Context) error
 	Databases(ctx context.Context, conn string) ([]string, error)
@@ -240,6 +241,8 @@ func New(backend Backend, opts Options) http.Handler {
 	route("POST /c/{conn}/sql/{schema}/{table}/rows", server.writable(server.sqlInsert))
 	route("GET /c/{conn}/sql/{schema}/{table}/row", server.sqlRowForm)
 	route("PUT /c/{conn}/sql/{schema}/{table}/row", server.writable(server.sqlUpdate))
+	route("GET /c/{conn}/sql/{schema}/{table}/bulk", server.sqlBulkForm)
+	route("POST /c/{conn}/sql/{schema}/{table}/bulk", server.writable(server.sqlBulkApply))
 	route("DELETE /c/{conn}/sql/{schema}/{table}/row", server.writable(server.sqlDelete))
 	route("GET /c/{conn}/db/{db}", server.collections)
 	route("GET /c/{conn}/db/{db}/{coll}", server.collection)

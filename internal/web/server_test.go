@@ -252,6 +252,13 @@ func (f fakeBackend) SQLDump(_ context.Context, _ string, w io.Writer, request s
 	return f.err
 }
 
+func (f fakeBackend) SQLApplyChanges(_ context.Context, _, _, _ string, changes []sqldb.RowChange) error {
+	for _, change := range changes {
+		f.record(fmt.Sprintf("apply:%v delete=%v values=%v original=%v", change.Key, change.Delete, change.Values, change.Original))
+	}
+	return f.err
+}
+
 func (f fakeBackend) SQLGraph(_ context.Context, _, schema string) (sqldb.SchemaGraph, error) {
 	f.record("sqlgraph:" + schema)
 	return f.graph, f.err
