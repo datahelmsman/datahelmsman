@@ -216,6 +216,7 @@ func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Manage = s.manageCollection(r, conn, database, collection)
 	view.Exports = s.exportLinks(base, values)
+	view.PipelineURL = base + "/pipeline"
 	view.SnippetURL = base + "/snippet"
 	if r.URL.RawQuery != "" {
 		view.SnippetURL += "?" + r.URL.RawQuery

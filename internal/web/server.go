@@ -62,6 +62,7 @@ type Backend interface {
 	Healthy(ctx context.Context) error
 	Databases(ctx context.Context, conn string) ([]string, error)
 	Collections(ctx context.Context, conn, database string) ([]string, error)
+	PreviewPipeline(ctx context.Context, conn, database, collection string, stages []service.PipelineStage) (service.PipelineRun, error)
 	QueryJSON(request service.DocumentsRequest) (service.QueryJSON, error)
 	SQLGraph(ctx context.Context, conn, schema string) (sqldb.SchemaGraph, error)
 	SQLSelect(ctx context.Context, conn, schema, table string, request sqldb.ReadRequest) (string, error)
@@ -227,6 +228,8 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/db/{db}/{coll}/expArr", server.export(exportArray))
 	route("GET /c/{conn}/db/{db}/{coll}/expCsv", server.export(exportCSV))
 	route("GET /c/{conn}/db/{db}/{coll}/snippet", server.mongoSnippet)
+	route("GET /c/{conn}/db/{db}/{coll}/pipeline", server.pipeline)
+	route("POST /c/{conn}/db/{db}/{coll}/pipeline", server.pipeline)
 	route("GET /c/{conn}/db/{db}/{coll}/{id}", server.document)
 	route("POST /c/{conn}/db/{db}/{coll}/import", server.writable(server.importFile))
 	// Every route that changes data goes through writable, which enforces

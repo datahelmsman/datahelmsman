@@ -674,3 +674,45 @@ func TestConcurrentEditsAreDetected(t *testing.T) {
 		t.Errorf("wins = %d, conflicts = %d, want 1 and 7", wins, conflicts)
 	}
 }
+
+func TestPipelinePreviewAgainstRealMongo(t *testing.T) {
+	pool, _ := fixture(t)
+	ctx := context.Background()
+	run, err := pool.PreviewPipeline(ctx, "t", testDB, "items", []service.PipelineStage{
+		{Op: "$match", Body: `{testItem: {$gte: 2}}`, Enabled: true},
+		{Op: "$sort", Body: `{testItem: -1}`, Enabled: false},
+		{Op: "$group", Body: `{_id: null, total: {$sum: "$testItem"}, n: {$count: {}}}`, Enabled: true},
+		{Op: "$project", Body: `{_id: 0, total: 1, doubled: {$multiply: ["$total", 2]}}`, Enabled: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(run.Fields, []string{"_id", "testItem"}) {
+		t.Errorf("collection fields = %v", run.Fields)
+	}
+	if len(run.Stages[0].Docs) != 3 || !run.Stages[1].Skipped || len(run.Stages[2].Docs) != 1 {
+		t.Fatalf("stages = %+v", run.Stages)
+	}
+	if !reflect.DeepEqual(run.Stages[2].Fields, []string{"_id", "n", "total"}) || !reflect.DeepEqual(run.Stages[3].Fields, []string{"doubled", "total"}) {
+		t.Errorf("fields = %v / %v", run.Stages[2].Fields, run.Stages[3].Fields)
+	}
+	if got := run.Stages[3].Docs[0].Lookup("doubled").AsInt64(); got != 18 { // (2+3+4) * 2
+		t.Errorf("doubled = %d, want 18", got)
+	}
+
+	// A server-side error stays on its stage; writes and server code are refused before the server sees them.
+	run, err = pool.PreviewPipeline(ctx, "t", testDB, "items", []service.PipelineStage{
+		{Op: "$group", Body: `{_id: 1, x: {$nope: 1}}`, Enabled: true},
+		{Op: "$limit", Body: `1`, Enabled: true},
+	})
+	if err != nil || run.Stages[0].Err == "" || !run.Stages[1].Skipped {
+		t.Errorf("server error: %+v, %v", run, err)
+	}
+	run, _ = pool.PreviewPipeline(ctx, "t", testDB, "items", []service.PipelineStage{{Op: "$match", Body: `{$where: "true"}`, Enabled: true}})
+	if !strings.Contains(run.Stages[0].Err, "not allowed") {
+		t.Errorf("$where: %+v", run.Stages[0])
+	}
+	if _, err := pool.PreviewPipeline(ctx, "t", testDB, "nope", nil); !errors.Is(err, service.ErrCollectionNotFound) {
+		t.Errorf("unknown collection: %v", err)
+	}
+}

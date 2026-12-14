@@ -40,6 +40,7 @@ type fakeBackend struct {
 	dump         func(io.Writer) error
 	references   []sqldb.Reference
 	graph        sqldb.SchemaGraph
+	pipeline     func(stages []service.PipelineStage) (service.PipelineRun, error)
 
 	document     func(id string) (bson.Raw, error)
 	writes       *[]string // records "op:args" for write calls
@@ -252,6 +253,14 @@ func (f fakeBackend) SQLDump(_ context.Context, _ string, w io.Writer, request s
 func (f fakeBackend) SQLGraph(_ context.Context, _, schema string) (sqldb.SchemaGraph, error) {
 	f.record("sqlgraph:" + schema)
 	return f.graph, f.err
+}
+
+func (f fakeBackend) PreviewPipeline(_ context.Context, _, _, _ string, stages []service.PipelineStage) (service.PipelineRun, error) {
+	f.record(fmt.Sprintf("pipeline:%+v", stages))
+	if f.pipeline != nil {
+		return f.pipeline(stages)
+	}
+	return service.PipelineRun{Stages: make([]service.StageResult, len(stages))}, f.err
 }
 
 func (f fakeBackend) QueryJSON(request service.DocumentsRequest) (service.QueryJSON, error) {

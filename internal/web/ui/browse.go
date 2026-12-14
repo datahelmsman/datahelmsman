@@ -83,6 +83,8 @@ type CollectionPage struct {
 	Exports []Link
 	// SnippetURL opens the search as code; empty hides the link.
 	SnippetURL string
+	// PipelineURL opens the aggregation designer; empty hides the link.
+	PipelineURL string
 	// Manage holds rename/drop/copy/index controls; nil hides them.
 	Manage elem.Node
 	// ActionLabel is "Edit" or "View" depending on read-only mode.
@@ -346,6 +348,9 @@ func exportLinks(page CollectionPage) elem.Node {
 	children := []elem.Node{}
 	if page.SnippetURL != "" {
 		children = append(children, elem.A(attrs.Props{attrs.Href: page.SnippetURL}, elem.Text("</> Code")), elem.Text(" · "))
+	}
+	if page.PipelineURL != "" {
+		children = append(children, elem.A(attrs.Props{attrs.Href: page.PipelineURL}, elem.Text("⛓ Pipeline designer")), elem.Text(" · "))
 	}
 	children = append(children, elem.Text("Export: "))
 	for index, link := range page.Exports {
