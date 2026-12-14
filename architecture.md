@@ -461,6 +461,11 @@ library. In the console, `complete.js` loads `/c/{conn}/console/words` (tables
 and columns of up to 300 tables) on first use and offers keywords, table names,
 column names and, after `table.`, that table's columns.
 
+**Explain.** The console's Explain button shows the plan of a single SELECT
+(`EXPLAIN` on PostgreSQL, MySQL and MariaDB, `EXPLAIN QUERY PLAN` on SQLite). It
+never uses `ANALYZE`, so the query is not executed. SQL Server needs a session
+setting around the statement and is not supported.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

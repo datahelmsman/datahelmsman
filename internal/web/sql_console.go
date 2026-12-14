@@ -144,6 +144,7 @@ func (s *Server) sqlConsoleRun(w http.ResponseWriter, r *http.Request) {
 		SQL:       r.PostFormValue("sql"),
 		Confirmed: r.PostFormValue("confirmed") == "1",
 		CheckOnly: r.PostFormValue("mode") == "check",
+		Explain:   r.PostFormValue("mode") == "explain",
 		ReadOnly:  s.opts.ReadOnly,
 		NoDelete:  s.opts.NoDelete,
 	}

@@ -82,3 +82,25 @@ func TestMySQLRelations(t *testing.T) {
 }
 
 func TestMSSQLRelations(t *testing.T) { checkRelations(t, openMS(t, false)) }
+
+func checkExplain(t *testing.T, db *DB, supported bool) {
+	t.Helper()
+	result, err := db.Console(context.Background(), ConsoleRequest{SQL: "SELECT * FROM shop.customers WHERE id = 1", Explain: true})
+	if !supported {
+		if err == nil {
+			t.Fatal("explain should be refused on this engine")
+		}
+		return
+	}
+	if err != nil || len(result.Results) != 1 || result.Results[0].Err != "" || len(result.Results[0].Rows) == 0 {
+		t.Fatalf("explain: %+v, %v", result, err)
+	}
+}
+
+func TestPostgresExplain(t *testing.T) { checkExplain(t, openPG(t, false), true) }
+
+func TestMySQLExplain(t *testing.T) {
+	eachMySQL(t, func(t *testing.T, kind, uri string) { checkExplain(t, openMy(t, kind, uri, false), true) })
+}
+
+func TestMSSQLExplainIsRefused(t *testing.T) { checkExplain(t, openMS(t, false), false) }

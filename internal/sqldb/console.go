@@ -41,6 +41,20 @@ type ConsoleRequest struct {
 	ReadOnly bool
 	// NoDelete refuses DELETE, DROP and TRUNCATE.
 	NoDelete bool
+	// Explain shows the engine's plan for the single SELECT in SQL instead of
+	// running it. The plan is the estimate; the statement is not executed.
+	Explain bool
+}
+
+// explainPrefix turns a SELECT into the statement that prints its plan.
+func (d *DB) explainPrefix() (string, bool) {
+	switch d.dialect.Kind() {
+	case "postgres", "mysql", "mariadb":
+		return "EXPLAIN ", true
+	case "sqlite":
+		return "EXPLAIN QUERY PLAN ", true
+	}
+	return "", false // SQL Server needs a session setting around the statement
 }
 
 // StatementResult is the outcome of one statement.
@@ -92,6 +106,16 @@ func (d *DB) Console(ctx context.Context, request ConsoleRequest) (ConsoleResult
 		return ConsoleResult{}, fmt.Errorf("%w: nothing to run", ErrBadSQL)
 	case len(statements) > maxConsoleStatements:
 		return ConsoleResult{}, fmt.Errorf("%w: at most %d statements per run", ErrBadSQL, maxConsoleStatements)
+	}
+	if request.Explain {
+		prefix, ok := d.explainPrefix()
+		switch {
+		case !ok:
+			return ConsoleResult{}, fmt.Errorf("%w: showing a plan is not supported for %s", ErrBadSQL, d.dialect.Kind())
+		case len(statements) != 1 || statements[0].Kind != sqlcheck.KindSelect:
+			return ConsoleResult{}, fmt.Errorf("%w: explain needs exactly one SELECT statement", ErrBadSQL)
+		}
+		statements[0].Text, statements[0].Kind, statements[0].Warnings = prefix+statements[0].Text, sqlcheck.KindExplain, nil
 	}
 	readOnly := request.ReadOnly || d.denyWrites
 	var out ConsoleResult

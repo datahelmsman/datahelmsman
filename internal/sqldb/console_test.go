@@ -199,3 +199,28 @@ func TestConsoleKeepsSQLiteInsideItsFile(t *testing.T) {
 	}
 	_ = dir
 }
+
+func TestConsoleExplainShowsThePlanWithoutRunningTheQuery(t *testing.T) {
+	db, _ := openFixture(t, false)
+	ctx := context.Background()
+	result, err := db.Console(ctx, ConsoleRequest{SQL: "SELECT * FROM users WHERE id = 1", Explain: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Results) != 1 || !result.Results[0].HasRows || result.Results[0].Err != "" {
+		t.Fatalf("plan = %+v", result.Results)
+	}
+	if !strings.HasPrefix(result.Results[0].Text, "EXPLAIN QUERY PLAN ") {
+		t.Errorf("ran %q", result.Results[0].Text)
+	}
+	for _, bad := range []string{"DELETE FROM users", "SELECT 1; SELECT 2", "UPDATE users SET name = 'x'"} {
+		if _, err := db.Console(ctx, ConsoleRequest{SQL: bad, Explain: true}); !errors.Is(err, ErrBadSQL) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	// Explain must not smuggle a write through the read-only path.
+	ro, _ := openFixture(t, true)
+	if _, err := ro.Console(ctx, ConsoleRequest{SQL: "SELECT * FROM users", Explain: true, ReadOnly: true}); err != nil {
+		t.Errorf("explain on a read-only connection: %v", err)
+	}
+}

@@ -519,6 +519,7 @@ func SQLConsoleForm(action, script string, library elem.Node, wordsURL, scriptUR
 		elem.Div(attrs.Props{attrs.Class: "sql-buttons"},
 			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "run"}, elem.Text("Run")),
 			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "check"}, elem.Text("Check syntax")),
+			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "explain", attrs.Title: "Show the query plan without running the query"}, elem.Text("Explain")),
 		),
 	)
 	nodes := []elem.Node{elem.H1(nil, elem.Text("Console")), form, elem.Div(attrs.Props{attrs.ID: "console-result"})}
