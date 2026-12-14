@@ -231,6 +231,7 @@ func New(backend Backend, opts Options) http.Handler {
 	route("POST /c/{conn}/console/export", server.sqlConsoleExport)
 	route("GET /c/{conn}/console/words", server.sqlWords)
 	route("GET /c/{conn}/search", server.sqlSearch)
+	route("GET /c/{conn}/diff", server.sqlDiff)
 	route("POST /c/{conn}/console/scripts", server.sqlSaveScript)
 	route("DELETE /c/{conn}/console/scripts/{id}", server.sqlDeleteScript)
 	route("DELETE /c/{conn}/console/history", server.sqlClearHistory)

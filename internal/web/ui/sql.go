@@ -29,6 +29,8 @@ type SQLNav struct {
 	ConsoleURL, NewTableURL, DatabasesURL string
 	// SearchURL is the name search (a GET form in the explorer).
 	SearchURL string
+	// DiffURL opens the schema comparison.
+	DiffURL string
 	// DumpURL downloads the whole database (a plain link, not an htmx swap).
 	DumpURL string
 }
@@ -40,7 +42,7 @@ func (n SQLNav) render() elem.Node {
 			elem.Input(attrs.Props{attrs.Type: "search", attrs.Name: "q", attrs.Placeholder: "Search tables, columns…", "aria-label": "Search names", "maxlength": "100"})))
 	}
 	for _, entry := range []struct{ label, url string }{
-		{"▶ Console", n.ConsoleURL}, {"+ New table", n.NewTableURL}, {"Databases", n.DatabasesURL},
+		{"▶ Console", n.ConsoleURL}, {"⇄ Compare schemas", n.DiffURL}, {"+ New table", n.NewTableURL}, {"Databases", n.DatabasesURL},
 	} {
 		if entry.url != "" {
 			items = append(items, elem.Div(nil, swapLink(entry.url, elem.Text(entry.label))))
@@ -942,6 +944,69 @@ func SQLSearchView(action, query string, hits []SQLSearchHit, truncated bool) el
 		elem.TBody(nil, rows...)))
 	if truncated {
 		nodes = append(nodes, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("More matches exist; refine the search.")))
+	}
+	return elem.Div(nil, nodes...)
+}
+
+// SQLDiffForm is the state of the schema comparison page.
+type SQLDiffForm struct {
+	Action string
+	// Left names the connection the comparison starts from.
+	Left, LeftSchema, RightSchema, Right string
+	Targets                              []Link // Label = name, URL = connection id
+	// Ran is set once a comparison was made; Changes may still be empty.
+	Ran     bool
+	Changes []SQLDiffRow
+	// Notes are warnings such as a truncated schema.
+	Notes []string
+}
+
+// SQLDiffRow is one difference.
+type SQLDiffRow struct {
+	Kind, Table, Column, Detail, URL string
+}
+
+// SQLDiffView renders the comparison form and its result.
+func SQLDiffView(form SQLDiffForm) elem.Node {
+	options := make([]elem.Node, 0, len(form.Targets))
+	for _, target := range form.Targets {
+		props := attrs.Props{attrs.Value: target.URL}
+		if target.URL == form.Right {
+			props[attrs.Selected] = "true"
+		}
+		options = append(options, elem.Option(props, elem.Text(target.Label)))
+	}
+	nodes := []elem.Node{
+		elem.H1(nil, elem.Text("Compare schemas")),
+		elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: form.Action, htmx.HXGet: form.Action, htmx.HXTarget: "#sql-main", htmx.HXPushURL: "true", attrs.Class: "sql-diff-form"},
+			elem.Label(nil, elem.Text(form.Left+" schema "),
+				elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "schema", attrs.Value: form.LeftSchema, "maxlength": "100", "required": "true"})),
+			elem.Label(nil, elem.Text(" with "), elem.Select(attrs.Props{attrs.Name: "to"}, options...)),
+			elem.Label(nil, elem.Text(" schema "),
+				elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "to_schema", attrs.Value: form.RightSchema, "maxlength": "100", "required": "true"})),
+			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Compare"))),
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Base tables only. Columns, types, nullability, defaults, primary keys and foreign keys are compared by name; types are compared as text, so two engines differ by notation.")),
+	}
+	for _, note := range form.Notes {
+		nodes = append(nodes, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text(note)))
+	}
+	if form.Ran {
+		if len(form.Changes) == 0 {
+			nodes = append(nodes, elem.P(nil, elem.Text("No differences.")))
+		} else {
+			rows := make([]elem.Node, 0, len(form.Changes))
+			for _, change := range form.Changes {
+				table := elem.Node(elem.Text(change.Table))
+				if change.URL != "" {
+					table = swapLink(change.URL, elem.Text(change.Table))
+				}
+				rows = append(rows, elem.Tr(nil, elem.Td(nil, elem.Text(change.Kind)), elem.Td(nil, table),
+					elem.Td(nil, elem.Text(change.Column)), elem.Td(nil, elem.Text(change.Detail))))
+			}
+			nodes = append(nodes, elem.Table(attrs.Props{attrs.Class: "grid"},
+				elem.THead(nil, elem.Tr(nil, elem.Th(nil, elem.Text("Difference")), elem.Th(nil, elem.Text("Table")), elem.Th(nil, elem.Text("Column")), elem.Th(nil, elem.Text("Detail")))),
+				elem.TBody(nil, rows...)))
+		}
 	}
 	return elem.Div(nil, nodes...)
 }

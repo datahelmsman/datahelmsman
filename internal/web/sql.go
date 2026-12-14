@@ -70,7 +70,7 @@ func (s *Server) sqlPage(w http.ResponseWriter, r *http.Request, title string, m
 		}
 	}
 	kind := s.backend.ConnectionKind(conn)
-	links := ui.SQLNav{SearchURL: s.url("c/" + url.PathEscape(conn) + "/search"), ConsoleURL: s.consoleURL(conn), DumpURL: s.url("c/" + url.PathEscape(conn) + "/dump")}
+	links := ui.SQLNav{DiffURL: s.url("c/" + url.PathEscape(conn) + "/diff"), SearchURL: s.url("c/" + url.PathEscape(conn) + "/search"), ConsoleURL: s.consoleURL(conn), DumpURL: s.url("c/" + url.PathEscape(conn) + "/dump")}
 	if !readOnly {
 		links.NewTableURL = s.url("c/" + url.PathEscape(conn) + "/new-table")
 	}

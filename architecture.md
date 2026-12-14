@@ -479,6 +479,15 @@ whose name contains the text (case-insensitive, at most 200 hits, at most 2000
 tables walked). It reads the catalogue only, never table data; each hit links
 to its table.
 
+**Schema comparison.** "Compare schemas" lays a schema of this connection next
+to a schema of any SQL connection the user may use (the target gets the same
+access check as the one in the path). `sqldb.DiffGraphs` compares base tables
+by name, case-insensitively: tables on one side only, and per column the type,
+nullability, default and primary key membership, plus foreign keys. Types are
+compared as text, so two engines report notation differences. It is a report;
+no migration script is generated. Schemas beyond the diagram limit (120 tables)
+are cut, and the page says so.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as
