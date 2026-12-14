@@ -41,8 +41,13 @@ func (n SQLNav) render() elem.Node {
 		items = append(items, elem.Form(attrs.Props{attrs.Method: "get", attrs.Action: n.SearchURL, htmx.HXGet: n.SearchURL, htmx.HXTarget: "#content", htmx.HXPushURL: "true", attrs.Class: "sql-search"},
 			elem.Input(attrs.Props{attrs.Type: "search", attrs.Name: "q", attrs.Placeholder: "Search tables, columns…", "aria-label": "Search names", "maxlength": "100"})))
 	}
+	if n.ConsoleURL != "" {
+		// A plain link without the script falls back to a page that opens the
+		// panel; shell.js opens it in place.
+		items = append(items, elem.Div(nil, elem.A(attrs.Props{attrs.Href: n.ConsoleURL, "data-open-panel": n.ConsoleURL + "?panel=1"}, Labeled("console", "Console")...)))
+	}
 	for _, entry := range []struct{ icon, label, url string }{
-		{"console", "Console", n.ConsoleURL}, {"compare", "Compare schemas", n.DiffURL}, {"plus", "New table", n.NewTableURL}, {"db", "Databases", n.DatabasesURL},
+		{"compare", "Compare schemas", n.DiffURL}, {"plus", "New table", n.NewTableURL}, {"db", "Databases", n.DatabasesURL},
 	} {
 		if entry.url != "" {
 			items = append(items, elem.Div(nil, swapLink(entry.url, Labeled(entry.icon, entry.label)...)))
@@ -501,7 +506,8 @@ func SQLRecordFormView(form SQLRecordForm) elem.Node {
 	return elem.Div(nil, nodes...)
 }
 
-// SQLConsoleForm is the console page: a script box and a result area.
+// SQLConsoleForm is the console in the query panel: a script box, a result
+// area and the script library.
 func SQLConsoleForm(action, script string, library elem.Node, wordsURL string) elem.Node {
 	area := elem.Textarea(attrs.Props{
 		attrs.Name: "sql", attrs.ID: "sql-text", attrs.Rows: "10", attrs.Class: "sql-input sql-console", "spellcheck": "false", "data-words-url": wordsURL, "autocomplete": "off",
@@ -518,7 +524,7 @@ func SQLConsoleForm(action, script string, library elem.Node, wordsURL string) e
 			elem.Button(attrs.Props{attrs.Type: "submit", attrs.Name: "mode", attrs.Value: "explain", attrs.Title: "Show the query plan without running the query"}, elem.Text("Explain")),
 		),
 	)
-	nodes := []elem.Node{elem.H1(nil, elem.Text("Console")), form, elem.Div(attrs.Props{attrs.ID: "console-result"})}
+	nodes := []elem.Node{form, elem.Div(attrs.Props{attrs.ID: "console-result"})}
 	if library != nil {
 		nodes = append(nodes, library)
 	}
@@ -815,8 +821,8 @@ func libraryList(entries []ConsoleEntry, empty string) elem.Node {
 	}
 	items := make([]elem.Node, 0, len(entries))
 	for _, entry := range entries {
-		link := swapLink(entry.LoadURL, elem.Text(entry.Label))
-		link.(*elem.Element).Attrs[attrs.Title] = entry.Title
+		// Loading a script fills the console in the panel, not the content.
+		link := elem.A(attrs.Props{attrs.Href: entry.LoadURL, htmx.HXGet: entry.LoadURL, htmx.HXTarget: "#panel-body", attrs.Title: entry.Title}, elem.Text(entry.Label))
 		parts := []elem.Node{link}
 		if entry.DeleteURL != "" {
 			parts = append(parts, elem.Button(attrs.Props{

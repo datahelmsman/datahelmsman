@@ -125,6 +125,16 @@ func (s *Server) contextFor(r *http.Request, conn string) ui.Context {
 		tab.URL = s.url(strings.TrimPrefix(r.URL.RequestURI(), "/"))
 		ctx.Tab = &tab
 	}
+	if config.IsSQL(s.backend.ConnectionKind(conn)) {
+		ctx.PanelURL, ctx.PanelTitle = s.consoleURL(conn)+"?panel=1", "Console"
+		ctx.OpenPanel = strings.HasSuffix(r.URL.Path, "/console")
+	} else if ctx.Tab != nil && ctx.Tab.Icon == "documents" {
+		// The search form of the collection, filled from the current URL.
+		ctx.PanelURL, ctx.PanelTitle = s.url(strings.TrimPrefix(r.URL.Path, "/"))+"/query", "Find in "+ctx.Tab.Title
+		if r.URL.RawQuery != "" {
+			ctx.PanelURL += "?" + r.URL.RawQuery
+		}
+	}
 	return ctx
 }
 
@@ -136,8 +146,6 @@ func tabFor(path string) (ui.Tab, bool) {
 	}
 	tab := ui.Tab{Key: path}
 	switch {
-	case len(parts) == 3 && parts[2] == "console":
-		tab.Title, tab.Icon = "Console", "console"
 	case len(parts) == 4 && parts[2] == "erd":
 		tab.Title, tab.Icon = "Diagram "+parts[3], "diagram"
 	case len(parts) == 5 && parts[2] == "sql":

@@ -71,11 +71,32 @@ func TestOnlyTablesCollectionsAndToolsAreTabs(t *testing.T) {
 		}
 	}
 	_, console := c.get("/c/lite/console")
-	if !strings.Contains(console, `data-tab-icon="console"`) {
-		t.Errorf("console is a tab")
+	if strings.Contains(console, "data-tab-key") {
+		t.Errorf("the console lives in the panel, not in a tab")
+	}
+	if !strings.Contains(table, `data-panel-url="/c/lite/console?panel=1"`) {
+		t.Errorf("a SQL page points the panel at its console")
 	}
 	_, fragment := c.do(http.MethodGet, "/c/lite/sql/main/users", http.Header{"Hx-Request": {"true"}, "Hx-Target": {"content"}}, nil)
 	if !strings.Contains(fragment, `data-tab-key="/c/lite/sql/main/users"`) || strings.Contains(fragment, `id="conn-tabs"`) {
 		t.Errorf("a swap carries the tab data but not the bars: %s", fragment)
+	}
+}
+
+func TestCollectionSearchFormLivesInThePanel(t *testing.T) {
+	c := newClient(t, fakeBackend{}, web.Options{})
+	_, page := c.get("/c/dev/db/app/things?key=name&value=ada")
+	if !strings.Contains(page, `data-panel-url="/c/dev/db/app/things/query?key=name&amp;value=ada"`) || strings.Contains(page, `name="projection"`) {
+		t.Errorf("the page points to the form, which is not part of it: %s", page)
+	}
+	response, form := c.get("/c/dev/db/app/things/query?key=name&value=ada&sort[age]=-1")
+	expectStatus(t, response, http.StatusOK)
+	for _, want := range []string{`name="projection"`, `value="ada"`, `name="sort[age]"`, `hx-target="#results"`} {
+		if !strings.Contains(form, want) {
+			t.Errorf("search form lacks %q:\n%s", want, form)
+		}
+	}
+	if strings.Contains(form, "<html") {
+		t.Errorf("the form is a fragment")
 	}
 }

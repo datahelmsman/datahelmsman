@@ -138,13 +138,16 @@ func Collection(page CollectionPage) elem.Node {
 	return elem.Div(nil,
 		page.Crumbs,
 		elem.H1(attrs.Props{attrs.ID: "pageTitle"}, elem.Text("Viewing Collection: "+page.Name)),
-		searchForm(page),
 		addForm(page),
 		exportLinks(page),
 		Results(page),
 		manageNode(page),
 	)
 }
+
+// CollectionSearch is the search form of a collection. It lives in the query
+// panel and fills #results of the collection page.
+func CollectionSearch(page CollectionPage) elem.Node { return searchForm(page) }
 
 func searchForm(page CollectionPage) elem.Node {
 	form := page.Form

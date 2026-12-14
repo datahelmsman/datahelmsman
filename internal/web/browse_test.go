@@ -94,7 +94,6 @@ func TestCollectionViewRendersRowsSortAndPaging(t *testing.T) {
 		`25 documents, showing 3–4`,
 		`skip=0`, `skip=4`, // previous and next
 		`&lt;b&gt;`, // cell content is escaped
-		`name="sort[testItem]"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in %s", want, body)

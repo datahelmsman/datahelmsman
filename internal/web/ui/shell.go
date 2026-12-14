@@ -39,6 +39,11 @@ type Context struct {
 	HomeURL string
 	// Tab is nil for pages that are not tabs of their own (forms, lists).
 	Tab *Tab
+	// PanelURL is the query panel's content for this page (the SQL console,
+	// the search form of a collection); empty when the page has none.
+	PanelURL, PanelTitle string
+	// OpenPanel asks the client to show the panel, e.g. on /console.
+	OpenPanel bool
 }
 
 // ContextRoot wraps the content of a connection page. It is replaced with
@@ -46,6 +51,10 @@ type Context struct {
 func ContextRoot(ctx Context, content elem.Node) elem.Node {
 	props := attrs.Props{
 		attrs.ID: "ctx", "data-conn": ctx.Conn, "data-conn-name": ctx.ConnName, "data-conn-icon": ctx.ConnIcon, "data-home": ctx.HomeURL,
+	}
+	props["data-panel-url"], props["data-panel-title"] = ctx.PanelURL, ctx.PanelTitle
+	if ctx.OpenPanel {
+		props["data-panel-open"] = "true"
 	}
 	if ctx.Tab != nil {
 		props["data-tab-key"], props["data-tab-url"], props["data-tab-title"] = ctx.Tab.Key, ctx.Tab.URL, ctx.Tab.Title
@@ -149,6 +158,18 @@ func explorer(baseURL string, shell Shell) elem.Node {
 	return elem.Aside(attrs.Props{attrs.ID: "explorer", attrs.Class: "ide-explorer"}, nodes...)
 }
 
+// queryPanel is the area below the content for SQL and MongoDB queries. Its
+// body is loaded by shell.js from the page's PanelURL.
+func queryPanel() elem.Node {
+	return elem.Section(attrs.Props{attrs.ID: "panel", attrs.Class: "ide-panel", "aria-label": "Queries"},
+		elem.Div(attrs.Props{attrs.Class: "panel-grip", attrs.Title: "Drag to resize", "data-panel-grip": "true"}),
+		elem.Div(attrs.Props{attrs.Class: "panel-head"},
+			elem.Strong(attrs.Props{attrs.ID: "panel-title"}, elem.Text("Queries")),
+			elem.Span(attrs.Props{attrs.Class: "spacer"}),
+			elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "tab-x", "data-toggle": "panel", attrs.Title: "Hide the panel", "aria-label": "Hide the panel"}, elem.Text("×"))),
+		elem.Div(attrs.Props{attrs.ID: "panel-body", attrs.Class: "panel-body"}, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Nothing to query on this page."))))
+}
+
 // StatusInfo is the connection part of the status bar. It is swapped out of
 // band when htmx moves to another connection.
 func StatusInfo(text string, oob bool) elem.Node {
@@ -168,9 +189,12 @@ func Workspace(baseURL, title, csrfToken string, nav *Nav, shell Shell, ctx Cont
 		elem.Div(attrs.Props{attrs.Class: "ide-shell"},
 			explorer(baseURL, shell),
 			elem.Div(attrs.Props{attrs.Class: "ide-main"},
-				append(tabBars(ctx), elem.Section(attrs.Props{attrs.ID: "content", attrs.Class: "ide-content"}, ContextRoot(ctx, content)))...),
+				append(tabBars(ctx),
+					elem.Section(attrs.Props{attrs.ID: "content", attrs.Class: "ide-content"}, ContextRoot(ctx, content)),
+					queryPanel())...),
 			elem.Footer(attrs.Props{attrs.ID: "status", attrs.Class: "ide-status"},
-				StatusInfo(shell.Status, false), elem.Span(attrs.Props{attrs.Class: "spacer"}), elem.Span(attrs.Props{attrs.ID: "status-info"})),
+				StatusInfo(shell.Status, false), elem.Span(attrs.Props{attrs.Class: "spacer"}), elem.Span(attrs.Props{attrs.ID: "status-info"}),
+				elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "status-btn", "data-toggle": "panel", attrs.Title: "Show or hide the query panel (Ctrl+`)"}, Icon("console"), elem.Text(" Queries"))),
 		),
 	)
 }

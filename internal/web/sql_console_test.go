@@ -25,12 +25,20 @@ func TestConsolePageHasFormAndIsLinkedFromTheExplorer(t *testing.T) {
 	if !strings.Contains(home, `href="/c/lite/console"`) {
 		t.Fatalf("explorer has no console link:\n%s", home)
 	}
-	response, body := c.get("/c/lite/console")
+	response, body := c.get("/c/lite/console?panel=1")
 	expectStatus(t, response, 200)
-	for _, want := range []string{`name="sql"`, `value="run"`, `value="check"`, "console-result", "Ctrl+Enter", "ide-shell"} {
+	for _, want := range []string{`name="sql"`, `value="run"`, `value="check"`, "console-result", "Ctrl+Enter"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("console lacks %q", want)
 		}
+	}
+	if strings.Contains(body, "ide-shell") {
+		t.Errorf("the panel content is a fragment")
+	}
+	// Opened directly, the page asks the client to show the panel.
+	_, page := c.get("/c/lite/console")
+	if !strings.Contains(page, "ide-shell") || !strings.Contains(page, `data-panel-open="true"`) || strings.Contains(page, `name="sql"`) {
+		t.Errorf("console page = %s", page)
 	}
 }
 

@@ -27,7 +27,7 @@ func TestConsoleRunsLandInTheHistoryAndRefreshTheLibrary(t *testing.T) {
 	if len(backend.scripts.history) != 1 || backend.scripts.history[0].SQL != "SELECT 1" {
 		t.Fatalf("history = %+v", backend.scripts.history)
 	}
-	if !strings.Contains(body, `id="console-library"`) || !strings.Contains(body, `hx-swap-oob="true"`) || !strings.Contains(body, "?script=h0") {
+	if !strings.Contains(body, `id="console-library"`) || !strings.Contains(body, `hx-swap-oob="true"`) || !strings.Contains(body, "?panel=1&amp;script=h0") {
 		t.Errorf("library not refreshed out of band:\n%s", body)
 	}
 	// Checking the syntax is not a run.
@@ -41,19 +41,19 @@ func TestConsolePageShowsLibraryAndLoadsScripts(t *testing.T) {
 	backend := scriptBackend()
 	backend.scripts.saved = append(backend.scripts.saved, scriptView("s0", "Monthly <report>", "SELECT\n  *\nFROM t"))
 	c := newClient(t, backend, web.Options{})
-	response, body := c.get("/c/lite/console")
+	response, body := c.get("/c/lite/console?panel=1")
 	expectStatus(t, response, 200)
-	for _, want := range []string{"Saved scripts", "Monthly &lt;report&gt;", "?script=s0", "Save script", "History"} {
+	for _, want := range []string{"Saved scripts", "Monthly &lt;report&gt;", "?panel=1&amp;script=s0", "Save script", "History"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("console lacks %q", want)
 		}
 	}
-	_, loaded := c.get("/c/lite/console?script=s0")
+	_, loaded := c.get("/c/lite/console?panel=1&script=s0")
 	if !strings.Contains(loaded, "SELECT\n  *\nFROM t") {
 		t.Errorf("script not loaded into the box:\n%s", loaded)
 	}
 	// An unknown id just shows an empty console.
-	if response, _ := c.get("/c/lite/console?script=nope"); response.StatusCode != 200 {
+	if response, _ := c.get("/c/lite/console?panel=1&script=nope"); response.StatusCode != 200 {
 		t.Errorf("unknown script: %d", response.StatusCode)
 	}
 }
@@ -101,7 +101,7 @@ func TestConsoleWordsAndCompletionHooks(t *testing.T) {
 	if !strings.Contains(body, `"tables":["users"]`) || !strings.Contains(body, `"users":["id","name"]`) {
 		t.Errorf("words = %s", body)
 	}
-	_, page := c.get("/c/lite/console")
+	_, page := c.get("/c/lite/console?panel=1")
 	for _, want := range []string{`data-words-url="/c/lite/console/words"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("console lacks %q", want)

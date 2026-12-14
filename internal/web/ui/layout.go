@@ -32,7 +32,9 @@ func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
 			elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections"))))
 	}
 	children = append(children,
-		menu("View", elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "explorer"}, elem.Text("Show/hide explorer"))),
+		menu("View",
+			elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "explorer"}, elem.Text("Show/hide explorer")),
+			elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "panel"}, elem.Text("Show/hide query panel (Ctrl+`)"))),
 		elem.Span(attrs.Props{attrs.Class: "spacer"}),
 		themeToggle(),
 		elem.A(attrs.Props{attrs.Href: baseURL + "account"}, elem.Text(nav.Email)),

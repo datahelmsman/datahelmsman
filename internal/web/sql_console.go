@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/chasefleming/elem-go"
+	"github.com/chasefleming/elem-go/attrs"
 
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/store"
@@ -32,7 +33,15 @@ func (s *Server) sqlConsolePage(w http.ResponseWriter, r *http.Request) {
 	if s.backend.ScriptsAvailable() {
 		library = s.library(r, conn, "", false)
 	}
-	s.sqlPage(w, r, "Console", ui.SQLConsoleForm(s.consoleURL(conn), script, library, s.consoleURL(conn)+"/words"))
+	form := ui.SQLConsoleForm(s.consoleURL(conn), script, library, s.consoleURL(conn)+"/words")
+	if r.URL.Query().Get("panel") != "" {
+		// The query panel loads the console on its own.
+		render(w, http.StatusOK, ui.InjectCSRF(form, s.sessions.get(w, r).CSRF).Render())
+		return
+	}
+	// Opened directly (a bookmark, a reload): the page only asks the client
+	// to show the panel, which then loads the console.
+	s.sqlPage(w, r, "Console", elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("The console is in the query panel below.")))
 }
 
 // firstLine shortens a script to one line for lists.
@@ -58,13 +67,13 @@ func (s *Server) library(r *http.Request, conn, message string, oob bool) elem.N
 	for _, script := range saved {
 		view.Saved = append(view.Saved, ui.ConsoleEntry{
 			Label: script.Name, Title: firstLine(script.SQL, 300),
-			LoadURL: base + "?script=" + url.QueryEscape(script.ID), DeleteURL: base + "/scripts/" + url.PathEscape(script.ID),
+			LoadURL: base + "?panel=1&script=" + url.QueryEscape(script.ID), DeleteURL: base + "/scripts/" + url.PathEscape(script.ID),
 		})
 	}
 	for _, script := range history {
 		view.History = append(view.History, ui.ConsoleEntry{
 			Label: firstLine(script.SQL, 80), Title: script.At.Local().Format("2006-01-02 15:04") + "  " + firstLine(script.SQL, 300),
-			LoadURL: base + "?script=" + url.QueryEscape(script.ID),
+			LoadURL: base + "?panel=1&script=" + url.QueryEscape(script.ID),
 		})
 	}
 	return ui.SQLConsoleLibrary(view)

@@ -213,6 +213,17 @@ body.ide-page > nav { flex: none; }
 .ide-main { grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .ide-shell:not(.explorer-hidden) .ide-main { grid-column: 2; }
 .ide-content { flex: 1; min-height: 0; overflow: auto; padding: 1rem 1.25rem 2rem; }
+.ide-panel { flex: none; height: var(--panel-h, 16rem); display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-top: 1px solid var(--line); position: relative; }
+.ide-shell.panel-hidden .ide-panel { display: none; }
+.panel-grip { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: ns-resize; z-index: 5; }
+.panel-grip:hover { background: var(--accent); opacity: .5; }
+.panel-head { flex: none; display: flex; align-items: center; gap: .5rem; padding: .15rem .6rem; font-size: .8rem; color: var(--muted); border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .04em; }
+.panel-body { flex: 1; min-height: 0; overflow: auto; padding: .6rem .9rem; }
+.panel-body form { margin: 0 0 .5rem; }
+.panel-body .sql-console { min-height: 5rem; }
+.panel-body textarea[name=sql] { min-height: 5rem; }
+.status-btn { border: 0; background: none; color: var(--muted); font-size: .78rem; padding: 0 .4rem; border-radius: 4px; }
+.status-btn:hover { background: var(--hover); color: var(--text); border: 0; }
 .tabbar { flex: none; display: flex; overflow-x: auto; background: var(--code); border-bottom: 1px solid var(--line); min-height: 0; }
 .tabbar:empty { display: none; }
 .tabbar-conns { background: var(--panel); }

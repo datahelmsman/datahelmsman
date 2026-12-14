@@ -155,19 +155,34 @@ func rowID(document bson.Raw, index int) string {
 	return "doc-" + unsafeID.ReplaceAllString(bsonfmt.FormatValue(value, 200), "-")
 }
 
+// searchFormFor builds the search form of a collection from its query string.
+func searchFormFor(request service.DocumentsRequest, directions map[string]int) ui.Form {
+	return ui.Form{
+		Key: request.Key, Value: request.Value, Type: strings.ToUpper(request.Type), Query: request.Query,
+		Projection: request.Projection, Order: request.Order, Aggregate: request.Aggregate, Sort: directions,
+	}
+}
+
+// collectionQuery serves the search form for the query panel. The panel
+// shows it next to the collection, whose #results the form fills.
+func (s *Server) collectionQuery(w http.ResponseWriter, r *http.Request) {
+	conn, database, collection := r.PathValue("conn"), r.PathValue("db"), r.PathValue("coll")
+	values := r.URL.Query()
+	request, directions := requestFromQuery(values)
+	page := ui.CollectionPage{URL: s.collURL(conn, database, collection), Form: searchFormFor(request, directions), Table: values.Get("view") == "table"}
+	render(w, http.StatusOK, ui.CollectionSearch(page).Render())
+}
+
 func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 	conn, database, collection := r.PathValue("conn"), r.PathValue("db"), r.PathValue("coll")
 	values := r.URL.Query()
 	request, directions := requestFromQuery(values)
 	base := s.collURL(conn, database, collection)
 	view := ui.CollectionPage{
-		Crumbs: s.crumbs(conn, database, collection),
-		Name:   collection,
-		URL:    base,
-		Form: ui.Form{
-			Key: request.Key, Value: request.Value, Type: strings.ToUpper(request.Type), Query: request.Query,
-			Projection: request.Projection, Order: request.Order, Aggregate: request.Aggregate, Sort: directions,
-		},
+		Crumbs:      s.crumbs(conn, database, collection),
+		Name:        collection,
+		URL:         base,
+		Form:        searchFormFor(request, directions),
 		SortDir:     directions,
 		ActionLabel: "Edit",
 		SortURL: func(column string) string {

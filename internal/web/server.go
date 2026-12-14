@@ -252,6 +252,7 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/db/{db}/{coll}/expArr", server.export(exportArray))
 	route("GET /c/{conn}/db/{db}/{coll}/expCsv", server.export(exportCSV))
 	route("GET /c/{conn}/db/{db}/{coll}/snippet", server.mongoSnippet)
+	route("GET /c/{conn}/db/{db}/{coll}/query", server.collectionQuery)
 	route("GET /c/{conn}/db/{db}/{coll}/pipeline", server.pipeline)
 	route("POST /c/{conn}/db/{db}/{coll}/pipeline", server.pipeline)
 	route("GET /c/{conn}/db/{db}/{coll}/{id}", server.document)

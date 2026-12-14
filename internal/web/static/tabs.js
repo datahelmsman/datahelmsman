@@ -169,6 +169,17 @@
     if (event.target && (event.target.id === 'content' || event.target.id === 'ctx')) sync();
   });
   document.addEventListener('htmx:historyRestore', sync);
+  // Searches inside a page push a new URL without replacing #ctx: the active
+  // tab should reopen with them.
+  document.addEventListener('htmx:pushedIntoHistory', function () {
+    var data = load();
+    var conn = find(data.conns, 'id', data.active);
+    var tab = conn && find(conn.tabs, 'key', conn.active);
+    if (tab && location.pathname === tab.key) {
+      tab.url = location.pathname + location.search;
+      save(data);
+    }
+  });
   document.addEventListener('click', function (event) {
     var x = event.target.closest && event.target.closest('.tab-x');
     if (!x) return;
