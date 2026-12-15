@@ -94,3 +94,14 @@ the browser session.
 - **Theme:** Catppuccin Latte (light) and Macchiato (dark); follows the system, the sun/moon button in the menu bar overrides it.
 - **Query panel:** SQL console or MongoDB search for the current page. Toggle with `Ctrl+\`` or the *Queries* button in the status bar; drag its top edge to resize.
 - **Icons:** from [catppuccin/vscode-icons](https://github.com/catppuccin/vscode-icons) (MIT, see `internal/web/ui/icons/LICENSE`).
+
+## Desktop mode (Linux, Windows, macOS)
+
+`datacraft desktop` runs DataCraft as a single-user app: it listens on a free loopback port, signs you in as a
+local user through a one-time start link and shows the UI in its own window (Edge, Chrome, Chromium or Brave in
+app mode, so no tabs and no address bar). Closing the window ends the program. Without such a browser the default
+browser opens instead and you end DataCraft with Ctrl+C.
+
+- Data lives in the usual config directory (`DATACRAFT_CONFIG_DIR` to change it); SQLite files go to its `sqlite/` folder unless `DATACRAFT_SQLITE_DIR` is set.
+- Only requests with a loopback `Host` header are answered, and the start link works exactly once.
+- `task build:release` cross-compiles `dist/datacraft-linux-amd64` and `dist/datacraft-windows-amd64.exe` (no console window). Windows may show a SmartScreen warning because the executable is not code-signed.

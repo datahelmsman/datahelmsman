@@ -4,10 +4,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -27,9 +30,21 @@ func main() {
 }
 
 func run() error {
+	desktop := len(os.Args) > 1 && os.Args[1] == "desktop"
 	cfg, err := config.FromEnv()
 	if err != nil {
 		return err
+	}
+	if desktop {
+		// One local user, loopback only, a free port, no public sign-up.
+		cfg.Listen = "127.0.0.1:0"
+		cfg.AllowRegistration = false
+		if cfg.SQLiteDir == "" {
+			cfg.SQLiteDir = filepath.Join(cfg.Dir, "sqlite")
+			if err := os.MkdirAll(cfg.SQLiteDir, 0o700); err != nil {
+				return err
+			}
+		}
 	}
 	level := slog.LevelInfo
 	if cfg.Debug {
@@ -78,32 +93,52 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	server := &http.Server{
-		Addr: cfg.Listen,
-		Handler: web.New(pool, web.Options{
-			Accounts:          accounts,
-			AllowRegistration: cfg.AllowRegistration,
-			TwoFactor:         true,
-			Passkeys:          rpID != "",
-			PublicOrigin:      origin,
-			SecureCookies:     cfg.SecureCookies(),
-			BaseURL:           cfg.BaseURL,
-			HealthPath:        cfg.HealthPath,
-			MaxPropSize:       cfg.MaxPropSize,
-			MaxBodyBytes:      cfg.MaxBodyBytes,
-			ReadOnly:          cfg.ReadOnly,
-			NoDelete:          cfg.NoDelete,
-		}),
-		ReadHeaderTimeout: 10 * time.Second,
+	options := web.Options{
+		Accounts:          accounts,
+		AllowRegistration: cfg.AllowRegistration,
+		TwoFactor:         true,
+		Passkeys:          rpID != "",
+		PublicOrigin:      origin,
+		SecureCookies:     cfg.SecureCookies(),
+		BaseURL:           cfg.BaseURL,
+		HealthPath:        cfg.HealthPath,
+		MaxPropSize:       cfg.MaxPropSize,
+		MaxBodyBytes:      cfg.MaxBodyBytes,
+		ReadOnly:          cfg.ReadOnly,
+		NoDelete:          cfg.NoDelete,
+	}
+	token := randomHex(32)
+	if desktop {
+		userID, err := desktopUser(accounts)
+		if err != nil {
+			return err
+		}
+		options.Desktop = &web.Desktop{Token: token, UserID: userID}
+		options.AllowRegistration = false
+		options.Passkeys = false
+	}
+	server := &http.Server{Handler: web.New(pool, options), ReadHeaderTimeout: 10 * time.Second}
+	listener, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return err
 	}
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- server.ListenAndServe() }()
-	slog.Info("listening", "addr", cfg.Listen)
+	go func() { serveErr <- server.Serve(listener) }()
+	slog.Info("listening", "addr", listener.Addr().String())
+	windowClosed := make(<-chan struct{})
+	if desktop {
+		start := "http://" + listener.Addr().String() + options.BaseURL + "desktop/start?token=" + token
+		windowClosed, err = openWindow(ctx, start, filepath.Join(cfg.Dir, "window-profile"))
+		if err != nil {
+			return fmt.Errorf("open the window: %w", err)
+		}
+	}
 
 	select {
 	case err := <-serveErr:
 		return err
 	case <-ctx.Done():
+	case <-windowClosed:
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -136,6 +137,8 @@ type Options struct {
 	MaxBodyBytes int64
 	// MaxPropSize is the encoded size above which a table cell shows a marker.
 	MaxPropSize int
+	// Desktop switches on the single-user desktop mode; nil is the server mode.
+	Desktop *Desktop
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -295,13 +298,19 @@ func New(backend Backend, opts Options) http.Handler {
 		root.HandleFunc("GET /register", server.signPage.wrap(server.registerPage))
 		root.HandleFunc("POST /register", server.signIn.wrap(server.register))
 	}
+	if opts.Desktop != nil {
+		root.HandleFunc("GET /desktop/start", server.desktopStart(new(atomic.Bool)))
+	}
 	root.Handle("/", server.gate(server.csrf(app)))
 
-	if opts.BaseURL == "/" {
-		return root
+	var handler http.Handler = root
+	if opts.BaseURL != "/" {
+		handler = http.StripPrefix(strings.TrimSuffix(opts.BaseURL, "/"), root)
 	}
-	prefix := strings.TrimSuffix(opts.BaseURL, "/")
-	return http.StripPrefix(prefix, root)
+	if opts.Desktop != nil {
+		handler = loopbackOnly(handler)
+	}
+	return handler
 }
 
 // url builds a redirect target from the configured base only, never from the

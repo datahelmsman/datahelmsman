@@ -515,6 +515,15 @@ The content of Mongo (documents) and SQL (tables) stays separate; only the shell
 - **Theme:** Catppuccin Latte/Macchiato via `--ctp-*` tokens; `theme.js` (auto/dark/light) runs in the head.
 - **Icons:** `ui/icons/sprite.svg` built by `icons/build.py` from catppuccin/vscode-icons (MIT, `LICENSE` alongside).
 
+## Desktop mode
+
+`datacraft desktop` (cmd/datacraft/desktop.go, internal/web/desktop.go) reuses the server unchanged: listener on
+`127.0.0.1:0`, registration and passkeys off, one local admin (`local@datacraft.local`, random password never shown).
+`web.Options.Desktop` adds `GET /desktop/start?token=…` (constant-time compare, single use, then a normal session)
+and wraps the handler in `loopbackOnly` (Host must be a loopback name, against DNS rebinding). The window is a
+Chromium-family browser in `--app` mode with its own `--user-data-dir`, so waiting for that process means waiting
+for the window; closing it shuts the server down. No cgo and no embedded webview.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

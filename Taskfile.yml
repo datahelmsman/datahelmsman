@@ -42,6 +42,15 @@ tasks:
       - mkdir -p bin
       - go build -o {{.BINARY_PATH}} ./cmd/datacraft
 
+  build:release:
+    desc: Cross-compile Linux and Windows executables into dist/ (no cgo)
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - mkdir -p dist
+      - GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/datacraft-linux-amd64 ./cmd/datacraft
+      - GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/datacraft-windows-amd64.exe ./cmd/datacraft
+
   ci:
     desc: Run the checks required by continuous integration
     cmds:
