@@ -552,6 +552,24 @@ Editing with empty secret fields keeps the stored ones (`Pool.mergeTunnel`).
 Tests use `tunnel/tunneltest`, an in-process SSH server that counts forwarded
 dials; the integration test proves every engine of the dev stack works through it.
 
+## File storage (S3, SFTP)
+
+`internal/storage` defines `FS` (List, Open, Put, Mkdir, Remove, Rename) with two
+backends: `S3` (minio-go, pure Go; first path part is the bucket unless the URI
+fixes one, directories are key prefixes, renaming prefixes is unsupported) and
+`SFTP` (pkg/sftp over the SSH connection of the connection's tunnel; uploads go
+to a temporary name first). Kinds `s3` and `sftp` are `config.IsStorage`; `IsSQL`
+excludes them, so every table-oriented code path stays unreachable. For `sftp`
+the `SSH` settings are the server settings and the URI is the start directory.
+`Pool.Storage*` clean every path (`storage.Clean` rejects `..`), refuse changes on
+read-only connections and map backend errors. The web layer (`web/storage.go`,
+`ui/storage.go`) is the third view next to documents and tables: directory
+listing, preview, download (`fileRaw` serves only png/jpeg/gif/webp inline,
+everything else as attachment with a sandboxing CSP), upload/mkdir/rename/delete,
+lazy explorer tree. Tests: `tunneltest` (in-process SSH + SFTP server) and
+`gofakes3` for unit tests; the dev stack has real `sftp-dev` and `s3-dev`
+containers for `task test:integration`.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

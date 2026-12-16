@@ -18,6 +18,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
+	"github.com/datahelmsman/datahelmsman/internal/storage"
 	"github.com/datahelmsman/datahelmsman/internal/store"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 	"github.com/datahelmsman/datahelmsman/internal/web"
@@ -40,6 +41,7 @@ type fakeBackend struct {
 	ddlErr       error // returned by table preview and creation only
 	dump         func(io.Writer) error
 	references   []sqldb.Reference
+	entries      []storage.Entry
 	graph        sqldb.SchemaGraph
 	scripts      *scriptBook
 	pipeline     func(stages []service.PipelineStage) (service.PipelineRun, error)
@@ -698,4 +700,38 @@ func (f fakeBackend) DeleteConsoleScript(_ service.Principal, _, id string) erro
 
 func scriptView(id, name, sql string) service.ScriptView {
 	return service.ScriptView{ID: id, Name: name, SQL: sql}
+}
+
+func (f fakeBackend) StorageList(_ context.Context, conn, dir string) ([]storage.Entry, error) {
+	f.record("storlist:" + conn + ":" + dir)
+	return f.entries, f.err
+}
+
+func (f fakeBackend) StorageOpen(_ context.Context, conn, file string) (io.ReadCloser, int64, error) {
+	f.record("storopen:" + conn + ":" + file)
+	if f.err != nil {
+		return nil, 0, f.err
+	}
+	return io.NopCloser(strings.NewReader(f.fileBody)), int64(len(f.fileBody)), nil
+}
+
+func (f fakeBackend) StoragePut(_ context.Context, conn, dir, name string, r io.Reader, _ int64) error {
+	body, _ := io.ReadAll(r)
+	f.record(fmt.Sprintf("storput:%s:%s:%s:%s", conn, dir, name, body))
+	return f.err
+}
+
+func (f fakeBackend) StorageMkdir(_ context.Context, conn, dir, name string) error {
+	f.record("stormkdir:" + conn + ":" + dir + ":" + name)
+	return f.err
+}
+
+func (f fakeBackend) StorageRemove(_ context.Context, conn, target string) error {
+	f.record("storrm:" + conn + ":" + target)
+	return f.err
+}
+
+func (f fakeBackend) StorageRename(_ context.Context, conn, target, name string) error {
+	f.record("storrename:" + conn + ":" + target + ":" + name)
+	return f.err
 }

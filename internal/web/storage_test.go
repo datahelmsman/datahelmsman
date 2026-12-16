@@ -1,0 +1,187 @@
+package web_test
+
+import (
+	"bytes"
+	"errors"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/service"
+	"github.com/datahelmsman/datahelmsman/internal/storage"
+	"github.com/datahelmsman/datahelmsman/internal/web"
+)
+
+func storageBackend(writes *[]string, mutate func(*fakeBackend)) fakeBackend {
+	backend := fakeBackend{
+		writes:      writes,
+		connections: []config.Connection{{ID: "files", Name: "files", Kind: config.KindSFTP, URI: "/srv"}, {ID: "ro", Name: "ro", Kind: config.KindSFTP, URI: "/srv", ReadOnly: true}},
+		entries: []storage.Entry{
+			{Name: "docs", Dir: true},
+			{Name: "a<b>.txt", Size: 5, Modified: time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC)},
+		},
+		fileBody: "hello world",
+	}
+	if mutate != nil {
+		mutate(&backend)
+	}
+	return backend
+}
+
+func TestStorageListingShowsFilesNotTables(t *testing.T) {
+	c := newClient(t, storageBackend(nil, nil), web.Options{})
+	response, body := c.get("/c/files/")
+	expectStatus(t, response, http.StatusOK)
+	for _, want := range []string{"docs", "a&lt;b&gt;.txt", "2026-01-02 03:04", "5 bytes", "/c/files/files/upload", "/c/files/files/mkdir", "Download"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("listing lacks %q", want)
+		}
+	}
+	for _, forbidden := range []string{"Console", "Databases", "sql-nav", "<b>.txt"} {
+		if strings.Contains(body, forbidden) {
+			t.Errorf("listing contains %q", forbidden)
+		}
+	}
+	// A subdirectory is addressed by the path parameter.
+	response, body = c.get("/c/files/files?path=docs")
+	expectStatus(t, response, http.StatusOK)
+	if !strings.Contains(body, "/c/files/files?path=docs%2Fdocs") && !strings.Contains(body, "path=docs%2Fdocs") {
+		t.Errorf("entries are not addressed below the directory:\n%s", body)
+	}
+}
+
+func TestStorageReadOnlyConnectionOffersNoChanges(t *testing.T) {
+	c := newClient(t, storageBackend(nil, nil), web.Options{})
+	_, body := c.get("/c/ro/")
+	for _, forbidden := range []string{"files/upload", "files/mkdir", "Delete", "Rename"} {
+		if strings.Contains(body, forbidden) {
+			t.Errorf("read-only listing offers %q", forbidden)
+		}
+	}
+}
+
+func TestStorageRejectsPathsOutsideTheRoot(t *testing.T) {
+	c := newClient(t, storageBackend(nil, nil), web.Options{})
+	for _, path := range []string{"/c/files/files?path=..", "/c/files/files?path=a/../../b", "/c/files/files/view?path=../etc/passwd", "/c/files/files/raw?path=x/..", "/c/files/filetree?path=.."} {
+		response, _ := c.get(path)
+		expectStatus(t, response, http.StatusBadRequest)
+	}
+}
+
+func TestStoragePreviewAndDownload(t *testing.T) {
+	c := newClient(t, storageBackend(nil, nil), web.Options{})
+	response, body := c.get("/c/files/files/view?path=docs%2Fnotes.txt")
+	expectStatus(t, response, http.StatusOK)
+	if !strings.Contains(body, "hello world") || !strings.Contains(body, "dl=1") {
+		t.Errorf("preview = %s", body)
+	}
+
+	response, body = c.get("/c/files/files/raw?path=docs%2Fnotes.txt&dl=1")
+	expectStatus(t, response, http.StatusOK)
+	if body != "hello world" || !strings.Contains(response.Header.Get("Content-Disposition"), `filename="notes.txt"`) ||
+		response.Header.Get("X-Content-Type-Options") != "nosniff" || response.Header.Get("Content-Type") != "application/octet-stream" {
+		t.Errorf("download headers = %v", response.Header)
+	}
+
+	// HTML and SVG are never served inline: they would run script here.
+	for _, name := range []string{"page.html", "image.svg"} {
+		response, _ = c.get("/c/files/files/raw?path=" + name)
+		if response.Header.Get("Content-Type") != "application/octet-stream" || !strings.Contains(response.Header.Get("Content-Disposition"), "attachment") {
+			t.Errorf("%s served inline: %v", name, response.Header)
+		}
+	}
+	response, _ = c.get("/c/files/files/raw?path=photo.png")
+	if response.Header.Get("Content-Type") != "image/png" {
+		t.Errorf("png content type = %q", response.Header.Get("Content-Type"))
+	}
+}
+
+func TestStorageBinaryFileHasNoTextPreview(t *testing.T) {
+	c := newClient(t, storageBackend(nil, func(b *fakeBackend) { b.fileBody = "\x00\x01\xff" }), web.Options{})
+	_, body := c.get("/c/files/files/view?path=blob.bin")
+	if !strings.Contains(body, "No preview") {
+		t.Errorf("binary file shown as text: %s", body)
+	}
+}
+
+func TestStorageWrites(t *testing.T) {
+	var writes []string
+	c := newClient(t, storageBackend(&writes, nil), web.Options{})
+	headers := hxHeaders(t, c)
+
+	response, _ := c.do(http.MethodPost, "/c/files/files/mkdir", headers, url.Values{"path": {"docs"}, "name": {"sub"}})
+	expectStatus(t, response, http.StatusOK)
+	response, _ = c.do(http.MethodPut, "/c/files/files?path=docs%2Fa.txt", headers, url.Values{"name": {"b.txt"}})
+	expectStatus(t, response, http.StatusOK)
+	response, _ = c.do(http.MethodDelete, "/c/files/files?path=docs%2Fb.txt", headers, nil)
+	expectStatus(t, response, http.StatusOK)
+
+	var form bytes.Buffer
+	part := multipart.NewWriter(&form)
+	_ = part.WriteField("path", "docs")
+	file, _ := part.CreateFormFile("filefield", "up.txt")
+	_, _ = file.Write([]byte("payload"))
+	_ = part.Close()
+	request, _ := http.NewRequest(http.MethodPost, c.server.URL+"/c/files/files/upload", &form)
+	request.Header = headers.Clone()
+	request.Header.Set("Content-Type", part.FormDataContentType())
+	uploaded, err := c.http.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = uploaded.Body.Close()
+	expectStatus(t, uploaded, http.StatusOK)
+
+	want := []string{"stormkdir:files:docs:sub", "storrename:files:docs/a.txt:b.txt", "storrm:files:docs/b.txt", "storput:files:docs:up.txt:payload"}
+	if strings.Join(writes, "|") != strings.Join(want, "|") {
+		t.Errorf("writes = %v, want %v", writes, want)
+	}
+}
+
+func TestStorageDeleteIsBlockedByNoDelete(t *testing.T) {
+	var writes []string
+	c := newClient(t, storageBackend(&writes, nil), web.Options{NoDelete: true})
+	_, body := c.get("/c/files/")
+	if strings.Contains(body, "Delete") {
+		t.Error("delete offered although deletes are disabled")
+	}
+	c.do(http.MethodDelete, "/c/files/files?path=x", hxHeaders(t, c), nil)
+	for _, write := range writes {
+		if strings.HasPrefix(write, "storrm") {
+			t.Errorf("delete went through: %v", writes)
+		}
+	}
+}
+
+func TestStorageErrors(t *testing.T) {
+	c := newClient(t, storageBackend(nil, func(b *fakeBackend) { b.err = service.ErrStorageNotFound }), web.Options{})
+	response, _ := c.get("/c/files/files/raw?path=gone.txt")
+	expectStatus(t, response, http.StatusNotFound)
+	response, _ = c.get("/c/files/files?path=gone")
+	expectStatus(t, response, http.StatusFound) // up one level with a message
+
+	c = newClient(t, storageBackend(nil, func(b *fakeBackend) { b.err = errors.New("dial tcp 10.1.1.1:22: refused") }), web.Options{})
+	response, body := c.get("/c/files/")
+	expectStatus(t, response, http.StatusBadGateway)
+	if strings.Contains(body, "10.1.1.1") {
+		t.Error("driver error leaked into the page")
+	}
+}
+
+func TestStorageExplorerTree(t *testing.T) {
+	c := newClient(t, storageBackend(nil, nil), web.Options{})
+	response, body := c.get("/c/files/tree")
+	expectStatus(t, response, http.StatusOK)
+	if !strings.Contains(body, "docs") || !strings.Contains(body, "filetree?path=docs") || strings.Contains(body, "sql-tree") {
+		t.Errorf("tree = %s", body)
+	}
+	response, body = c.get("/c/files/filetree?path=docs")
+	expectStatus(t, response, http.StatusOK)
+	if !strings.Contains(body, "docs%2Fdocs") {
+		t.Errorf("subtree = %s", body)
+	}
+}

@@ -161,6 +161,22 @@ services:
     volumes:
       - ./init/mssql:/init:ro
 
+  sftp-dev:
+    image: atmoz/sftp:alpine
+    restart: unless-stopped
+    command: datacraft:datacraft:::upload
+    ports:
+      - "127.0.0.1:28040:22"
+
+  s3-dev:
+    image: adobe/s3mock:latest
+    restart: unless-stopped
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: demo
+      COM_ADOBE_TESTING_S3MOCK_STORE_REGION: us-east-1
+    ports:
+      - "127.0.0.1:28041:9090"
+
 volumes:
   mssql-dev-data:
   mysql-dev-data:

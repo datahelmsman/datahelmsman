@@ -12,8 +12,9 @@ import (
 type ShellConn struct {
 	ID, Name, Kind string
 	ReadOnly       bool
-	// Mongo is true for document databases; every other kind is a SQL engine.
-	Mongo bool
+	// Mongo is true for document databases, Storage for S3 and SFTP; every
+	// other kind is a SQL engine.
+	Mongo, Storage bool
 }
 
 // Shell is the state around the content of a connection page: the explorer
@@ -125,6 +126,9 @@ func MongoCollectionTree(collections []Link) elem.Node {
 }
 
 func kindIcon(conn ShellConn) string {
+	if conn.Storage {
+		return "storage"
+	}
 	if conn.Mongo {
 		return "doc"
 	}

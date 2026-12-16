@@ -19,7 +19,7 @@ func (s *Server) shellFor(r *http.Request, conn string) ui.Shell {
 	shell := ui.Shell{Active: conn}
 	for _, view := range s.backend.VisibleConnections(s.principal(r)) {
 		kind := view.EffectiveKind()
-		item := ui.ShellConn{ID: view.ID, Name: view.Name, Kind: kind, ReadOnly: view.ReadOnly || s.opts.ReadOnly, Mongo: !config.IsSQL(kind)}
+		item := ui.ShellConn{ID: view.ID, Name: view.Name, Kind: kind, ReadOnly: view.ReadOnly || s.opts.ReadOnly, Mongo: kind == config.KindMongo, Storage: config.IsStorage(kind)}
 		shell.Conns = append(shell.Conns, item)
 		if view.ID == conn {
 			shell.Status = statusText(item)
@@ -65,6 +65,10 @@ func (s *Server) connTree(w http.ResponseWriter, r *http.Request) {
 		if view.ID == conn {
 			readOnly = readOnly || view.ReadOnly
 		}
+	}
+	if config.IsStorage(s.backend.ConnectionKind(conn)) {
+		s.storageTree(w, r, conn, "")
+		return
 	}
 	if config.IsSQL(s.backend.ConnectionKind(conn)) {
 		schemas, err := s.backend.SQLSchemas(r.Context(), conn)
@@ -118,7 +122,14 @@ func (s *Server) treeFail(w http.ResponseWriter, err error, conn string) {
 // are tabs; forms and lists below them are not, they stay under their tab.
 func (s *Server) contextFor(r *http.Request, conn string) ui.Context {
 	ctx := ui.Context{Conn: conn, ConnName: s.backend.ConnectionName(conn), HomeURL: s.connURL(conn), ConnIcon: "db"}
-	if !config.IsSQL(s.backend.ConnectionKind(conn)) {
+	switch kind := s.backend.ConnectionKind(conn); {
+	case config.IsStorage(kind):
+		ctx.ConnIcon = "storage"
+		if tab, ok := s.storageTab(r, conn); ok {
+			ctx.Tab = &tab
+		}
+		return ctx
+	case !config.IsSQL(kind):
 		ctx.ConnIcon = "doc"
 	}
 	if tab, ok := tabFor(r.URL.Path); ok {

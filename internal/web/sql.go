@@ -23,6 +23,10 @@ const defaultSQLPageSize = 50
 // connectionHome opens the start page of a connection: the document view for
 // MongoDB, the table workspace for SQL engines. The two never share a page.
 func (s *Server) connectionHome(w http.ResponseWriter, r *http.Request) {
+	if config.IsStorage(s.backend.ConnectionKind(r.PathValue("conn"))) {
+		s.renderFiles(w, r, r.PathValue("conn"), "")
+		return
+	}
 	if config.IsSQL(s.backend.ConnectionKind(r.PathValue("conn"))) {
 		name := s.backend.ConnectionName(r.PathValue("conn"))
 		s.sqlPage(w, r, name, ui.SQLWelcome(name))

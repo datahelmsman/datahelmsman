@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/datahelmsman/datahelmsman/internal/storage"
 	"github.com/datahelmsman/datahelmsman/internal/tunnel"
 )
 
@@ -19,14 +20,21 @@ const (
 	KindMariaDB  = "mariadb"
 	KindMSSQL    = "mssql"
 	KindSQLite   = "sqlite"
+	// KindS3 and KindSFTP are file storages, browsed in their own view.
+	KindS3   = "s3"
+	KindSFTP = "sftp"
 )
 
 // Kinds lists the supported kinds in the order the form offers them.
-var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindSQLite}
+var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindSQLite, KindS3, KindSFTP}
 
 // IsSQL reports whether kind is a table-oriented engine; those get their own
 // UI, separate from the document-oriented one.
-func IsSQL(kind string) bool { return kind != KindMongo && kind != "" }
+func IsSQL(kind string) bool { return kind != KindMongo && kind != "" && !IsStorage(kind) }
+
+// IsStorage reports whether kind is file storage (S3, SFTP), which has a
+// third UI next to the table and the document one.
+func IsStorage(kind string) bool { return kind == KindS3 || kind == KindSFTP }
 
 // Connection is a saved database server. URI may contain credentials and must
 // never be rendered; use Redacted for display.
@@ -70,7 +78,18 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 			return err
 		}
 	}
+	if c.EffectiveKind() == KindSFTP && c.SSH == nil {
+		return errors.New("sftp needs the SSH settings (host, user, password or key)")
+	}
 	switch c.EffectiveKind() {
+	case KindSFTP:
+		if strings.ContainsRune(c.URI, 0) || slices.Contains(strings.Split(c.URI, "/"), "..") {
+			return errors.New("start directory must not contain .. parts")
+		}
+		return nil
+	case KindS3:
+		_, err := storage.ParseS3(c.URI)
+		return err
 	case KindMongo:
 		return validateURL(c.URI, "mongodb://, mongodb+srv://", "mongodb", "mongodb+srv")
 	case KindPostgres:
@@ -135,7 +154,7 @@ func validateSQLiteName(name string) error {
 
 // Redacted returns the URI with the password removed, safe for display.
 func (c Connection) Redacted() string {
-	if c.EffectiveKind() == KindSQLite {
+	if c.EffectiveKind() == KindSQLite || c.EffectiveKind() == KindSFTP {
 		return c.URI
 	}
 	parsed, err := url.Parse(c.URI)

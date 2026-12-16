@@ -21,6 +21,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
+	"github.com/datahelmsman/datahelmsman/internal/storage"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 	"github.com/datahelmsman/datahelmsman/internal/web/ui"
 )
@@ -98,6 +99,12 @@ type Backend interface {
 	GridFSBuckets(ctx context.Context, conn, database string) ([]string, error)
 	GridFSFiles(ctx context.Context, conn, database, bucket string, skip int64) (service.GridFSListing, error)
 	GridFSDownload(ctx context.Context, conn, database, bucket, id string, start func(service.GridFSFile), w io.Writer) error
+	StorageList(ctx context.Context, conn, dir string) ([]storage.Entry, error)
+	StorageOpen(ctx context.Context, conn, file string) (io.ReadCloser, int64, error)
+	StoragePut(ctx context.Context, conn, dir, name string, r io.Reader, size int64) error
+	StorageMkdir(ctx context.Context, conn, dir, name string) error
+	StorageRemove(ctx context.Context, conn, target string) error
+	StorageRename(ctx context.Context, conn, target, name string) error
 	GridFSUpload(ctx context.Context, conn, database, bucket, filename, contentType string, source io.Reader) error
 	GridFSDelete(ctx context.Context, conn, database, bucket, id string) error
 	CreateBucket(ctx context.Context, conn, database, bucket string) error
@@ -274,6 +281,14 @@ func New(backend Backend, opts Options) http.Handler {
 	route("POST /c/{conn}/db/{db}/{coll}/delete-matching", server.writable(server.deleteMatching))
 	route("POST /c/{conn}/db/{db}/{coll}/indexes", server.writable(server.createIndex))
 	route("DELETE /c/{conn}/db/{db}/{coll}/indexes/{name}", server.writable(server.dropIndex))
+	route("GET /c/{conn}/files", server.filesPage)
+	route("GET /c/{conn}/files/view", server.fileView)
+	route("GET /c/{conn}/files/raw", server.fileRaw)
+	route("GET /c/{conn}/filetree", server.fileTree)
+	route("POST /c/{conn}/files/upload", server.writable(server.fileUpload))
+	route("POST /c/{conn}/files/mkdir", server.writable(server.fileMkdir))
+	route("PUT /c/{conn}/files", server.writable(server.fileRename))
+	route("DELETE /c/{conn}/files", server.writable(server.fileDelete))
 	route("GET /c/{conn}/gridfs/{db}/{bucket}", server.bucket)
 	route("GET /c/{conn}/gridfs/{db}/{bucket}/{id}", server.gridfsDownload)
 	route("POST /c/{conn}/gridfs/{db}", server.writable(server.createBucket))

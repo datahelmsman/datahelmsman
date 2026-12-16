@@ -12,6 +12,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/mongo"
 	"github.com/datahelmsman/datahelmsman/internal/secret"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
+	"github.com/datahelmsman/datahelmsman/internal/storage"
 	"github.com/datahelmsman/datahelmsman/internal/store"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
 	"github.com/datahelmsman/datahelmsman/internal/tunnel"
@@ -31,6 +32,7 @@ type Pool struct {
 	clients     map[string]*mongo.Client
 	sqlDBs      map[string]*sqldb.DB
 	tunnels     map[string]*tunnel.Tunnel
+	storages    map[string]storage.FS
 	sqliteDir   string
 	pageSize    int64
 	store       *store.Store
@@ -61,6 +63,7 @@ func NewPool(connections []config.Connection, pageSize int64) *Pool {
 		clients:     make(map[string]*mongo.Client),
 		sqlDBs:      make(map[string]*sqldb.DB),
 		tunnels:     make(map[string]*tunnel.Tunnel),
+		storages:    make(map[string]storage.FS),
 		pageSize:    pageSize,
 		tasks:       tasks.NewRegistry(nil),
 		background:  background,
@@ -112,6 +115,10 @@ func (p *Pool) anySQLitePath() bool {
 
 // Ping connects to the named server if needed and verifies it responds.
 func (p *Pool) Ping(ctx context.Context, name string) error {
+	if config.IsStorage(p.connection(name).Kind) {
+		_, err := p.storageFS(ctx, name)
+		return err
+	}
 	if config.IsSQL(p.connection(name).Kind) {
 		db, err := p.sqlDB(ctx, name)
 		if err != nil {
@@ -168,7 +175,7 @@ func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
 		if connection.ID != name {
 			continue
 		}
-		if config.IsSQL(connection.Kind) {
+		if config.IsSQL(connection.Kind) || config.IsStorage(connection.Kind) {
 			return nil, fmt.Errorf("%w: %q is not a MongoDB connection", ErrWrongKind, connection.Name)
 		}
 		client, err := mongo.ConnectVia(ctx, connection.URI, p.dialer(connection))
@@ -214,6 +221,10 @@ func (p *Pool) Close(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("close %q: %w", id, err))
 		}
 		delete(p.sqlDBs, id)
+	}
+	for id, fs := range p.storages {
+		_ = fs.Close()
+		delete(p.storages, id)
 	}
 	for id, t := range p.tunnels {
 		_ = t.Close()

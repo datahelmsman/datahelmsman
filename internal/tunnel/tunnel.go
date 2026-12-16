@@ -181,6 +181,10 @@ func (t *Tunnel) Dial(ctx context.Context, network, addr string) (net.Conn, erro
 	}
 }
 
+// Client returns the SSH connection itself, for protocols that run inside it
+// (SFTP). It is opened on first use and shared with Dial.
+func (t *Tunnel) Client(ctx context.Context) (*ssh.Client, error) { return t.connection(ctx) }
+
 // DialContext adapts Dial to interfaces that expect a method of that name.
 func (t *Tunnel) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	return t.Dial(ctx, network, addr)

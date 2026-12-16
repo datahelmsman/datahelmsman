@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/datahelmsman/datahelmsman/internal/tunnel"
@@ -87,6 +88,10 @@ func (s *Server) serve(raw net.Conn, cfg *ssh.ServerConfig) {
 		}
 	}()
 	for channel := range channels {
+		if channel.ChannelType() == "session" {
+			go serveSession(channel)
+			continue
+		}
 		if channel.ChannelType() != "direct-tcpip" {
 			_ = channel.Reject(ssh.UnknownChannelType, "only direct-tcpip")
 			continue
@@ -134,4 +139,26 @@ func Echo(t *testing.T) string {
 		}
 	}()
 	return listener.Addr().String()
+}
+
+// serveSession answers the sftp subsystem and nothing else.
+func serveSession(channel ssh.NewChannel) {
+	accepted, requests, err := channel.Accept()
+	if err != nil {
+		return
+	}
+	for request := range requests {
+		if request.Type != "subsystem" || len(request.Payload) < 4 || string(request.Payload[4:]) != "sftp" {
+			_ = request.Reply(false, nil)
+			continue
+		}
+		_ = request.Reply(true, nil)
+		server, err := sftp.NewServer(accepted)
+		if err != nil {
+			return
+		}
+		_ = server.Serve()
+		_ = accepted.Close()
+		return
+	}
 }

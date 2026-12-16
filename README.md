@@ -105,6 +105,25 @@ up when the connection is saved and pinned; a server that later presents
 another key is refused. Passwords and keys are stored encrypted like the
 connection URI. When editing, leave secret fields empty to keep the stored ones.
 
+## File storage: S3 and SFTP
+
+Two more connection kinds browse files instead of tables or documents, in the
+same window with the same explorer and tabs:
+
+- **S3** for anything that speaks the S3 API (AWS, MinIO, Ceph, Cloudflare R2,
+  Backblaze, Wasabi): `s3://ACCESS:SECRET@host:9000/bucket?secure=false`. The
+  bucket is optional (without it all buckets are listed); `region=` and
+  `pathstyle=0` are the only options.
+- **SFTP** (what SSHFS shows, without mounting anything): choose *SFTP*, enter the
+  start directory (`.` for the login directory) and fill in the **SSH tunnel**
+  section with host, user, password or key. Nothing has to be installed and no
+  FUSE is involved.
+
+Both list folders lazily in the explorer, preview text and images, download,
+upload, create folders, rename and delete (read-only connections and
+`DATACRAFT_NO_DELETE` are respected). An S3 connection can also use an SSH
+tunnel. HTML and SVG files are never shown inline, only downloaded.
+
 ## Desktop (Linux, Windows)
 
 There are two ways to run DataCraft on your own machine, next to the multi-user web server:
