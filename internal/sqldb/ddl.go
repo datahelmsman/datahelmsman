@@ -174,7 +174,11 @@ func buildCreateTable(dialect Dialect, spec TableSpec) (string, error) {
 	if spec.Schema != "" {
 		target = dialect.QuoteTable(spec.Schema, spec.Name)
 	}
-	return "CREATE TABLE " + target + " (\n" + strings.Join(lines, ",\n") + "\n)", nil
+	suffix := ""
+	if s, ok := dialect.(interface{ createSuffix(TableSpec) string }); ok {
+		suffix = s.createSuffix(spec)
+	}
+	return "CREATE TABLE " + target + " (\n" + strings.Join(lines, ",\n") + "\n)" + suffix, nil
 }
 
 // ColumnTypes returns the types the editor offers.

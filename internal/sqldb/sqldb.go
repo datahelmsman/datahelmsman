@@ -109,6 +109,9 @@ func Open(ctx context.Context, kind, target string, opts Options) (*DB, error) {
 	case "mssql":
 		db.dialect = mssqlDialect{}
 		db.sql, err = openMSSQL(target, opts)
+	case "clickhouse":
+		db.dialect = clickhouseDialect{}
+		db.sql, err = openClickHouse(target, opts)
 	default:
 		return nil, fmt.Errorf("%w: %q", ErrUnsupportedKind, kind)
 	}
@@ -221,6 +224,9 @@ func ValidateTarget(kind, target string) error {
 		return err
 	case "mssql":
 		_, err := mssqlParse(target)
+		return err
+	case "clickhouse":
+		_, err := clickhouseParse(target, false, nil)
 		return err
 	}
 	return nil

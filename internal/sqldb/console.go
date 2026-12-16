@@ -49,7 +49,7 @@ type ConsoleRequest struct {
 // explainPrefix turns a SELECT into the statement that prints its plan.
 func (d *DB) explainPrefix() (string, bool) {
 	switch d.dialect.Kind() {
-	case "postgres", "mysql", "mariadb":
+	case "postgres", "mysql", "mariadb", "clickhouse":
 		return "EXPLAIN ", true
 	case "sqlite":
 		return "EXPLAIN QUERY PLAN ", true

@@ -14,19 +14,20 @@ import (
 
 // Kind names the database engine a connection talks to.
 const (
-	KindMongo    = "mongo"
-	KindPostgres = "postgres"
-	KindMySQL    = "mysql"
-	KindMariaDB  = "mariadb"
-	KindMSSQL    = "mssql"
-	KindSQLite   = "sqlite"
+	KindMongo      = "mongo"
+	KindPostgres   = "postgres"
+	KindMySQL      = "mysql"
+	KindMariaDB    = "mariadb"
+	KindMSSQL      = "mssql"
+	KindSQLite     = "sqlite"
+	KindClickHouse = "clickhouse"
 	// KindS3 and KindSFTP are file storages, browsed in their own view.
 	KindS3   = "s3"
 	KindSFTP = "sftp"
 )
 
 // Kinds lists the supported kinds in the order the form offers them.
-var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindSQLite, KindS3, KindSFTP}
+var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindClickHouse, KindSQLite, KindS3, KindSFTP}
 
 // IsSQL reports whether kind is a table-oriented engine; those get their own
 // UI, separate from the document-oriented one.
@@ -98,6 +99,8 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 		return validateURL(c.URI, "mysql:// or mariadb://", "mysql", "mariadb")
 	case KindMSSQL:
 		return validateURL(c.URI, "sqlserver:// or mssql://", "sqlserver", "mssql")
+	case KindClickHouse:
+		return validateURL(c.URI, "clickhouse://", "clickhouse")
 	case KindSQLite:
 		if anySQLitePath {
 			if strings.TrimSpace(c.URI) == "" || strings.ContainsRune(c.URI, 0) {
