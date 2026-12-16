@@ -51,6 +51,12 @@ tasks:
       - GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/datacraft-linux-amd64 ./cmd/datacraft
       - GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/datacraft-windows-amd64.exe ./cmd/datacraft
 
+  build:desktop:
+    desc: Build the native desktop window (Wails; cgo, needs GTK3 and webkit2gtk-4.1 development files)
+    cmds:
+      - mkdir -p bin
+      - CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -o bin/datacraft-desktop ./cmd/datacraft-desktop
+
   ci:
     desc: Run the checks required by continuous integration
     cmds:

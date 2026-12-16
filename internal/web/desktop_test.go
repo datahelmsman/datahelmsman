@@ -40,3 +40,15 @@ func TestDesktopRouteDoesNotExistInServerMode(t *testing.T) {
 		t.Errorf("server mode offers the desktop start link")
 	}
 }
+
+func TestEmbeddedDesktopNeedsNoCookiesNoStartLinkAndAnyHost(t *testing.T) {
+	handler := web.New(fakeBackend{}, web.Options{Desktop: &web.Desktop{UserID: "u1", Embedded: true}})
+	// No cookie, a webview host name: still the signed-in local user.
+	response := desktopRequest(handler, "wails.localhost", "/")
+	if response.Code != http.StatusOK {
+		t.Errorf("embedded home = %d, want 200", response.Code)
+	}
+	if got := desktopRequest(handler, "wails.localhost", "/desktop/start?token=").Code; got == http.StatusFound {
+		t.Errorf("embedded mode offers a start link")
+	}
+}

@@ -176,6 +176,10 @@ func New(backend Backend, opts Options) http.Handler {
 		signIn:   newRateLimiter(opts.Now, 15*time.Minute, 10, "Too many sign-in attempts. Please wait before trying again."),
 		signPage: newRateLimiter(opts.Now, 15*time.Minute, 100, "Too many requests. Please wait before trying again."),
 	}
+	if opts.Desktop != nil && opts.Desktop.Embedded {
+		server.sessions.fixed = &Session{ID: "embedded", CSRF: randomToken(), Authenticated: true, UserID: opts.Desktop.UserID,
+			expires: time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)}
+	}
 	static, err := fs.Sub(staticFiles, "static")
 	if err != nil {
 		panic(err) // the embedded directory exists at compile time
@@ -298,7 +302,7 @@ func New(backend Backend, opts Options) http.Handler {
 		root.HandleFunc("GET /register", server.signPage.wrap(server.registerPage))
 		root.HandleFunc("POST /register", server.signIn.wrap(server.register))
 	}
-	if opts.Desktop != nil {
+	if opts.Desktop != nil && !opts.Desktop.Embedded {
 		root.HandleFunc("GET /desktop/start", server.desktopStart(new(atomic.Bool)))
 	}
 	root.Handle("/", server.gate(server.csrf(app)))
@@ -307,7 +311,7 @@ func New(backend Backend, opts Options) http.Handler {
 	if opts.BaseURL != "/" {
 		handler = http.StripPrefix(strings.TrimSuffix(opts.BaseURL, "/"), root)
 	}
-	if opts.Desktop != nil {
+	if opts.Desktop != nil && !opts.Desktop.Embedded {
 		handler = loopbackOnly(handler)
 	}
 	return handler

@@ -15,6 +15,9 @@ type Desktop struct {
 	Token string
 	// UserID is the local user that the start URL signs in.
 	UserID string
+	// Embedded is the native window (no listener, no cookies): every request
+	// belongs to UserID, there is no start link and no Host check.
+	Embedded bool
 }
 
 // desktopStart signs the local user in, once, and sends it to the home page.

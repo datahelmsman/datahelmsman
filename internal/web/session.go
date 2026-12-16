@@ -41,6 +41,9 @@ type sessionStore struct {
 	sessions map[string]*Session
 	path     string
 	secure   bool
+	// fixed, when set, is the only session: the embedded desktop window has
+	// no cookie jar to rely on and exactly one user.
+	fixed *Session
 }
 
 func newSessionStore(now func() time.Time, path string, secure bool) *sessionStore {
@@ -57,6 +60,9 @@ func randomToken() string {
 
 // load returns the session named by the request cookie, if still valid.
 func (s *sessionStore) load(r *http.Request) *Session {
+	if s.fixed != nil {
+		return s.fixed
+	}
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return nil
@@ -76,6 +82,9 @@ func (s *sessionStore) load(r *http.Request) *Session {
 
 // start creates a fresh session and sets its cookie.
 func (s *sessionStore) start(w http.ResponseWriter, r *http.Request) *Session {
+	if s.fixed != nil {
+		return s.fixed
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.evictLocked()
@@ -110,6 +119,9 @@ func (s *sessionStore) regenerate(w http.ResponseWriter, r *http.Request) *Sessi
 
 // destroy removes the request's session.
 func (s *sessionStore) destroy(r *http.Request) {
+	if s.fixed != nil {
+		return
+	}
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return
