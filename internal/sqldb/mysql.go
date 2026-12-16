@@ -5,19 +5,32 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/go-sql-driver/mysql" // pure Go driver
 
 	"github.com/datahelmsman/datahelmsman/internal/sqldb/sqlcheck"
 )
 
+// tunnelNets numbers the dialers registered with the MySQL driver, whose
+// registry is global and keyed by name.
+var tunnelNets atomic.Uint64
+
 func openMySQL(uri string, opts Options, maria bool) (*sql.DB, error) {
 	config, err := mysqlParse(uri, opts.ReadOnly, maria)
 	if err != nil {
 		return nil, err
+	}
+	if opts.Dial != nil {
+		name := fmt.Sprintf("datacraft-tunnel-%d", tunnelNets.Add(1))
+		mysql.RegisterDialContext(name, func(ctx context.Context, addr string) (net.Conn, error) {
+			return opts.Dial(ctx, "tcp", addr)
+		})
+		config.Net = name
 	}
 	connector, err := mysql.NewConnector(config)
 	if err != nil {

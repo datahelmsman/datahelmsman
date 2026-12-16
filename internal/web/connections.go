@@ -2,12 +2,14 @@ package web
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/chasefleming/elem-go"
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/service"
+	"github.com/datahelmsman/datahelmsman/internal/tunnel"
 	"github.com/datahelmsman/datahelmsman/internal/web/ui"
 )
 
@@ -46,6 +48,9 @@ func (s *Server) connectionRows(views []service.ConnectionView) []ui.ConnectionR
 			ID: view.ID, Kind: view.EffectiveKind(), Name: view.Name, URI: view.Redacted(), ReadOnly: view.ReadOnly, Shared: view.Shared,
 			Fixed: view.Fixed, Owner: view.OwnerEmail, Mine: view.Mine,
 		}
+		if view.SSH != nil {
+			row.Via = view.SSH.User + "@" + view.SSH.Host
+		}
 		base := strings.TrimSuffix(s.connURL(view.ID), "/")
 		if !s.opts.ReadOnly && view.CanEdit {
 			row.EditURL = base + "/edit"
@@ -69,6 +74,9 @@ func (s *Server) addConnection(w http.ResponseWriter, r *http.Request) {
 		ReadOnly: r.PostFormValue("read_only") != "",
 		Shared:   r.PostFormValue("shared") != "",
 	}
+	if change, ok := tunnelChange(r); ok && change.Enabled {
+		connection.SSH = &change.Config
+	}
 	var err error
 	if connection.Kind == config.KindSQLite && r.PostFormValue("create") != "" {
 		err = s.backend.CreateSQLiteDatabase(s.principal(r), connection)
@@ -80,7 +88,8 @@ func (s *Server) addConnection(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) updateConnection(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("conn")
-	err := s.backend.UpdateConnection(s.principal(r), id, strings.TrimSpace(r.PostFormValue("uri")), r.PostFormValue("read_only") != "", r.PostFormValue("shared") != "")
+	change, _ := tunnelChange(r)
+	err := s.backend.UpdateConnectionTunnel(s.principal(r), id, strings.TrimSpace(r.PostFormValue("uri")), r.PostFormValue("read_only") != "", r.PostFormValue("shared") != "", &change)
 	s.finish(w, r, err, id, "", "", s.url("/"), s.connURL(id)+"edit", "Connection saved!")
 }
 
@@ -113,7 +122,7 @@ func (s *Server) editConnectionPage(w http.ResponseWriter, r *http.Request) {
 			elem.H1(nil, elem.Text("Edit connection "+view.Name)),
 			elem.P(nil, elem.Text("Current server: "+view.Redacted())),
 			ui.ErrorSlot(),
-			ui.ConnectionForm("put", action, view.Name, view.EffectiveKind(), view.ReadOnly, view.Shared),
+			ui.ConnectionForm("put", action, view.Name, view.EffectiveKind(), view.ReadOnly, view.Shared, sshForm(view.SSH)),
 		))
 		return
 	}
@@ -134,4 +143,35 @@ func (s *Server) adminConnectionsPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.page(w, r, http.StatusOK, "All connections", ui.AdminConnections(rows))
+}
+
+// tunnelChange reads the SSH fields of the connection form. The bool is false
+// when the form carries none (an API client that predates tunnels).
+func tunnelChange(r *http.Request) (service.TunnelChange, bool) {
+	_ = r.ParseForm()
+	if _, ok := r.PostForm["ssh_host"]; !ok {
+		return service.TunnelChange{}, false
+	}
+	port, _ := strconv.Atoi(strings.TrimSpace(r.PostFormValue("ssh_port")))
+	return service.TunnelChange{
+		Enabled: r.PostFormValue("ssh") != "",
+		Config: tunnel.Config{
+			Host: strings.TrimSpace(r.PostFormValue("ssh_host")), Port: port, User: strings.TrimSpace(r.PostFormValue("ssh_user")),
+			Auth: r.PostFormValue("ssh_auth"), Password: r.PostFormValue("ssh_password"),
+			PrivateKey: strings.TrimSpace(r.PostFormValue("ssh_key")), Passphrase: r.PostFormValue("ssh_passphrase"),
+			HostKey: strings.TrimSpace(r.PostFormValue("ssh_hostkey")),
+		},
+	}, true
+}
+
+// sshForm prepares the non-secret tunnel fields for the edit form.
+func sshForm(c *tunnel.Config) ui.SSHForm {
+	if c == nil {
+		return ui.SSHForm{}
+	}
+	port := ""
+	if c.Port != 0 {
+		port = strconv.Itoa(c.Port)
+	}
+	return ui.SSHForm{Enabled: true, Host: c.Host, Port: port, User: c.User, Auth: c.Auth, HostKey: c.HostKey}
 }

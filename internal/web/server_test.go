@@ -603,11 +603,17 @@ func (f fakeBackend) IsFixed(name string) bool { return name == "env" }
 
 func (f fakeBackend) AddConnection(_ service.Principal, c config.Connection) error {
 	f.record(fmt.Sprintf("addconn:%s:%s:%v:%v", c.Name, c.URI, c.ReadOnly, c.Shared))
+	if c.SSH != nil {
+		f.record(fmt.Sprintf("addssh:%s@%s:%d:%s", c.SSH.User, c.SSH.Host, c.SSH.Port, c.SSH.Auth))
+	}
 	return f.err
 }
 
-func (f fakeBackend) UpdateConnection(_ service.Principal, id, uri string, readOnly, shared bool) error {
+func (f fakeBackend) UpdateConnectionTunnel(_ service.Principal, id, uri string, readOnly, shared bool, change *service.TunnelChange) error {
 	f.record(fmt.Sprintf("updateconn:%s:%s:%v:%v", id, uri, readOnly, shared))
+	if change != nil && change.Enabled {
+		f.record(fmt.Sprintf("updatessh:%s@%s:%d", change.Config.User, change.Config.Host, change.Config.Port))
+	}
 	return f.err
 }
 

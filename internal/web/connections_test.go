@@ -94,3 +94,45 @@ func TestForeignConnectionChangeIsForbidden(t *testing.T) {
 	response, _ := c.do(http.MethodPut, "/c/abc", hxHeaders(t, c), url.Values{"uri": {"mongodb://x:1"}})
 	expectStatus(t, response, http.StatusForbidden)
 }
+
+func TestSSHTunnelFieldsReachTheService(t *testing.T) {
+	form := url.Values{
+		"name": {"behind"}, "uri": {"postgres://h/d"}, "kind": {"postgres"},
+		"ssh": {"on"}, "ssh_host": {"bastion"}, "ssh_port": {"2222"}, "ssh_user": {"deploy"}, "ssh_auth": {"password"}, "ssh_password": {"x"},
+	}
+	var writes []string
+	c := newClient(t, fakeBackend{writes: &writes}, web.Options{})
+	response, _ := c.do(http.MethodPost, "/connections", hxHeaders(t, c), form)
+	expectStatus(t, response, http.StatusOK)
+	if len(writes) != 2 || writes[1] != "addssh:deploy@bastion:2222:password" {
+		t.Errorf("writes = %v", writes)
+	}
+
+	// Unchecked: the saved tunnel is removed, so none is passed on.
+	writes = nil
+	form.Del("ssh")
+	response, _ = c.do(http.MethodPost, "/connections", hxHeaders(t, c), form)
+	expectStatus(t, response, http.StatusOK)
+	if len(writes) != 1 {
+		t.Errorf("tunnel passed on although switched off: %v", writes)
+	}
+
+	writes = nil
+	form.Set("ssh", "on")
+	response, _ = c.do(http.MethodPut, "/c/prod", hxHeaders(t, c), form)
+	expectStatus(t, response, http.StatusOK)
+	if len(writes) != 2 || writes[1] != "updatessh:deploy@bastion:2222" {
+		t.Errorf("update writes = %v", writes)
+	}
+}
+
+func TestConnectionFormOffersTheSSHTunnel(t *testing.T) {
+	c := newClient(t, fakeBackend{}, web.Options{})
+	response, body := c.do(http.MethodGet, "/", nil, nil)
+	expectStatus(t, response, http.StatusOK)
+	for _, want := range []string{`type="password"`, `name="ssh_host"`, `name="ssh_hostkey"`, `name="ssh_password"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("form lacks %s", want)
+		}
+	}
+}

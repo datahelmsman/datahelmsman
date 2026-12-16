@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -20,11 +21,21 @@ type Client struct {
 
 // Connect creates a client and verifies that the server is reachable.
 func Connect(ctx context.Context, uri string) (*Client, error) {
+	return ConnectVia(ctx, uri, nil)
+}
+
+// ConnectVia is Connect with a custom dialer, for example an SSH tunnel; nil
+// dials directly. The dialer opens every connection to every cluster member.
+func ConnectVia(ctx context.Context, uri string, dial func(ctx context.Context, network, addr string) (net.Conn, error)) (*Client, error) {
 	if uri == "" {
 		return nil, errors.New("connect to MongoDB: empty URI")
 	}
 
-	client, err := driver.Connect(options.Client().ApplyURI(uri).SetServerSelectionTimeout(10 * time.Second))
+	opts := options.Client().ApplyURI(uri).SetServerSelectionTimeout(10 * time.Second)
+	if dial != nil {
+		opts.SetDialer(dialFunc(dial))
+	}
+	client, err := driver.Connect(opts)
 	if err != nil {
 		return nil, fmt.Errorf("connect to MongoDB: %w", err)
 	}
@@ -135,4 +146,11 @@ func (c *Client) CountDocuments(ctx context.Context, database, collection string
 		return 0, fmt.Errorf("count documents in %q.%q: %w", database, collection, err)
 	}
 	return count, nil
+}
+
+// dialFunc adapts a function to the driver's dialer interface.
+type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+func (f dialFunc) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	return f(ctx, network, addr)
 }

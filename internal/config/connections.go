@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/datahelmsman/datahelmsman/internal/tunnel"
 )
 
 // Kind names the database engine a connection talks to.
@@ -42,6 +44,9 @@ type Connection struct {
 	ReadOnly bool   `json:"read_only"`
 	// Shared makes the connection usable by every active user.
 	Shared bool `json:"shared,omitempty"`
+	// SSH, when set, reaches the server through an SSH jump host. It holds
+	// secrets: never render it.
+	SSH *tunnel.Config `json:"ssh,omitempty"`
 }
 
 // Validate reports whether the connection fields are usable.
@@ -56,6 +61,14 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 	}
 	if strings.ContainsAny(c.Name, "/?#%") {
 		return errors.New("name must not contain / ? # %")
+	}
+	if c.SSH != nil {
+		if c.EffectiveKind() == KindSQLite {
+			return errors.New("an SSH tunnel does not apply to a SQLite file")
+		}
+		if err := c.SSH.Validate(); err != nil {
+			return err
+		}
 	}
 	switch c.EffectiveKind() {
 	case KindMongo:

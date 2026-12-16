@@ -282,13 +282,15 @@ func (s *Store) DeleteUser(id string) error {
 // Connection is a saved database server. URI holds the sealed (encrypted)
 // connection string; the store never sees the clear text.
 type Connection struct {
-	ID        string    `json:"id"`
-	Owner     string    `json:"owner"`
-	Kind      string    `json:"kind,omitempty"`
-	Name      string    `json:"name"`
-	URI       string    `json:"uri"`
-	ReadOnly  bool      `json:"read_only,omitempty"`
-	Shared    bool      `json:"shared,omitempty"`
+	ID       string `json:"id"`
+	Owner    string `json:"owner"`
+	Kind     string `json:"kind,omitempty"`
+	Name     string `json:"name"`
+	URI      string `json:"uri"`
+	ReadOnly bool   `json:"read_only,omitempty"`
+	Shared   bool   `json:"shared,omitempty"`
+	// SSH is the sealed JSON of the SSH tunnel settings; empty without one.
+	SSH       string    `json:"ssh,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

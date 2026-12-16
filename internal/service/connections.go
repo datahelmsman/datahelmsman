@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/secret"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/store"
+	"github.com/datahelmsman/datahelmsman/internal/tunnel"
 )
 
 var (
@@ -73,9 +75,18 @@ func (p *Pool) UseStore(db *store.Store, box *secret.Box) error {
 			slog.Error("skip saved connection", "id", record.ID, "name", record.Name, "error", err)
 			continue
 		}
-		p.connections = append(p.connections, config.Connection{
+		connection := config.Connection{
 			ID: record.ID, Owner: record.Owner, Kind: record.Kind, Name: record.Name, URI: uri, ReadOnly: record.ReadOnly, Shared: record.Shared,
-		})
+		}
+		if record.SSH != "" {
+			ssh, err := openTunnelConfig(box, record.SSH, record.ID)
+			if err != nil {
+				slog.Error("skip saved connection", "id", record.ID, "name", record.Name, "error", err)
+				continue
+			}
+			connection.SSH = ssh
+		}
+		p.connections = append(p.connections, connection)
 	}
 	return nil
 }
@@ -149,6 +160,13 @@ func (p *Pool) AddConnection(pr Principal, c config.Connection) error {
 	if err := sqldb.ValidateTarget(c.Kind, c.URI); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
+	if c.SSH != nil && c.SSH.HostKey == "" {
+		fingerprint, err := probeHostKey(*c.SSH)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrBadConnection, err)
+		}
+		c.SSH.HostKey = fingerprint
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if c.Kind == config.KindSQLite && p.sqliteDir == "" {
@@ -168,13 +186,42 @@ func (p *Pool) AddConnection(pr Principal, c config.Connection) error {
 // UpdateConnection changes one of the principal's own connections. An empty
 // uri keeps the stored one, so the form never has to show the secret.
 func (p *Pool) UpdateConnection(pr Principal, id, uri string, readOnly, shared bool) error {
+	return p.UpdateConnectionTunnel(pr, id, uri, readOnly, shared, nil)
+}
+
+// TunnelChange describes the SSH tunnel part of an edit. Empty secrets keep
+// the stored ones (the form never shows them), and an empty host key is
+// looked up again when the server address changed.
+type TunnelChange struct {
+	// Enabled false removes the tunnel.
+	Enabled bool
+	Config  tunnel.Config
+}
+
+// UpdateConnectionTunnel is UpdateConnection that can also change the SSH
+// tunnel; a nil change leaves it as it is.
+func (p *Pool) UpdateConnectionTunnel(pr Principal, id, uri string, readOnly, shared bool, change *TunnelChange) error {
+	var next config.Connection
+	if change != nil && change.Enabled {
+		// Looking up the host key talks to the network, so it happens before
+		// the lock is taken.
+		merged, err := p.mergeTunnel(pr, id, change.Config)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrBadConnection, err)
+		}
+		next.SSH = &merged
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	index := slices.IndexFunc(p.connections, func(c config.Connection) bool { return c.ID == id })
 	if index < 0 || !usable(pr, p.connections[index]) {
 		return fmt.Errorf("%w: %q", ErrUnknownConnection, id)
 	}
-	next := p.connections[index]
+	tunnelled := next.SSH
+	next = p.connections[index]
+	if change != nil {
+		next.SSH = tunnelled
+	}
 	if next.Owner == "" {
 		return fmt.Errorf("%w: %q", ErrConnectionFixed, next.Name)
 	}
@@ -238,14 +285,24 @@ func (p *Pool) persist(c config.Connection) error {
 	if err != nil {
 		return err
 	}
+	sealedSSH := ""
+	if c.SSH != nil {
+		if sealedSSH, err = sealTunnelConfig(p.box, *c.SSH, c.ID); err != nil {
+			return err
+		}
+	}
 	return p.store.PutConnection(store.Connection{
-		ID: c.ID, Owner: c.Owner, Kind: c.Kind, Name: c.Name, URI: sealed, ReadOnly: c.ReadOnly, Shared: c.Shared, CreatedAt: time.Now().UTC(),
+		ID: c.ID, Owner: c.Owner, Kind: c.Kind, Name: c.Name, URI: sealed, ReadOnly: c.ReadOnly, Shared: c.Shared, SSH: sealedSSH, CreatedAt: time.Now().UTC(),
 	})
 }
 
 // dropClient forgets the cached client so the next use reconnects with the
 // current settings. The caller holds p.mu.
 func (p *Pool) dropClient(id string) {
+	if t, ok := p.tunnels[id]; ok {
+		delete(p.tunnels, id)
+		defer func() { _ = t.Close() }() // after the clients, which use it, are released
+	}
 	if db, ok := p.sqlDBs[id]; ok {
 		delete(p.sqlDBs, id)
 		go func() { _ = db.Close() }()
@@ -288,4 +345,64 @@ func (p *Pool) ImportLegacy(path, owner string) (int, error) {
 		return imported, fmt.Errorf("rename imported file: %w", err)
 	}
 	return imported, nil
+}
+
+// probeHostKey asks the SSH server for its key so the fingerprint can be
+// pinned when the connection is saved. A variable so tests can run offline.
+var probeHostKey = func(c tunnel.Config) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return tunnel.Probe(ctx, c)
+}
+
+// mergeTunnel completes an edited tunnel configuration with what is stored:
+// secrets the form left empty and the pinned host key while the address is
+// unchanged.
+func (p *Pool) mergeTunnel(pr Principal, id string, in tunnel.Config) (tunnel.Config, error) {
+	old := p.connection(id)
+	if old.ID != "" && old.Owner == pr.ID && old.SSH != nil {
+		stored := *old.SSH
+		if in.Auth == stored.Auth {
+			if in.Password == "" {
+				in.Password = stored.Password
+			}
+			if in.PrivateKey == "" {
+				in.PrivateKey, in.Passphrase = stored.PrivateKey, stored.Passphrase
+			}
+		}
+		if in.HostKey == "" && in.Host == stored.Host && in.Port == stored.Port {
+			in.HostKey = stored.HostKey
+		}
+	}
+	if err := in.Validate(); err != nil {
+		return in, err
+	}
+	if in.HostKey == "" {
+		fingerprint, err := probeHostKey(in)
+		if err != nil {
+			return in, err
+		}
+		in.HostKey = fingerprint
+	}
+	return in, nil
+}
+
+func sealTunnelConfig(box *secret.Box, c tunnel.Config, id string) (string, error) {
+	data, err := json.Marshal(c)
+	if err != nil {
+		return "", fmt.Errorf("encode ssh settings: %w", err)
+	}
+	return box.Seal(string(data), id+"/ssh")
+}
+
+func openTunnelConfig(box *secret.Box, sealed, id string) (*tunnel.Config, error) {
+	plain, err := box.Open(sealed, id+"/ssh")
+	if err != nil {
+		return nil, fmt.Errorf("ssh settings: %w", err)
+	}
+	var c tunnel.Config
+	if err := json.Unmarshal([]byte(plain), &c); err != nil {
+		return nil, fmt.Errorf("ssh settings: %w", err)
+	}
+	return &c, nil
 }

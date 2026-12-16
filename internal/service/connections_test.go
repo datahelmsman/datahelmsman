@@ -40,6 +40,15 @@ func managed(t *testing.T) (*service.Pool, *store.Store, string) {
 	return pool, db, dir
 }
 
+func managedBox(t *testing.T) *secret.Box {
+	t.Helper()
+	box, err := secret.NewBox(bytes.Repeat([]byte{3}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return box
+}
+
 func names(views []service.ConnectionView) []string {
 	var out []string
 	for _, v := range views {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"time"
 
 	"github.com/datahelmsman/datahelmsman/internal/sqldb/sqlcheck"
@@ -86,6 +87,9 @@ type Options struct {
 	ReadOnly bool
 	// SQLiteDir confines SQLite file names; required for the sqlite kind.
 	SQLiteDir string
+	// Dial, when set, opens the network connections (SSH tunnel). It is
+	// ignored by SQLite, which has no network.
+	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // Open connects according to kind and checks the server answers.
@@ -104,7 +108,7 @@ func Open(ctx context.Context, kind, target string, opts Options) (*DB, error) {
 		db.sql, err = openMySQL(target, opts, kind == "mariadb")
 	case "mssql":
 		db.dialect = mssqlDialect{}
-		db.sql, err = openMSSQL(target)
+		db.sql, err = openMSSQL(target, opts)
 	default:
 		return nil, fmt.Errorf("%w: %q", ErrUnsupportedKind, kind)
 	}

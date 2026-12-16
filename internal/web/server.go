@@ -105,7 +105,7 @@ type Backend interface {
 	StartCopy(ctx context.Context, request service.CopyRequest) (int, error)
 	IsFixed(name string) bool
 	AddConnection(pr service.Principal, connection config.Connection) error
-	UpdateConnection(pr service.Principal, id, uri string, readOnly, shared bool) error
+	UpdateConnectionTunnel(pr service.Principal, id, uri string, readOnly, shared bool, change *service.TunnelChange) error
 	RemoveConnection(pr service.Principal, id string) error
 	Tasks(pr service.Principal) []tasks.Task
 	CancelTask(pr service.Principal, id int) bool

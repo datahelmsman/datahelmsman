@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"sort"
 	"strings"
 
@@ -13,7 +14,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/sqldb/sqlcheck"
 )
 
-func openMSSQL(uri string) (*sql.DB, error) {
+func openMSSQL(uri string, opts Options) (*sql.DB, error) {
 	dsn, err := mssqlParse(uri)
 	if err != nil {
 		return nil, err
@@ -21,6 +22,9 @@ func openMSSQL(uri string) (*sql.DB, error) {
 	connector, err := mssql.NewConnector(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlserver: %w", err)
+	}
+	if opts.Dial != nil {
+		connector.Dialer = dialerFunc(opts.Dial)
 	}
 	return sql.OpenDB(connector), nil
 }
@@ -536,4 +540,11 @@ func (mssqlDialect) checkSyntax(ctx context.Context, conn *sql.Conn, text string
 		}
 	}
 	return err
+}
+
+// dialerFunc adapts a dial function to the driver's Dialer interface.
+type dialerFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+func (f dialerFunc) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	return f(ctx, network, addr)
 }

@@ -104,6 +104,6 @@ func (p *Pool) AddDerivedConnection(pr Principal, sourceID, database string) err
 		parsed.Path, parsed.RawPath = "/"+database, ""
 	}
 	return p.AddConnection(pr, config.Connection{
-		Kind: source.Kind, Name: source.Name + " - " + database, URI: parsed.String(), ReadOnly: source.ReadOnly,
+		Kind: source.Kind, Name: source.Name + " - " + database, URI: parsed.String(), ReadOnly: source.ReadOnly, SSH: source.SSH,
 	})
 }

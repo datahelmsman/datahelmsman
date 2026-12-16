@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"sync"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/store"
 	"github.com/datahelmsman/datahelmsman/internal/tasks"
+	"github.com/datahelmsman/datahelmsman/internal/tunnel"
 )
 
 // ErrUnknownConnection reports a connection name that is not configured.
@@ -28,6 +30,7 @@ type Pool struct {
 	connections []config.Connection
 	clients     map[string]*mongo.Client
 	sqlDBs      map[string]*sqldb.DB
+	tunnels     map[string]*tunnel.Tunnel
 	sqliteDir   string
 	pageSize    int64
 	store       *store.Store
@@ -57,6 +60,7 @@ func NewPool(connections []config.Connection, pageSize int64) *Pool {
 		connections: connections,
 		clients:     make(map[string]*mongo.Client),
 		sqlDBs:      make(map[string]*sqldb.DB),
+		tunnels:     make(map[string]*tunnel.Tunnel),
 		pageSize:    pageSize,
 		tasks:       tasks.NewRegistry(nil),
 		background:  background,
@@ -143,7 +147,7 @@ func (p *Pool) sqlDB(ctx context.Context, id string) (*sqldb.DB, error) {
 			return nil, fmt.Errorf("%w: %q is not a SQL connection", ErrWrongKind, connection.Name)
 		}
 		db, err := sqldb.Open(ctx, connection.Kind, connection.URI, sqldb.Options{
-			ReadOnly: connection.ReadOnly, SQLiteDir: p.sqliteDir,
+			ReadOnly: connection.ReadOnly, SQLiteDir: p.sqliteDir, Dial: p.dialer(connection),
 		})
 		if err != nil {
 			return nil, fmt.Errorf("connection %q: %w", connection.Name, err)
@@ -167,7 +171,7 @@ func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
 		if config.IsSQL(connection.Kind) {
 			return nil, fmt.Errorf("%w: %q is not a MongoDB connection", ErrWrongKind, connection.Name)
 		}
-		client, err := mongo.Connect(ctx, connection.URI)
+		client, err := mongo.ConnectVia(ctx, connection.URI, p.dialer(connection))
 		if err != nil {
 			return nil, fmt.Errorf("connection %q: %w", connection.Name, err)
 		}
@@ -175,6 +179,21 @@ func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
 		return client, nil
 	}
 	return nil, fmt.Errorf("%w: %q", ErrUnknownConnection, name)
+}
+
+// dialer returns the dial function of the connection's SSH tunnel, creating
+// the tunnel on first use; nil when the connection has none. The caller holds
+// p.mu.
+func (p *Pool) dialer(c config.Connection) func(context.Context, string, string) (net.Conn, error) {
+	if c.SSH == nil {
+		return nil
+	}
+	t, ok := p.tunnels[c.ID]
+	if !ok {
+		t = tunnel.New(*c.SSH)
+		p.tunnels[c.ID] = t
+	}
+	return t.Dial
 }
 
 // Close disconnects every open client.
@@ -195,6 +214,10 @@ func (p *Pool) Close(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("close %q: %w", id, err))
 		}
 		delete(p.sqlDBs, id)
+	}
+	for id, t := range p.tunnels {
+		_ = t.Close()
+		delete(p.tunnels, id)
 	}
 	return errors.Join(errs...)
 }

@@ -53,7 +53,7 @@ ul { list-style: none; padding: 0; margin: 0 0 1rem; background: var(--panel); b
 ul li { padding: .55rem .9rem; border-top: 1px solid var(--line); display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 ul li:first-child { border-top: 0; }
 
-input[type=text], input[type=search], input[type=file], select, textarea {
+input[type=text], input[type=password], input[type=search], input[type=file], select, textarea {
   font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line);
   border-radius: 6px; padding: .4rem .6rem; max-width: 100%;
 }
@@ -272,3 +272,9 @@ body.ide-page > nav { flex: none; }
 /* Phase 6: toolbars wrap instead of overflowing on narrow screens */
 .sql-tabs, .sql-tools { flex-wrap: wrap; }
 @media (max-width: 800px) { .ide-panel { max-height: 45vh; } td.tableContent { max-width: 14rem; } }
+
+/* SSH tunnel section of the connection form */
+.ssh-section { flex: 1 1 100%; }
+.ssh-section summary { cursor: pointer; font-weight: 600; }
+.ssh-section > * { margin-top: .4rem; }
+.ssh-section textarea { display: block; width: 100%; max-width: 60rem; }

@@ -95,6 +95,16 @@ the browser session.
 - **Query panel:** SQL console or MongoDB search for the current page. Toggle with `Ctrl+\`` or the *Queries* button in the status bar; drag its top edge to resize.
 - **Icons:** from [catppuccin/vscode-icons](https://github.com/catppuccin/vscode-icons) (MIT, see `internal/web/ui/icons/LICENSE`).
 
+## SSH tunnel
+
+A connection to MongoDB, PostgreSQL, MySQL, MariaDB or SQL Server can reach its
+server through an SSH jump host: open **SSH tunnel** in the connection form,
+enter host, user and password or private key. DataCraft speaks SSH itself, so
+nothing has to be installed and no local port is opened. The host key is looked
+up when the connection is saved and pinned; a server that later presents
+another key is refused. Passwords and keys are stored encrypted like the
+connection URI. When editing, leave secret fields empty to keep the stored ones.
+
 ## Desktop (Linux, Windows)
 
 There are two ways to run DataCraft on your own machine, next to the multi-user web server:

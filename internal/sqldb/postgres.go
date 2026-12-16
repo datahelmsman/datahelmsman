@@ -8,7 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	_ "github.com/jackc/pgx/v5/stdlib" // pure Go driver, registers "pgx"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib" // pure Go driver, registers "pgx"
 
 	"github.com/datahelmsman/datahelmsman/internal/sqldb/sqlcheck"
 )
@@ -18,11 +19,21 @@ func openPostgres(uri string, opts Options) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	handle, err := sql.Open("pgx", config)
+	if opts.Dial == nil {
+		handle, err := sql.Open("pgx", config)
+		if err != nil {
+			return nil, fmt.Errorf("open postgres: %w", err)
+		}
+		return handle, nil
+	}
+	// Through an SSH tunnel the jump host resolves the name, not this machine.
+	parsed, err := pgx.ParseConfig(config)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
-	return handle, nil
+	parsed.DialFunc = opts.Dial
+	parsed.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
+	return stdlib.OpenDB(*parsed), nil
 }
 
 type postgresDialect struct{}

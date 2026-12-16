@@ -533,6 +533,25 @@ Three programs share `internal/bootstrap` (database, encryption box, accounts, p
   load, as a test hook for driving the window.
 - Single-user mode hides the account, sign-out and admin entries (`ui.Nav.Single`).
 
+## SSH tunnels
+
+`internal/tunnel` forwards connections through an SSH server using
+`golang.org/x/crypto/ssh` in-process (no ssh binary, no listening port, no
+cgo). `Tunnel.Dial` has the signature of the drivers' dialers; the pool hands it
+to `sqldb.Options.Dial` (pgx `DialFunc`, go-sql-driver registered dialer,
+go-mssqldb `Connector.Dialer`) and `mongo.ConnectVia` (`SetDialer`), so every
+connection, also to each replica-set member, goes through the tunnel and the
+jump host resolves the names. SSH channels refuse deadlines, so a channel is
+relayed through `net.Pipe`.
+
+`config.Connection.SSH` (`tunnel.Config`) is stored sealed (`store.Connection.SSH`,
+context `<id>/ssh`) next to the sealed URI. The host key fingerprint is pinned:
+`tunnel.Probe` reads it when the connection is saved (or the address changed),
+`Tunnel` refuses a different key and refuses to connect without a pinned one.
+Editing with empty secret fields keeps the stored ones (`Pool.mergeTunnel`).
+Tests use `tunnel/tunneltest`, an in-process SSH server that counts forwarded
+dials; the integration test proves every engine of the dev stack works through it.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

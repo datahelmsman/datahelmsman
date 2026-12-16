@@ -97,6 +97,8 @@ func document(baseURL, title, csrfToken, bodyClass string, body ...elem.Node) *e
 // ConnectionRow is one connection as displayed in the list.
 type ConnectionRow struct {
 	ID, Name string
+	// Via is "user@host" of the SSH jump host, empty without a tunnel.
+	Via string
 	// Kind is the engine, for example "postgres".
 	Kind     string
 	URI      string // already redacted
@@ -120,6 +122,9 @@ func connectionItem(baseURL string, row ConnectionRow, withLink bool) elem.Node 
 	note := ""
 	if row.Kind != "" {
 		note += " [" + row.Kind + "]"
+	}
+	if row.Via != "" {
+		note += " [via ssh " + row.Via + "]"
 	}
 	if row.ReadOnly {
 		note += " [read-only]"
@@ -174,7 +179,7 @@ func Connections(baseURL string, rows []ConnectionRow, addAction string) elem.No
 		page = append(page, elem.Ul(nil, items...))
 	}
 	if addAction != "" {
-		page = append(page, elem.H2(nil, elem.Text("Add connection")), ConnectionForm("post", addAction, "", "", false, false))
+		page = append(page, elem.H2(nil, elem.Text("Add connection")), ConnectionForm("post", addAction, "", "", false, false, SSHForm{}))
 	}
 	return elem.Div(nil, page...)
 }
@@ -191,7 +196,7 @@ func AdminConnections(rows []ConnectionRow) elem.Node {
 
 // ConnectionForm adds (name empty) or edits a connection. When editing, the
 // stored URI is never shown; leaving the field empty keeps it.
-func ConnectionForm(method, action, name, kind string, readOnly, shared bool) elem.Node {
+func ConnectionForm(method, action, name, kind string, readOnly, shared bool, ssh SSHForm) elem.Node {
 	editing := name != ""
 	nameProps := attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "name", attrs.Required: "true"}
 	uriProps := attrs.Props{attrs.Type: "text", attrs.Name: "uri", attrs.Placeholder: "mongodb://user:password@host:27017/?authSource=admin", attrs.Size: "60", "autocomplete": "off", attrs.ID: "uri"}
@@ -215,7 +220,7 @@ func ConnectionForm(method, action, name, kind string, readOnly, shared bool) el
 	if !editing {
 		children = append(children, checkbox("create", "SQLite: create the file if it does not exist yet", false)...)
 	}
-	children = append(children, elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save")))
+	children = append(children, sshSection(ssh, editing), elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save")))
 	return actionForm(method, action, children...)
 }
 
