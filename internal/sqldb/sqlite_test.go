@@ -100,3 +100,18 @@ func TestQuoteIdent(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestResolveSQLitePathAnyDirAcceptsOnlyAbsolutePaths(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "any.db")
+	got, err := ResolveSQLitePath(AnyDir, file)
+	if err != nil || got != file {
+		t.Errorf("ResolveSQLitePath(AnyDir, %q) = %q, %v", file, got, err)
+	}
+	if _, err := ResolveSQLitePath(AnyDir, "relative.db"); !errors.Is(err, ErrPathEscapes) {
+		t.Errorf("relative path = %v, want ErrPathEscapes", err)
+	}
+	// A fixed directory still refuses absolute paths.
+	if _, err := ResolveSQLitePath(t.TempDir(), file); !errors.Is(err, ErrPathEscapes) {
+		t.Errorf("absolute path inside a confined directory = %v, want ErrPathEscapes", err)
+	}
+}

@@ -515,14 +515,23 @@ The content of Mongo (documents) and SQL (tables) stays separate; only the shell
 - **Theme:** Catppuccin Latte/Macchiato via `--ctp-*` tokens; `theme.js` (auto/dark/light) runs in the head.
 - **Icons:** `ui/icons/sprite.svg` built by `icons/build.py` from catppuccin/vscode-icons (MIT, `LICENSE` alongside).
 
-## Desktop mode
+## Desktop editions
 
-`datacraft desktop` (cmd/datacraft/desktop.go, internal/web/desktop.go) reuses the server unchanged: listener on
-`127.0.0.1:0`, registration and passkeys off, one local admin (`local@datacraft.local`, random password never shown).
-`web.Options.Desktop` adds `GET /desktop/start?token=…` (constant-time compare, single use, then a normal session)
-and wraps the handler in `loopbackOnly` (Host must be a loopback name, against DNS rebinding). The window is a
-Chromium-family browser in `--app` mode with its own `--user-data-dir`, so waiting for that process means waiting
-for the window; closing it shuts the server down. No cgo and no embedded webview.
+Three programs share `internal/bootstrap` (database, encryption box, accounts, pool) and the web handler:
+
+- `cmd/datacraft` – multi-user server, cgo-free. `datacraft desktop` is its single-user variant: listener on `127.0.0.1:0`,
+  one local admin (`local@datacraft.local`, random password never shown), `web.Options.Desktop` adds `GET /desktop/start?token=…`
+  (constant-time compare, single use) and `loopbackOnly` (Host must be a loopback name, against DNS rebinding); the window is a
+  Chromium-family browser in `--app` mode with its own `--user-data-dir`.
+- `cmd/datacraft-desktop` – native window with Wails v2 (system webview), the only place with cgo and the toolkit. The web handler is
+  the asset handler, so there is no listener. `Desktop.Embedded` replaces cookies by one fixed session of the local user
+  (`sessionStore.fixed`), because the webview's asset scheme has no reliable cookie jar. Three wrappers close the webview's gaps:
+  `followRedirects` resolves HTTP redirects in-process (the scheme shows the redirect body instead), `downloads` diverts
+  `Content-Disposition: attachment` responses into a native save dialog and answers 204, and window size/position are kept in
+  `window.json`. SQLite uses `sqldb.AnyDir`, which accepts any absolute path (a server confines files to one directory);
+  `Connection.ValidateFor(true)` skips the "relative name" rule. `DATACRAFT_DESKTOP_SCRIPT` runs a JavaScript file on every page
+  load, as a test hook for driving the window.
+- Single-user mode hides the account, sign-out and admin entries (`ui.Nav.Single`).
 
 ## Optimistic concurrency
 

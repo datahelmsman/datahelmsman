@@ -15,7 +15,7 @@ import (
 // directory and saves a connection to it.
 func (p *Pool) CreateSQLiteDatabase(pr Principal, c config.Connection) error {
 	c.Kind = config.KindSQLite
-	if err := c.Validate(); err != nil {
+	if err := c.ValidateFor(p.anySQLitePath()); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
 	p.mu.Lock()

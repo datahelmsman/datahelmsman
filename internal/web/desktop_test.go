@@ -3,6 +3,7 @@ package web_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/datahelmsman/datahelmsman/internal/web"
@@ -50,5 +51,15 @@ func TestEmbeddedDesktopNeedsNoCookiesNoStartLinkAndAnyHost(t *testing.T) {
 	}
 	if got := desktopRequest(handler, "wails.localhost", "/desktop/start?token=").Code; got == http.StatusFound {
 		t.Errorf("embedded mode offers a start link")
+	}
+}
+
+func TestSingleUserHidesAccountAndAdminEntries(t *testing.T) {
+	handler := web.New(fakeBackend{}, web.Options{Desktop: &web.Desktop{UserID: "u1", Embedded: true}})
+	body := desktopRequest(handler, "wails.localhost", "/").Body.String()
+	for _, hidden := range []string{"Sign out", ">Admin<", "/account"} {
+		if strings.Contains(body, hidden) {
+			t.Errorf("single-user page still shows %q", hidden)
+		}
 	}
 }

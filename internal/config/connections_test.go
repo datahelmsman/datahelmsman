@@ -75,3 +75,21 @@ func TestConnectionKinds(t *testing.T) {
 		t.Error("kind helpers")
 	}
 }
+
+func TestSQLiteLocationRulesDependOnTheEdition(t *testing.T) {
+	c := Connection{Name: "db", Kind: KindSQLite, URI: "/home/me/data.db"}
+	if c.Validate() == nil {
+		t.Errorf("a server must refuse absolute SQLite paths")
+	}
+	if err := c.ValidateFor(true); err != nil {
+		t.Errorf("desktop edition: %v", err)
+	}
+	c.URI = `C:\Users\me\data.db`
+	if err := c.ValidateFor(true); err != nil {
+		t.Errorf("desktop edition, Windows path: %v", err)
+	}
+	c.URI = " "
+	if c.ValidateFor(true) == nil {
+		t.Errorf("an empty path is not a location")
+	}
+}

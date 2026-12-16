@@ -99,6 +99,13 @@ func (p *Pool) SetSQLiteDir(dir string) {
 	p.sqliteDir = dir
 }
 
+// anySQLitePath reports whether SQLite files may be anywhere (desktop edition).
+func (p *Pool) anySQLitePath() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.sqliteDir == sqldb.AnyDir
+}
+
 // Ping connects to the named server if needed and verifies it responds.
 func (p *Pool) Ping(ctx context.Context, name string) error {
 	if config.IsSQL(p.connection(name).Kind) {

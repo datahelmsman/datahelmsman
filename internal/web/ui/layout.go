@@ -18,6 +18,8 @@ type Nav struct {
 	Admin bool
 	// LogoutAction is the URL a POST to which ends the session.
 	LogoutAction string
+	// Single hides account, sign-out and admin entries (desktop edition).
+	Single bool
 }
 
 func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
@@ -26,7 +28,7 @@ func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
 		return elem.Nav(nil, append(children, elem.Span(attrs.Props{attrs.Class: "spacer"}), themeToggle())...)
 	}
 	children = append(children, elem.A(attrs.Props{attrs.Href: baseURL}, elem.Text("Connections")), elem.A(attrs.Props{attrs.Href: baseURL + "tasks"}, elem.Text("Tasks")))
-	if nav.Admin {
+	if nav.Admin && !nav.Single {
 		children = append(children, menu("Admin",
 			elem.A(attrs.Props{attrs.Href: baseURL + "admin/users"}, elem.Text("Users")),
 			elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections"))))
@@ -37,11 +39,14 @@ func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
 			elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "panel"}, elem.Text("Show/hide query panel (Ctrl+`)"))),
 		elem.Span(attrs.Props{attrs.Class: "spacer"}),
 		themeToggle(),
-		elem.A(attrs.Props{attrs.Href: baseURL + "account"}, elem.Text(nav.Email)),
-		elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: nav.LogoutAction},
-			elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "_csrf", attrs.Value: csrfToken}),
-			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Sign out"))),
 	)
+	if !nav.Single {
+		children = append(children,
+			elem.A(attrs.Props{attrs.Href: baseURL + "account"}, elem.Text(nav.Email)),
+			elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: nav.LogoutAction},
+				elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "_csrf", attrs.Value: csrfToken}),
+				elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Sign out"))))
+	}
 	return elem.Nav(nil, children...)
 }
 

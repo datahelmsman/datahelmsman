@@ -95,13 +95,24 @@ the browser session.
 - **Query panel:** SQL console or MongoDB search for the current page. Toggle with `Ctrl+\`` or the *Queries* button in the status bar; drag its top edge to resize.
 - **Icons:** from [catppuccin/vscode-icons](https://github.com/catppuccin/vscode-icons) (MIT, see `internal/web/ui/icons/LICENSE`).
 
-## Desktop mode (Linux, Windows, macOS)
+## Desktop (Linux, Windows)
 
-`datacraft desktop` runs DataCraft as a single-user app: it listens on a free loopback port, signs you in as a
-local user through a one-time start link and shows the UI in its own window (Edge, Chrome, Chromium or Brave in
-app mode, so no tabs and no address bar). Closing the window ends the program. Without such a browser the default
-browser opens instead and you end DataCraft with Ctrl+C.
+There are two ways to run DataCraft on your own machine, next to the multi-user web server:
 
-- Data lives in the usual config directory (`DATACRAFT_CONFIG_DIR` to change it); SQLite files go to its `sqlite/` folder unless `DATACRAFT_SQLITE_DIR` is set.
-- Only requests with a loopback `Host` header are answered, and the start link works exactly once.
-- `task build:release` cross-compiles `dist/datacraft-linux-amd64` and `dist/datacraft-windows-amd64.exe` (no console window). Windows may show a SmartScreen warning because the executable is not code-signed.
+**Native window: `datacraft-desktop`.** The same interface in a system webview (WebKitGTK on Linux, WebView2 on Windows),
+single user, no sign-in, no network port. It keeps size and position, allows only one running instance, asks where to save
+exports and dumps (native "save as" dialog), and opens SQLite files by their full path (`/home/me/app.db`,
+`C:\Users\me\app.db`). Data lives in the config directory (`DATACRAFT_CONFIG_DIR` to change it).
+
+- Linux build (needs cgo plus `libgtk-3-dev` and `libwebkit2gtk-4.1-dev`): `task build:desktop`, then `./bin/datacraft-desktop`.
+- Windows build (no cgo, cross-compiles from Linux): `task build:release` writes `dist/datacraft-desktop-windows-amd64.exe`.
+  Windows 11 has the WebView2 runtime; on Windows 10 install the "Evergreen" runtime from Microsoft. The executable is not
+  code-signed, so SmartScreen may warn.
+- Only `cmd/datacraft-desktop` uses cgo and the toolkit (Wails); the web server `cmd/datacraft` stays cgo-free.
+
+**App window in your browser: `datacraft desktop`.** Part of the normal server binary: it listens on a free loopback port,
+signs you in through a one-time start link and opens Edge, Chrome, Chromium or Brave in app mode (no tabs, no address bar).
+Closing the window ends the program. Use it where the native window cannot be built. Only requests with a loopback `Host`
+header are answered, and the start link works exactly once.
+
+`task build:release` also cross-compiles `dist/datacraft-linux-amd64` and `dist/datacraft-windows-amd64.exe` (the server).

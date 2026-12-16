@@ -26,7 +26,7 @@ func (s *Server) nav(r *http.Request, _ *Session) *ui.Nav {
 	if !ok {
 		return nil
 	}
-	return &ui.Nav{Email: user.Email, Admin: user.IsAdmin(), LogoutAction: s.url("logout")}
+	return &ui.Nav{Email: user.Email, Admin: user.IsAdmin(), LogoutAction: s.url("logout"), Single: s.opts.Desktop != nil}
 }
 
 // gate lets only signed-in, active users through and keeps the user in the

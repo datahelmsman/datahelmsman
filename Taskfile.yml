@@ -50,6 +50,7 @@ tasks:
       - mkdir -p dist
       - GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/datacraft-linux-amd64 ./cmd/datacraft
       - GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/datacraft-windows-amd64.exe ./cmd/datacraft
+      - GOOS=windows GOARCH=amd64 go build -trimpath -tags desktop,production -ldflags "-s -w -H windowsgui" -o dist/datacraft-desktop-windows-amd64.exe ./cmd/datacraft-desktop
 
   build:desktop:
     desc: Build the native desktop window (Wails; cgo, needs GTK3 and webkit2gtk-4.1 development files)

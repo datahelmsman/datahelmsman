@@ -21,6 +21,10 @@ var ErrSQLiteDisabled = errors.New("SQLite is not enabled (DATACRAFT_SQLITE_DIR 
 // ErrPathEscapes reports a file name that leaves the SQLite directory.
 var ErrPathEscapes = errors.New("file is outside the SQLite directory")
 
+// AnyDir as the SQLite directory allows any absolute file path. Only the
+// single-user desktop edition uses it; a server confines files to one directory.
+const AnyDir = "*"
+
 // ResolveSQLitePath maps a relative file name to an absolute path inside dir.
 // Names with .. or absolute paths are refused, and symlinks are resolved so a
 // link inside the directory cannot lead out of it. The file need not exist
@@ -28,6 +32,12 @@ var ErrPathEscapes = errors.New("file is outside the SQLite directory")
 func ResolveSQLitePath(dir, name string) (string, error) {
 	if dir == "" {
 		return "", ErrSQLiteDisabled
+	}
+	if dir == AnyDir {
+		if !filepath.IsAbs(name) {
+			return "", fmt.Errorf("%w: give the full path of the file", ErrPathEscapes)
+		}
+		return filepath.Clean(name), nil
 	}
 	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {

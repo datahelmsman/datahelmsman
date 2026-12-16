@@ -2,39 +2,11 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-
-	"github.com/datahelmsman/datahelmsman/internal/auth"
 )
-
-const desktopEmail = "local@datacraft.local"
-
-// desktopUser returns the single local account, creating it on first start.
-// Its password is random and never shown; the start link signs it in.
-func desktopUser(accounts *auth.Service) (string, error) {
-	if admin, ok := accounts.FirstAdmin(); ok {
-		return admin.ID, nil
-	}
-	user, err := accounts.Register(desktopEmail, randomHex(24))
-	if err != nil {
-		return "", fmt.Errorf("create the local user: %w", err)
-	}
-	return user.ID, nil
-}
-
-func randomHex(n int) string {
-	buffer := make([]byte, n)
-	if _, err := rand.Read(buffer); err != nil {
-		panic(err) // crypto/rand failing is unrecoverable
-	}
-	return hex.EncodeToString(buffer)
-}
 
 // browserCandidates lists Chromium-based browsers, which can show a page as
 // an app window without tabs or address bar.

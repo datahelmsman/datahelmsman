@@ -1,21 +1,23 @@
 // Command datacraft-desktop shows DataCraft in a native window (Wails). It is
-// the single-user desktop edition: no listener, no sign-in page.
+// the single-user desktop edition: no listener, no sign-in page. The web
+// handler is the same one the server uses.
 package main
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/datahelmsman/datahelmsman/internal/auth"
+	"github.com/datahelmsman/datahelmsman/internal/bootstrap"
 	"github.com/datahelmsman/datahelmsman/internal/config"
-	"github.com/datahelmsman/datahelmsman/internal/secret"
-	"github.com/datahelmsman/datahelmsman/internal/service"
-	"github.com/datahelmsman/datahelmsman/internal/store"
+	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
 
@@ -32,57 +34,81 @@ func run() error {
 		return err
 	}
 	cfg.AllowRegistration = false
+	level := slog.LevelInfo
+	if cfg.Debug {
+		level = slog.LevelDebug
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
+	cfg.PublicURL = "" // no passkeys without an address
+	if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
+		return err
+	}
 	if cfg.SQLiteDir == "" {
-		cfg.SQLiteDir = filepath.Join(cfg.Dir, "sqlite")
-		if err := os.MkdirAll(cfg.SQLiteDir, 0o700); err != nil {
-			return err
+		// Single user on their own machine: any SQLite file by its full path.
+		cfg.SQLiteDir = sqldb.AnyDir
+	}
+	app, err := bootstrap.Open(cfg)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := app.Close(ctx); err != nil {
+			slog.Warn("close", "error", err)
 		}
-	}
-	db, err := store.Open(cfg.DatabasePath())
+	}()
+	userID, err := app.LocalUser()
 	if err != nil {
 		return err
 	}
-	defer func() { _ = db.Close() }()
-	key, err := secret.LoadKey(cfg.SecretKey, cfg.KeyPath())
-	if err != nil {
-		return err
-	}
-	box, err := secret.NewBox(key)
-	if err != nil {
-		return err
-	}
-	accounts, err := auth.New(db, auth.Options{Box: box})
-	if err != nil {
-		return err
-	}
-	pool := service.NewPool(cfg.EnvConnections(), cfg.PageSize)
-	pool.SetSQLiteDir(cfg.SQLiteDir)
-	if err := pool.UseStore(db, box); err != nil {
-		return err
-	}
-	userID, err := localUser(accounts)
-	if err != nil {
-		return err
-	}
-	handler := web.New(pool, web.Options{
-		Accounts:     accounts,
+	handler := web.New(app.Pool, web.Options{
+		Accounts:     app.Accounts,
 		BaseURL:      "/",
 		MaxBodyBytes: cfg.MaxBodyBytes,
 		MaxPropSize:  cfg.MaxPropSize,
+		ReadOnly:     cfg.ReadOnly,
+		NoDelete:     cfg.NoDelete,
 		Desktop:      &web.Desktop{UserID: userID, Embedded: true},
 	})
-	return wails.Run(&options.App{
-		Title:       "DataCraft",
-		Width:       1500,
-		Height:      950,
-		AssetServer: &assetserver.Options{Handler: handler},
-	})
-}
 
-func localUser(accounts *auth.Service) (string, error) {
-	if admin, ok := accounts.FirstAdmin(); ok {
-		return admin.ID, nil
-	}
-	user, err := accounts.Register("local@datacraft.local", "local-desktop-"+os.Getenv("USER")+"-ignored")
-	return user.ID, err
+	var window context.Context
+	state := loadWindowState(cfg.Dir)
+	script := os.Getenv("DATACRAFT_DESKTOP_SCRIPT") // test hook: JavaScript run on every page load (it keeps its own state)
+	return wails.Run(&options.App{
+		Title:            "DataCraft",
+		Width:            state.Width,
+		Height:           state.Height,
+		MinWidth:         800,
+		MinHeight:        500,
+		BackgroundColour: &options.RGBA{R: 36, G: 39, B: 58, A: 255}, // Macchiato base, no white flash
+		AssetServer:      &assetserver.Options{Handler: downloads(func() context.Context { return window }, followRedirects(handler))},
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "io.github.datahelmsman",
+			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
+				if window != nil {
+					runtime.WindowUnminimise(window)
+					runtime.Show(window)
+				}
+			},
+		},
+		OnStartup: func(ctx context.Context) { window = ctx },
+		OnDomReady: func(ctx context.Context) {
+			if state.Placed {
+				runtime.WindowSetPosition(ctx, state.X, state.Y)
+				state.Placed = false // only on the first load
+			}
+			if script != "" {
+				if code, err := os.ReadFile(filepath.Clean(script)); err == nil {
+					runtime.WindowExecJS(ctx, string(code))
+				}
+			}
+		},
+		OnBeforeClose: func(ctx context.Context) bool {
+			width, height := runtime.WindowGetSize(ctx)
+			x, y := runtime.WindowGetPosition(ctx)
+			saveWindowState(cfg.Dir, windowState{Width: width, Height: height, X: x, Y: y, Placed: true})
+			return false
+		},
+	})
 }

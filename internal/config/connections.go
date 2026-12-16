@@ -45,7 +45,12 @@ type Connection struct {
 }
 
 // Validate reports whether the connection fields are usable.
-func (c Connection) Validate() error {
+func (c Connection) Validate() error { return c.ValidateFor(false) }
+
+// ValidateFor is Validate; with anySQLitePath (desktop edition) a SQLite
+// location may be any non-empty file path instead of a name inside the
+// SQLite directory.
+func (c Connection) ValidateFor(anySQLitePath bool) error {
 	if strings.TrimSpace(c.Name) == "" {
 		return errors.New("name is required")
 	}
@@ -62,6 +67,12 @@ func (c Connection) Validate() error {
 	case KindMSSQL:
 		return validateURL(c.URI, "sqlserver:// or mssql://", "sqlserver", "mssql")
 	case KindSQLite:
+		if anySQLitePath {
+			if strings.TrimSpace(c.URI) == "" || strings.ContainsRune(c.URI, 0) {
+				return errors.New("file path is required")
+			}
+			return nil
+		}
 		return validateSQLiteName(c.URI)
 	}
 	return fmt.Errorf("unsupported kind %q", c.Kind)

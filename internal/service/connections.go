@@ -143,7 +143,7 @@ func (p *Pool) IsFixed(id string) bool {
 func (p *Pool) AddConnection(pr Principal, c config.Connection) error {
 	c.Name = strings.TrimSpace(c.Name)
 	c.Kind = c.EffectiveKind()
-	if err := c.Validate(); err != nil {
+	if err := c.ValidateFor(p.anySQLitePath()); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
 	if err := sqldb.ValidateTarget(c.Kind, c.URI); err != nil {
@@ -185,7 +185,8 @@ func (p *Pool) UpdateConnection(pr Principal, id, uri string, readOnly, shared b
 		next.URI = uri
 	}
 	next.ReadOnly, next.Shared = readOnly, shared
-	if err := next.Validate(); err != nil {
+	// p.mu is held, so read the setting directly.
+	if err := next.ValidateFor(p.sqliteDir == sqldb.AnyDir); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
 	if err := sqldb.ValidateTarget(next.Kind, next.URI); err != nil {
