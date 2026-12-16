@@ -166,3 +166,50 @@ func StorageTree(rootURL string, nodes []StorageTreeNode, truncated bool) elem.N
 	}
 	return elem.Div(nil, children...)
 }
+
+// Choice is one entry of a select.
+type Choice struct{ Value, Label string }
+
+// fileInput is the file field of an import form; it is only required when
+// there is no storage to read from instead.
+func fileInput(name, accept string, required bool) elem.Node {
+	props := attrs.Props{attrs.Type: "file", attrs.Name: name, attrs.ID: name, attrs.Accept: accept}
+	if required {
+		props[attrs.Required] = "true"
+	}
+	return elem.Input(props)
+}
+
+// storageSource lets an import read its file from a storage connection
+// instead of an upload. Nothing is rendered without a storage connection.
+func storageSource(storages []Choice) elem.Node {
+	if len(storages) == 0 {
+		return elem.Span(nil)
+	}
+	options := []elem.Node{elem.Option(attrs.Props{attrs.Value: ""}, elem.Text("(upload a file)"))}
+	for _, choice := range storages {
+		options = append(options, elem.Option(attrs.Props{attrs.Value: choice.Value}, elem.Text(choice.Label)))
+	}
+	return elem.Span(attrs.Props{attrs.Class: "storage-source"},
+		elem.Text(" or read from "),
+		elem.Select(attrs.Props{attrs.Name: "storage_conn", "aria-label": "storage connection"}, options...),
+		elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "storage_path", attrs.Placeholder: "path, e.g. exports/data.csv", "autocomplete": "off", attrs.Size: "28"}))
+}
+
+// SaveToStorage is the page that saves an export into a storage connection.
+func SaveToStorage(action, source, defaultName string, targets []Choice) elem.Node {
+	options := make([]elem.Node, 0, len(targets))
+	for _, choice := range targets {
+		options = append(options, elem.Option(attrs.Props{attrs.Value: choice.Value}, elem.Text(choice.Label)))
+	}
+	return elem.Div(nil,
+		elem.H1(nil, Icon("storage"), elem.Text(" Save to storage")),
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("The export is written straight into the storage, nothing is kept on this server. An existing file of that name is replaced.")),
+		ErrorSlot(),
+		actionForm("post", action,
+			elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "source", attrs.Value: source}),
+			elem.Select(attrs.Props{attrs.Name: "storage_conn", "aria-label": "storage connection"}, options...),
+			elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "path", attrs.Placeholder: "folder (empty: top level)", "autocomplete": "off", attrs.Size: "30"}),
+			elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "file name (empty: " + defaultName + ")", "autocomplete": "off", attrs.Size: "40"}),
+			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save"))))
+}

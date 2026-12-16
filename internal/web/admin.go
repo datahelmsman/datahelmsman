@@ -171,7 +171,7 @@ func (s *Server) manageCollection(r *http.Request, conn, database, collection st
 	controls := []elem.Node{
 		ui.RenameForm(here, collection),
 		ui.CopyForm(s.connURL(conn)+"copy", database, collection, s.connectionOptions(r), conn),
-		ui.ImportForm(here + "/import"),
+		ui.ImportForm(here+"/import", s.storageChoices(r, false)),
 	}
 	if !s.opts.NoDelete {
 		controls = append(controls,

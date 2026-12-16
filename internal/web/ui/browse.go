@@ -16,6 +16,9 @@ type Link struct {
 	// Page marks a link to a page outside the workspace: it loads the whole
 	// document instead of swapping #content.
 	Page bool
+	// SaveURL, when set, is the page that saves what the link downloads into
+	// a storage connection.
+	SaveURL string
 }
 
 // PlainBreadcrumbs is Breadcrumbs for pages outside the workspace, whose
@@ -393,6 +396,7 @@ func exportLinks(page CollectionPage) elem.Node {
 			children = append(children, elem.Text(" · "))
 		}
 		children = append(children, elem.A(attrs.Props{attrs.Href: link.URL, attrs.Download: ""}, elem.Text(link.Label)))
+		children = append(children, saveLink(link)...)
 	}
 	return elem.Div(attrs.Props{attrs.Class: "exports"}, children...)
 }
@@ -421,4 +425,12 @@ func SnippetView(title string, languages []SnippetLanguage, code, backURL string
 		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("The program reads its connection settings from environment variables; no credentials are included."), elem.Text(" "),
 			swapLink(backURL, elem.Text("← Back"))),
 	)
+}
+
+// saveLink is the small "save to storage" link behind an export link.
+func saveLink(link Link) []elem.Node {
+	if link.SaveURL == "" {
+		return nil
+	}
+	return []elem.Node{elem.Text(" "), swapLink(link.SaveURL, elem.Span(attrs.Props{attrs.Title: "Save to S3 or SFTP storage…", attrs.Class: "save-link"}, elem.Text("⇪")))}
 }

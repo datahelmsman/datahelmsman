@@ -119,6 +119,11 @@ same window with the same explorer and tabs:
   section with host, user, password or key. Nothing has to be installed and no
   FUSE is involved.
 
+Storage is wired into the data tools: **imports** (SQL CSV and MongoDB JSON) can
+read their file from a storage connection instead of an upload, and every export
+link (table rows, collections, database dump) has a small ⇪ link that **saves the
+export straight into a storage** without keeping it on the server.
+
 Both list folders lazily in the explorer, preview text and images, download,
 upload, create folders, rename and delete (read-only connections and
 `DATACRAFT_NO_DELETE` are respected). An S3 connection can also use an SSH

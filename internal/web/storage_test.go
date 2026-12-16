@@ -185,3 +185,141 @@ func TestStorageExplorerTree(t *testing.T) {
 		t.Errorf("subtree = %s", body)
 	}
 }
+
+func sqlWithStorage(writes *[]string) fakeBackend {
+	backend := sqlBackend()
+	backend.writes = writes
+	backend.connections = append(backend.connections,
+		config.Connection{ID: "files", Name: "files", Kind: config.KindSFTP, URI: "/srv"},
+		config.Connection{ID: "ro", Name: "ro", Kind: config.KindSFTP, URI: "/srv", ReadOnly: true})
+	backend.fileBody = "id,name\n1,a\n"
+	return backend
+}
+
+func TestSQLImportCanReadFromStorage(t *testing.T) {
+	var writes []string
+	c := newClient(t, sqlWithStorage(&writes), web.Options{})
+	_, page := c.get("/c/lite/sql/main/users/import")
+	if !strings.Contains(page, `name="storage_conn"`) || !strings.Contains(page, `name="storage_path"`) || strings.Contains(page, `required="true"`) {
+		t.Errorf("import form lacks the storage source:\n%s", page)
+	}
+
+	_, body := uploadCSV(t, c, "/c/lite/sql/main/users/import", "", map[string]string{"storage_conn": "files", "storage_path": "in/users.csv", "dry_run": "on"})
+	if !strings.Contains(body, "Dry run succeeded") {
+		t.Fatalf("body = %s", body)
+	}
+	joined := strings.Join(writes, "\n")
+	if !strings.Contains(joined, "storopen:files:in/users.csv") || !strings.Contains(joined, `"id,name\n1,a\n"`) {
+		t.Errorf("writes = %v", writes)
+	}
+
+	// Not a storage, not a path, or an unreadable file: shown as a message.
+	for _, fields := range []map[string]string{
+		{"storage_conn": "lite", "storage_path": "x.csv"},
+		{"storage_conn": "files", "storage_path": ""},
+		{"storage_conn": "files", "storage_path": "../x.csv"},
+	} {
+		_, body = uploadCSV(t, c, "/c/lite/sql/main/users/import", "", fields)
+		if !strings.Contains(body, `role="alert"`) {
+			t.Errorf("%v: no message: %s", fields, body)
+		}
+	}
+}
+
+func TestSaveExportToStorage(t *testing.T) {
+	var writes []string
+	c := newClient(t, sqlWithStorage(&writes), web.Options{})
+	_, page := c.get("/c/lite/sql/main/users")
+	source := "/c/lite/sql/main/users/export?format=csv"
+	if !strings.Contains(page, "save-to-storage?source="+url.QueryEscape(source)) {
+		t.Fatalf("table page has no save link:\n%s", page)
+	}
+
+	response, form := c.get("/c/lite/save-to-storage?source=" + url.QueryEscape(source))
+	expectStatus(t, response, http.StatusOK)
+	if !strings.Contains(form, "files (sftp)") || strings.Contains(form, ">ro (sftp)<") {
+		t.Errorf("targets should list writable storages only:\n%s", form)
+	}
+
+	response, _ = c.do(http.MethodPost, "/c/lite/save-to-storage", hxHeaders(t, c), url.Values{
+		"source": {source}, "storage_conn": {"files"}, "path": {"out"}, "name": {""},
+	})
+	expectStatus(t, response, http.StatusOK)
+	joined := strings.Join(writes, "\n")
+	if !strings.Contains(joined, "storput:files:out:datacraft-lite-main-users-") || !strings.Contains(joined, ".csv:id\n1\n") {
+		t.Errorf("export not written to the storage: %v", writes)
+	}
+
+	// An explicit name wins.
+	writes = nil
+	c.do(http.MethodPost, "/c/lite/save-to-storage", hxHeaders(t, c), url.Values{"source": {source}, "storage_conn": {"files"}, "name": {"mine.csv"}})
+	if !strings.Contains(strings.Join(writes, "\n"), "storput:files::mine.csv:id\n1\n") {
+		t.Errorf("writes = %v", writes)
+	}
+}
+
+func TestSaveExportRefusesBadSourcesAndTargets(t *testing.T) {
+	var writes []string
+	c := newClient(t, sqlWithStorage(&writes), web.Options{})
+	for _, source := range []string{
+		"https://evil.example/c/lite/export", "/c/other/sql/main/users/export", "/c/lite/sql/main/users", "/c/lite/../x/export",
+		"/c/lite/console", "//evil.example/c/lite/export",
+	} {
+		response, _ := c.do(http.MethodPost, "/c/lite/save-to-storage", hxHeaders(t, c), url.Values{"source": {source}, "storage_conn": {"files"}, "name": {"x"}})
+		expectStatus(t, response, http.StatusBadRequest)
+	}
+	good := "/c/lite/sql/main/users/export?format=csv"
+	for _, target := range []string{"lite", "ro-missing", ""} {
+		response, body := c.do(http.MethodPost, "/c/lite/save-to-storage", hxHeaders(t, c), url.Values{"source": {good}, "storage_conn": {target}, "name": {"x"}})
+		expectStatus(t, response, http.StatusBadRequest)
+		if !strings.Contains(body, `role="alert"`) {
+			t.Errorf("target %q: no message", target)
+		}
+	}
+	for _, write := range writes {
+		if strings.HasPrefix(write, "storput") {
+			t.Errorf("a refused request wrote to the storage: %v", writes)
+		}
+	}
+}
+
+func TestSaveExportReportsAFailingExport(t *testing.T) {
+	backend := sqlWithStorage(nil)
+	backend.err = errors.New("boom")
+	c := newClient(t, backend, web.Options{})
+	response, body := c.do(http.MethodPost, "/c/lite/save-to-storage", hxHeaders(t, c), url.Values{
+		"source": {"/c/lite/sql/main/users/export?format=csv"}, "storage_conn": {"files"}, "name": {"x.csv"}})
+	if response.StatusCode < 400 || !strings.Contains(body, `role="alert"`) {
+		t.Errorf("status %d, body %s", response.StatusCode, body)
+	}
+}
+
+func TestMongoImportAndExportsUseStorage(t *testing.T) {
+	var writes []string
+	backend := fakeBackend{writes: &writes, imported: 1, fileBody: "{\"a\":1}\n",
+		connections: []config.Connection{{ID: "dev", Name: "dev", URI: "mongodb://h"}, {ID: "files", Name: "files", Kind: config.KindSFTP, URI: "/srv"}}}
+	c := newClient(t, backend, web.Options{})
+
+	_, page := c.get("/c/dev/db/app/things")
+	if !strings.Contains(page, `name="storage_conn"`) || !strings.Contains(page, "save-to-storage?source=%2Fc%2Fdev%2Fdb%2Fapp%2Fthings%2Fexport") {
+		t.Errorf("collection page lacks the storage options:\n%s", page)
+	}
+
+	var form bytes.Buffer
+	part := multipart.NewWriter(&form)
+	_ = part.WriteField("storage_conn", "files")
+	_ = part.WriteField("storage_path", "dumps/things.json")
+	_ = part.Close()
+	request, _ := http.NewRequest(http.MethodPost, c.server.URL+"/c/dev/db/app/things/import", &form)
+	request.Header = hxHeaders(t, c).Clone()
+	request.Header.Set("Content-Type", part.FormDataContentType())
+	response, err := c.http.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	expectStatus(t, response, http.StatusOK)
+	if got := strings.Join(writes, "|"); !strings.Contains(got, "storopen:files:dumps/things.json") || !strings.Contains(got, "import:{\"a\":1}\n") {
+		t.Errorf("writes = %v", writes)
+	}
+}

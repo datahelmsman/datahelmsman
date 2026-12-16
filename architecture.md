@@ -570,6 +570,15 @@ lazy explorer tree. Tests: `tunneltest` (in-process SSH + SFTP server) and
 `gofakes3` for unit tests; the dev stack has real `sftp-dev` and `s3-dev`
 containers for `task test:integration`.
 
+Integration with the data tools (`web/storage_link.go`): imports take
+`storage_conn` + `storage_path` instead of an upload (`openFromStorage` checks
+the connection is usable, the path is clean and the size is under the body
+limit). Saving an export is `POST /c/{conn}/save-to-storage`: the `source` (only
+a path below that connection ending in an export endpoint) is replayed as a GET
+through the gated mux (`Server.app`) into a `capture` response writer whose body
+is an `io.Pipe` read by `StoragePut`, so nothing is spooled; the file name comes
+from the export's `Content-Disposition` unless the user typed one.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

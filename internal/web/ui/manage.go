@@ -198,13 +198,14 @@ func Tasks(rows []TaskRow, listURL string) elem.Node {
 }
 
 // ImportForm uploads a mongoexport-style JSON file into the collection.
-func ImportForm(action string) elem.Node {
+func ImportForm(action string, storages []Choice) elem.Node {
 	return elem.Form(attrs.Props{
 		attrs.Method: "post", attrs.Action: action, "enctype": "multipart/form-data",
 		htmx.HXPost: action, htmx.HXEncoding: "multipart/form-data", htmx.HXTarget: "#manage-error",
 	},
 		elem.Label(attrs.Props{attrs.For: "import-file"}, elem.Text("Import JSON (one document per line, or an array) ")),
-		elem.Input(attrs.Props{attrs.Type: "file", attrs.Name: "import-file", attrs.ID: "import-file", attrs.Accept: ".json,.jsonl,.ndjson,application/json", attrs.Required: "true"}),
+		fileInput("import-file", ".json,.jsonl,.ndjson,application/json", len(storages) == 0),
+		storageSource(storages),
 		elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Import")),
 	)
 }

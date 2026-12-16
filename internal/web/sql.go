@@ -55,9 +55,12 @@ func (s *Server) sqlPage(w http.ResponseWriter, r *http.Request, title string, m
 }
 
 // sqlNav is the explorer's entry links of a SQL connection.
-func (s *Server) sqlNav(conn string, readOnly bool) ui.SQLNav {
+func (s *Server) sqlNav(r *http.Request, conn string, readOnly bool) ui.SQLNav {
 	base := s.url("c/" + url.PathEscape(conn))
 	links := ui.SQLNav{DiffURL: base + "/diff", SearchURL: base + "/search", ConsoleURL: s.consoleURL(conn), DumpURL: base + "/dump"}
+	if len(s.storageChoices(r, true)) > 0 {
+		links.DumpSaveURL = s.saveURL(conn, "/c/"+url.PathEscape(conn)+"/dump")
+	}
 	if !readOnly {
 		links.NewTableURL = base + "/new-table"
 	}
@@ -210,6 +213,7 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 		drop = base
 	}
 	var exports []ui.Link
+	saveable := len(s.storageChoices(r, true)) > 0
 	if view.tab == "data" {
 		selection := url.Values{}
 		for key, list := range view.values() {
@@ -223,7 +227,11 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 				next[key] = list
 			}
 			label := map[string]string{"csv": "CSV", "json": "JSON", "jsonl": "JSON lines", "sql": "INSERTs"}[format]
-			exports = append(exports, ui.Link{Label: label, URL: base + "/export?" + next.Encode()})
+			link := ui.Link{Label: label, URL: base + "/export?" + next.Encode()}
+			if saveable {
+				link.SaveURL = s.saveURL(conn, "/c/"+url.PathEscape(conn)+"/sql/"+url.PathEscape(schema)+"/"+url.PathEscape(table)+"/export?"+next.Encode())
+			}
+			exports = append(exports, link)
 		}
 	}
 	var tools []ui.Link

@@ -80,7 +80,7 @@ func (s *Server) connTree(w http.ResponseWriter, r *http.Request) {
 		for _, schema := range schemas {
 			nodes = append(nodes, ui.SQLSchemaNode{Name: schema, TreeURL: s.sqlTreeURL(conn, schema)})
 		}
-		render(w, http.StatusOK, ui.SQLConnectionTree(s.sqlNav(conn, readOnly), nodes).Render())
+		render(w, http.StatusOK, ui.SQLConnectionTree(s.sqlNav(r, conn, readOnly), nodes).Render())
 		return
 	}
 	names, err := s.backend.Databases(r.Context(), conn)

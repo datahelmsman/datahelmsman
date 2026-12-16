@@ -157,6 +157,9 @@ type Server struct {
 	sessions *sessionStore
 	signIn   *rateLimiter // strict: bounds credential guessing
 	signPage *rateLimiter // loose: bounds sessions an anonymous caller can allocate
+	// app serves the routes behind the gate; saving an export into a storage
+	// runs the export request through it.
+	app http.Handler
 }
 
 // New returns the HTTP handler for the application.
@@ -281,6 +284,8 @@ func New(backend Backend, opts Options) http.Handler {
 	route("POST /c/{conn}/db/{db}/{coll}/delete-matching", server.writable(server.deleteMatching))
 	route("POST /c/{conn}/db/{db}/{coll}/indexes", server.writable(server.createIndex))
 	route("DELETE /c/{conn}/db/{db}/{coll}/indexes/{name}", server.writable(server.dropIndex))
+	route("GET /c/{conn}/save-to-storage", server.saveToStoragePage)
+	route("POST /c/{conn}/save-to-storage", server.writable(server.saveToStorage))
 	route("GET /c/{conn}/files", server.filesPage)
 	route("GET /c/{conn}/files/view", server.fileView)
 	route("GET /c/{conn}/files/raw", server.fileRaw)
@@ -303,6 +308,7 @@ func New(backend Backend, opts Options) http.Handler {
 	route("PUT /c/{conn}/db/{db}/{coll}/{id}", server.writable(server.updateDocument))
 	route("DELETE /c/{conn}/db/{db}/{coll}/{id}", server.writable(server.deleteDocument))
 
+	server.app = app
 	root := http.NewServeMux()
 	// Reachable without credentials, so probes work on a protected instance.
 	root.HandleFunc("GET "+opts.HealthPath, server.health)

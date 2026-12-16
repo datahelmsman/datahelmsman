@@ -116,22 +116,40 @@ func (s *Server) importFile(w http.ResponseWriter, r *http.Request) {
 	conn, database, collection := r.PathValue("conn"), r.PathValue("db"), r.PathValue("coll")
 	back := s.collURL(conn, database, collection) + viewQuery(r)
 
-	file, header, err := r.FormFile("import-file")
-	if err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			s.formError(w, r, http.StatusRequestEntityTooLarge, "The file is too large (limit "+humanBytes(tooBig.Limit)+").", back)
+	var (
+		file     io.ReadCloser
+		filename string
+	)
+	if storageConn := r.FormValue("storage_conn"); storageConn != "" {
+		var err error
+		if file, err = s.openFromStorage(r, storageConn, r.FormValue("storage_path")); err != nil {
+			s.formError(w, r, http.StatusBadRequest, err.Error(), back)
 			return
 		}
-		s.formError(w, r, http.StatusBadRequest, "Choose a file to import.", back)
-		return
+		filename = r.FormValue("storage_path")
+	} else {
+		upload, header, err := r.FormFile("import-file")
+		if err != nil {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				s.formError(w, r, http.StatusRequestEntityTooLarge, "The file is too large (limit "+humanBytes(tooBig.Limit)+").", back)
+				return
+			}
+			s.formError(w, r, http.StatusBadRequest, "Choose a file to import.", back)
+			return
+		}
+		file, filename = upload, header.Filename
 	}
 	defer func() { _ = file.Close() }()
-	if strings.HasSuffix(strings.ToLower(header.Filename), ".csv") {
+	if strings.HasSuffix(strings.ToLower(filename), ".csv") {
 		s.formError(w, r, http.StatusBadRequest, "CSV cannot be imported (it does not keep types); use JSON from mongoexport or from this page's export.", back)
 		return
 	}
-	data, err := io.ReadAll(file)
+	data, err := io.ReadAll(io.LimitReader(file, s.opts.MaxBodyBytes+1))
+	if err == nil && int64(len(data)) > s.opts.MaxBodyBytes {
+		s.formError(w, r, http.StatusRequestEntityTooLarge, "The file is too large (limit "+humanBytes(s.opts.MaxBodyBytes)+").", back)
+		return
+	}
 	if err != nil {
 		s.formError(w, r, http.StatusBadRequest, "Could not read the file.", back)
 		return

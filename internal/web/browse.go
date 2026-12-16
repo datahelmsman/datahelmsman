@@ -231,6 +231,11 @@ func (s *Server) collection(w http.ResponseWriter, r *http.Request) {
 	}
 	view.Manage = s.manageCollection(r, conn, database, collection)
 	view.Exports = s.exportLinks(base, values)
+	if len(s.storageChoices(r, true)) > 0 {
+		for index := range view.Exports {
+			view.Exports[index].SaveURL = s.saveURL(conn, strings.TrimPrefix(view.Exports[index].URL, strings.TrimSuffix(s.opts.BaseURL, "/")))
+		}
+	}
 	view.PipelineURL = base + "/pipeline"
 	view.SnippetURL = base + "/snippet"
 	if r.URL.RawQuery != "" {

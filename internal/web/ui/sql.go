@@ -31,8 +31,9 @@ type SQLNav struct {
 	SearchURL string
 	// DiffURL opens the schema comparison.
 	DiffURL string
-	// DumpURL downloads the whole database (a plain link, not an htmx swap).
-	DumpURL string
+	// DumpURL downloads the whole database (a plain link, not an htmx swap);
+	// DumpSaveURL saves it into a storage connection instead.
+	DumpURL, DumpSaveURL string
 }
 
 func (n SQLNav) render() elem.Node {
@@ -54,7 +55,9 @@ func (n SQLNav) render() elem.Node {
 		}
 	}
 	if n.DumpURL != "" {
-		items = append(items, elem.Div(nil, elem.A(attrs.Props{attrs.Href: n.DumpURL}, Labeled("export", "Dump database")...)))
+		dump := []elem.Node{elem.A(attrs.Props{attrs.Href: n.DumpURL}, Labeled("export", "Dump database")...)}
+		dump = append(dump, saveLink(Link{SaveURL: n.DumpSaveURL})...)
+		items = append(items, elem.Div(nil, dump...))
 	}
 	return elem.Div(attrs.Props{attrs.Class: "sql-nav"}, items...)
 }
@@ -153,6 +156,7 @@ func SQLTableHeader(schema, table string, view bool, tabs []SQLTab, dropAction, 
 				links = append(links, elem.Text(" · "))
 			}
 			links = append(links, elem.A(attrs.Props{attrs.Href: link.URL}, elem.Text(link.Label)))
+			links = append(links, saveLink(link)...)
 		}
 		head = append(head, elem.Span(attrs.Props{attrs.Class: "sql-dump sql-export"}, links...))
 	}
@@ -868,7 +872,7 @@ func SQLConsoleLibrary(library ConsoleLibrary) elem.Node {
 }
 
 // SQLImportForm is the CSV import page of one table.
-func SQLImportForm(action, schema, table, backURL string) elem.Node {
+func SQLImportForm(action, schema, table, backURL string, storages []Choice) elem.Node {
 	check := func(name, label string, checked bool) elem.Node {
 		props := attrs.Props{attrs.Type: "checkbox", attrs.Name: name, attrs.Value: "on", attrs.ID: name}
 		if checked {
@@ -880,13 +884,14 @@ func SQLImportForm(action, schema, table, backURL string) elem.Node {
 		attrs.Method: "post", attrs.Action: action, "enctype": "multipart/form-data", attrs.Class: "import-form",
 		htmx.HXPost: action, "hx-encoding": "multipart/form-data", htmx.HXTarget: "#import-result",
 	},
-		elem.Input(attrs.Props{attrs.Type: "file", attrs.Name: "file", "accept": ".csv,.tsv,.txt,text/csv", attrs.Required: "true"}),
+		fileInput("file", ".csv,.tsv,.txt,text/csv", len(storages) == 0),
 		elem.Select(attrs.Props{attrs.Name: "delimiter", attrs.Title: "Field separator"},
 			elem.Option(attrs.Props{attrs.Value: ","}, elem.Text("comma ,")),
 			elem.Option(attrs.Props{attrs.Value: ";"}, elem.Text("semicolon ;")),
 			elem.Option(attrs.Props{attrs.Value: "tab"}, elem.Text("tab"))),
 		check("empty_null", "Empty fields are NULL", true),
 		check("dry_run", "Dry run (check only, then roll back)", true),
+		storageSource(storages),
 		elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Import")),
 	)
 	return elem.Div(nil,
