@@ -78,10 +78,12 @@ func TestAdministrationHonoursReadOnlyAndNoDelete(t *testing.T) {
 	deletes := []struct{ method, path string }{
 		{http.MethodDelete, "/c/dev/db/app"}, {http.MethodDelete, "/c/dev/db/app/things"},
 		{http.MethodDelete, "/c/dev/db/app/things/indexes/a_1"},
+		// A POST that deletes counts as a delete.
+		{http.MethodPost, "/c/dev/db/app/things/delete-matching"},
 	}
 	writes := []struct{ method, path string }{
 		{http.MethodPost, "/c/dev/"}, {http.MethodPost, "/c/dev/db/app"}, {http.MethodPut, "/c/dev/db/app/things"},
-		{http.MethodPost, "/c/dev/db/app/things/delete-matching"}, {http.MethodPost, "/c/dev/db/app/things/indexes"}, {http.MethodPost, "/c/dev/copy"},
+		{http.MethodPost, "/c/dev/db/app/things/indexes"}, {http.MethodPost, "/c/dev/copy"},
 	}
 	run := func(opts web.Options, calls []struct{ method, path string }) []string {
 		var recorded []string

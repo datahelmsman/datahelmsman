@@ -270,7 +270,7 @@ func (s *Server) kvConsole(w http.ResponseWriter, r *http.Request) {
 		render(w, http.StatusOK, "")
 		return
 	}
-	out, err := s.backend.KVExec(r.Context(), conn, command, s.opts.NoDelete)
+	out, err := s.backend.KVExec(r.Context(), conn, command, s.opts.ReadOnly, s.opts.NoDelete)
 	switch {
 	case err == nil:
 		render(w, http.StatusOK, ui.KVConsoleResult(command, out, false).Render())

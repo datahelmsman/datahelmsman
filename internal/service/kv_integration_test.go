@@ -70,7 +70,7 @@ func TestKeyValueServers(t *testing.T) {
 			if err != nil || len(keys) != 2 {
 				t.Fatalf("scan = %+v, %v", keys, err)
 			}
-			if out, err := pool.KVExec(ctx, id, "GET "+prefix+"a:s", false); err != nil || out != `"again"` {
+			if out, err := pool.KVExec(ctx, id, "GET "+prefix+"a:s", false, false); err != nil || out != `"again"` {
 				t.Fatalf("exec = %q, %v", out, err)
 			}
 
@@ -81,10 +81,10 @@ func TestKeyValueServers(t *testing.T) {
 			if err := pool.KVSetString(ctx, ro, prefix+"x", "y", false); !errors.Is(err, service.ErrReadOnlyConnection) {
 				t.Fatalf("read-only write: %v", err)
 			}
-			if _, err := pool.KVExec(ctx, ro, "SET "+prefix+"x y", false); !errors.Is(err, service.ErrBadName) {
+			if _, err := pool.KVExec(ctx, ro, "SET "+prefix+"x y", false, false); !errors.Is(err, service.ErrBadName) {
 				t.Fatalf("read-only console write: %v", err)
 			}
-			if _, err := pool.KVExec(ctx, id, "DEL "+prefix+"a:s", true); !errors.Is(err, service.ErrBadName) {
+			if _, err := pool.KVExec(ctx, id, "DEL "+prefix+"a:s", false, true); !errors.Is(err, service.ErrBadName) {
 				t.Fatalf("no-delete console delete: %v", err)
 			}
 

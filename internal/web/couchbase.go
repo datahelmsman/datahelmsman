@@ -106,7 +106,7 @@ func (s *Server) cbConsole(w http.ResponseWriter, r *http.Request) {
 		render(w, http.StatusOK, "")
 		return
 	}
-	page, err := s.backend.CBExec(r.Context(), conn, text, s.opts.NoDelete)
+	page, err := s.backend.CBExec(r.Context(), conn, text, s.opts.ReadOnly, s.opts.NoDelete)
 	switch {
 	case err == nil:
 		render(w, http.StatusOK, ui.CQLConsoleResult(text, page.Columns, page.Rows, page.Next, false).Render())

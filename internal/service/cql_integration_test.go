@@ -33,11 +33,11 @@ func TestCassandra(t *testing.T) {
 		"INSERT INTO dc_test.items (id, ts, note) VALUES (1, 1, 'a')",
 		"INSERT INTO dc_test.items (id, ts, note) VALUES (1, 2, 'b')",
 	} {
-		if _, err := pool.CQLExec(ctx, id, stmt, false); err != nil {
+		if _, err := pool.CQLExec(ctx, id, stmt, false, false); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
 		}
 	}
-	t.Cleanup(func() { _, _ = pool.CQLExec(t.Context(), id, "DROP KEYSPACE IF EXISTS dc_test", false) })
+	t.Cleanup(func() { _, _ = pool.CQLExec(t.Context(), id, "DROP KEYSPACE IF EXISTS dc_test", false, false) })
 	keyspaces, err := pool.CQLKeyspaces(ctx, id)
 	if err != nil || !strings.Contains(strings.Join(keyspaces, ","), "dc_test") {
 		t.Fatalf("keyspaces: %v %v", keyspaces, err)
@@ -57,13 +57,13 @@ func TestCassandra(t *testing.T) {
 	if err != nil || len(page.Rows) != 2 {
 		t.Fatalf("read: %+v %v", page, err)
 	}
-	if _, err := pool.CQLExec(ctx, ro, "INSERT INTO dc_test.items (id, ts, note) VALUES (2, 1, 'x')", false); err == nil {
+	if _, err := pool.CQLExec(ctx, ro, "INSERT INTO dc_test.items (id, ts, note) VALUES (2, 1, 'x')", false, false); err == nil {
 		t.Error("write succeeded on read-only connection")
 	}
-	if _, err := pool.CQLExec(ctx, id, "DELETE FROM dc_test.items WHERE id = 1", true); err == nil {
+	if _, err := pool.CQLExec(ctx, id, "DELETE FROM dc_test.items WHERE id = 1", false, true); err == nil {
 		t.Error("delete succeeded with no-delete")
 	}
-	if _, err := pool.CQLExec(ctx, id, "USE dc_test", false); err == nil {
+	if _, err := pool.CQLExec(ctx, id, "USE dc_test", false, false); err == nil {
 		t.Error("USE accepted")
 	}
 }

@@ -86,12 +86,12 @@ func (p *Pool) CQLRead(ctx context.Context, conn, keyspace, table, cursor string
 }
 
 // CQLExec runs a console statement under the connection's limits.
-func (p *Pool) CQLExec(ctx context.Context, conn, text string, noDelete bool) (cql.Page, error) {
+func (p *Pool) CQLExec(ctx context.Context, conn, text string, readOnly, noDelete bool) (cql.Page, error) {
 	c, err := p.cqlClient(ctx, conn)
 	if err != nil {
 		return cql.Page{}, err
 	}
-	policy := cql.Policy{ReadOnly: p.connection(conn).ReadOnly, NoDelete: noDelete}
+	policy := cql.Policy{ReadOnly: readOnly || p.connection(conn).ReadOnly, NoDelete: noDelete}
 	page, err := c.Exec(ctx, text, policy)
 	return page, cqlErr(err)
 }

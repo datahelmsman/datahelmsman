@@ -3,6 +3,7 @@ package mongo
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	driver "go.mongodb.org/mongo-driver/v2/mongo"
@@ -14,8 +15,9 @@ const copyBatchSize = 500
 
 // CopyCollection copies one collection from a source to a destination
 // database, keeping documents as raw BSON so no type information is lost.
-// The destination collection is dropped first, and secondary indexes are
-// recreated after the documents are copied. progress reports the running
+// The documents and secondary indexes go into a staging collection first
+// and replace the destination with one rename at the end, so a failure
+// part-way leaves the old destination as it was. progress reports the running
 // number of copied documents and the collection's total document count; it
 // may be nil.
 func CopyCollection(ctx context.Context, source, destination *Client, sourceDB, destinationDB, collection string, progress func(copied, total int64)) error {
@@ -27,15 +29,23 @@ func CopyCollection(ctx context.Context, source, destination *Client, sourceDB, 
 	}
 
 	sourceCollection := source.client.Database(sourceDB).Collection(collection)
-	destinationCollection := destination.client.Database(destinationDB).Collection(collection)
+	stagingName := collection + ".datacraft_tmp"
+	destinationCollection := destination.client.Database(destinationDB).Collection(stagingName)
 
 	total, err := sourceCollection.CountDocuments(ctx, bson.D{})
 	if err != nil {
 		return fmt.Errorf("count %q.%q: %w", sourceDB, collection, err)
 	}
+	// A staging collection left behind by an earlier failure is not wanted.
 	if err := destinationCollection.Drop(ctx); err != nil {
-		return fmt.Errorf("drop %q.%q: %w", destinationDB, collection, err)
+		return fmt.Errorf("drop %q.%q: %w", destinationDB, stagingName, err)
 	}
+	done := false
+	defer func() {
+		if !done {
+			_ = destinationCollection.Drop(context.WithoutCancel(ctx))
+		}
+	}()
 
 	cursor, err := sourceCollection.Find(ctx, bson.D{})
 	if err != nil {
@@ -88,8 +98,17 @@ func CopyCollection(ctx context.Context, source, destination *Client, sourceDB, 
 	}
 
 	if err := copyIndexes(ctx, sourceCollection, destinationCollection); err != nil {
-		return fmt.Errorf("copy indexes of %q.%q: %w", collection, collection, err)
+		return fmt.Errorf("copy indexes of %q.%q: %w", sourceDB, collection, err)
 	}
+	rename := bson.D{
+		{Key: "renameCollection", Value: destinationDB + "." + stagingName},
+		{Key: "to", Value: destinationDB + "." + collection},
+		{Key: "dropTarget", Value: true},
+	}
+	if err := destination.client.Database("admin").RunCommand(ctx, rename).Err(); err != nil {
+		return fmt.Errorf("replace %q.%q: %w", destinationDB, collection, err)
+	}
+	done = true
 	return nil
 }
 
@@ -102,6 +121,9 @@ func CopyDatabase(ctx context.Context, source, destination *Client, sourceDB, de
 		return err
 	}
 	for _, collection := range collections {
+		if strings.HasSuffix(collection, ".datacraft_tmp") {
+			continue // a staging collection of an interrupted copy
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

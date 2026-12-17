@@ -3,6 +3,7 @@ package web_test
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -141,5 +142,27 @@ func TestKeyConsoleShowsAnswersAndRefusals(t *testing.T) {
 	_, body = c.get("/c/cache/kvconsole")
 	if !strings.Contains(body, `name="command"`) {
 		t.Errorf("panel = %s", body)
+	}
+}
+
+// The global read-only mode reaches the consoles of every kind of connection.
+func TestGlobalReadOnlyReachesTheConsoles(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		backend func(*[]string) fakeBackend
+		path    string
+		form    url.Values
+		want    string
+	}{
+		{"kv", func(w *[]string) fakeBackend { return kvBackend(w, nil) }, "/c/cache/kvconsole", url.Values{"command": {"SET a b"}}, "kvexec:cache:SET a b:false:ro"},
+		{"cql", cqlBackend, "/c/wide/cqlconsole", url.Values{"statement": {"DROP TABLE a.b"}}, "cqlexec:wide:DROP TABLE a.b:false:ro"},
+		{"couchbase", cbBackend, "/c/cbc/cbconsole", url.Values{"statement": {"DELETE FROM a"}}, "cbexec:cbc:DELETE FROM a:false:ro"},
+	} {
+		var writes []string
+		c := newClient(t, tc.backend(&writes), web.Options{ReadOnly: true})
+		c.do(http.MethodPost, tc.path, hxHeaders(t, c), tc.form)
+		if !slices.Contains(writes, tc.want) {
+			t.Errorf("%s: console was not told about read-only mode: %v", tc.name, writes)
+		}
 	}
 }

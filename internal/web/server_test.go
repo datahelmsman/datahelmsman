@@ -797,8 +797,8 @@ func (f fakeBackend) KVDeletePrefix(_ context.Context, conn, prefix string) (int
 	return 2, f.err
 }
 
-func (f fakeBackend) KVExec(_ context.Context, conn, line string, noDelete bool) (string, error) {
-	f.record(fmt.Sprintf("kvexec:%s:%s:%v", conn, line, noDelete))
+func (f fakeBackend) KVExec(_ context.Context, conn, line string, readOnly, noDelete bool) (string, error) {
+	f.record(fmt.Sprintf("kvexec:%s:%s:%v%s", conn, line, noDelete, roSuffix(readOnly)))
 	return f.kvOut, f.err
 }
 
@@ -822,8 +822,8 @@ func (f fakeBackend) CQLRead(_ context.Context, conn, keyspace, table, cursor st
 	return f.cqlPage, f.err
 }
 
-func (f fakeBackend) CQLExec(_ context.Context, conn, text string, noDelete bool) (cql.Page, error) {
-	f.record(fmt.Sprintf("cqlexec:%s:%s:%v", conn, text, noDelete))
+func (f fakeBackend) CQLExec(_ context.Context, conn, text string, readOnly, noDelete bool) (cql.Page, error) {
+	f.record(fmt.Sprintf("cqlexec:%s:%s:%v%s", conn, text, noDelete, roSuffix(readOnly)))
 	return f.cqlPage, f.err
 }
 
@@ -837,7 +837,15 @@ func (f fakeBackend) CBRead(_ context.Context, conn, bucket, scope, collection, 
 	return f.cbPage, f.err
 }
 
-func (f fakeBackend) CBExec(_ context.Context, conn, text string, noDelete bool) (cb.Page, error) {
-	f.record(fmt.Sprintf("cbexec:%s:%s:%v", conn, text, noDelete))
+func (f fakeBackend) CBExec(_ context.Context, conn, text string, readOnly, noDelete bool) (cb.Page, error) {
+	f.record(fmt.Sprintf("cbexec:%s:%s:%v%s", conn, text, noDelete, roSuffix(readOnly)))
 	return f.cbPage, f.err
+}
+
+// roSuffix marks a console call made under the global read-only mode.
+func roSuffix(readOnly bool) string {
+	if readOnly {
+		return ":ro"
+	}
+	return ""
 }

@@ -151,12 +151,12 @@ func (p *Pool) KVDeletePrefix(ctx context.Context, conn, prefix string) (int, er
 }
 
 // KVExec runs a console command under the connection's limits.
-func (p *Pool) KVExec(ctx context.Context, conn, line string, noDelete bool) (string, error) {
+func (p *Pool) KVExec(ctx context.Context, conn, line string, readOnly, noDelete bool) (string, error) {
 	c, err := p.kvClient(ctx, conn)
 	if err != nil {
 		return "", err
 	}
-	policy := kv.Policy{ReadOnly: p.connection(conn).ReadOnly, NoDelete: noDelete}
+	policy := kv.Policy{ReadOnly: readOnly || p.connection(conn).ReadOnly, NoDelete: noDelete}
 	out, err := c.Exec(ctx, line, policy)
 	if errors.Is(err, kv.ErrForbidden) {
 		return "", fmt.Errorf("%w: %w", ErrBadName, err)

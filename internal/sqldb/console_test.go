@@ -224,3 +224,12 @@ func TestConsoleExplainShowsThePlanWithoutRunningTheQuery(t *testing.T) {
 		t.Errorf("explain on a read-only connection: %v", err)
 	}
 }
+
+func TestNoDeleteRefusesAlterDrop(t *testing.T) {
+	db, _ := openFixture(t, false)
+	for _, script := range []string{`ALTER TABLE users DROP COLUMN name`, `alter table users drop column name`} {
+		if _, err := db.Console(context.Background(), ConsoleRequest{SQL: script, NoDelete: true, Confirmed: true}); !errors.Is(err, ErrForbidden) {
+			t.Errorf("%q: err = %v, want ErrForbidden", script, err)
+		}
+	}
+}

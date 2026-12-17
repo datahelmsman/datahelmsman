@@ -500,3 +500,69 @@ func TestServerStatus(t *testing.T) {
 func destinationCollection(client *driver.Client, database string) *driver.Collection {
 	return client.Database(database).Collection("items")
 }
+
+// A copy that fails part-way must leave the destination as it was.
+func TestCopyCollectionKeepsDestinationOnFailure(t *testing.T) {
+	sourceURI := os.Getenv("DATACRAFT_TEST_URI")
+	destinationURI := os.Getenv("DATACRAFT_TEST_URI2")
+	if sourceURI == "" || destinationURI == "" {
+		t.Skip("DATACRAFT_TEST_URI or DATACRAFT_TEST_URI2 is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	source, err := gomongo.Connect(ctx, sourceURI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = source.Close(context.Background()) })
+	destination, err := gomongo.Connect(ctx, destinationURI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = destination.Close(context.Background()) })
+	fixture, err := driver.Connect(options.Client().ApplyURI(sourceURI))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fixture.Disconnect(context.Background()) })
+	destFixture, err := driver.Connect(options.Client().ApplyURI(destinationURI))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = destFixture.Disconnect(context.Background()) })
+
+	const db = "mymongo_copy_keep"
+	t.Cleanup(func() {
+		_ = fixture.Database(db).Drop(context.Background())
+		_ = destFixture.Database(db).Drop(context.Background())
+	})
+	docs := make([]any, 0, 1200)
+	for i := 0; i < 1200; i++ {
+		docs = append(docs, bson.D{{Key: "_id", Value: i}})
+	}
+	if _, err := fixture.Database(db).Collection("items").InsertMany(ctx, docs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := destFixture.Database(db).Collection("items").InsertOne(ctx, bson.D{{Key: "_id", Value: "keep me"}}); err != nil {
+		t.Fatal(err)
+	}
+	// Cancel after the first batch has been written.
+	cancelled, stop := context.WithCancel(ctx)
+	err = gomongo.CopyCollection(cancelled, source, destination, db, db, "items", func(int64, int64) { stop() })
+	if err == nil {
+		t.Fatal("copy succeeded although it was cancelled")
+	}
+	n, err := destination.CountDocuments(ctx, db, "items", bson.D{{Key: "_id", Value: "keep me"}})
+	if err != nil || n != 1 {
+		t.Fatalf("old destination lost: %d, %v", n, err)
+	}
+	names, err := destination.ListCollections(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if name == "items.datacraft_tmp" {
+			t.Error("staging collection left behind")
+		}
+	}
+}

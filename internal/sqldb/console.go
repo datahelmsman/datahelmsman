@@ -205,6 +205,15 @@ func forbidsDelete(statement sqlcheck.Statement) bool {
 	switch strings.ToUpper(first) {
 	case "DROP", "TRUNCATE":
 		return true
+	case "ALTER":
+		// ALTER TABLE t DROP COLUMN / PARTITION removes data as well.
+		for _, word := range strings.FieldsFunc(strings.ToUpper(statement.Text), func(r rune) bool {
+			return r != '_' && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
+		}) {
+			if word == "DROP" {
+				return true
+			}
+		}
 	}
 	return false
 }

@@ -127,7 +127,7 @@ func (s *Server) cqlConsole(w http.ResponseWriter, r *http.Request) {
 		render(w, http.StatusOK, "")
 		return
 	}
-	page, err := s.backend.CQLExec(r.Context(), conn, text, s.opts.NoDelete)
+	page, err := s.backend.CQLExec(r.Context(), conn, text, s.opts.ReadOnly, s.opts.NoDelete)
 	switch {
 	case err == nil:
 		note := ""

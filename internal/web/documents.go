@@ -24,6 +24,19 @@ func (s *Server) writable(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// removes guards a route that deletes data whatever its method: in no-delete
+// mode it is refused like a DELETE request, read-only mode refuses it as
+// every write does.
+func (s *Server) removes(next http.HandlerFunc) http.HandlerFunc {
+	return s.writable(func(w http.ResponseWriter, r *http.Request) {
+		if s.opts.NoDelete {
+			s.redirectWithFlash(w, r, s.url("/"), "Delete operations are not permitted!")
+			return
+		}
+		next(w, r)
+	})
+}
+
 // redirect sends the browser to target. htmx requests get HX-Redirect so the
 // whole page navigates instead of swapping the redirected page into a fragment.
 // Targets are built from the configured base and validated path values only.
