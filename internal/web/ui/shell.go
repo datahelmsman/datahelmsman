@@ -202,7 +202,7 @@ func explorer(baseURL string, shell Shell) elem.Node {
 		elem.Section(attrs.Props{attrs.Class: "ex-pane ex-conns", "aria-label": "Connections"},
 			elem.Div(attrs.Props{attrs.Class: "ex-head"},
 				elem.Strong(nil, elem.Text("Connections")), elem.Span(attrs.Props{attrs.Class: "spacer"}),
-				elem.A(attrs.Props{attrs.Href: baseURL, attrs.Class: "ex-btn", attrs.Title: "New connection", "aria-label": "New connection"}, elem.Text("+")),
+				elem.A(attrs.Props{attrs.Href: baseURL, htmx.HXGet: baseURL, htmx.HXTarget: "#content", htmx.HXPushURL: "true", attrs.Class: "ex-btn", attrs.Title: "New connection", "aria-label": "New connection"}, elem.Text("+")),
 				elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "ex-btn", "data-ex-reload": "conns", attrs.Title: "Reload", "aria-label": "Reload"}, elem.Text("\u21bb"))),
 			exFilter("Search connection", "#ex-conn-list"),
 			elem.Div(attrs.Props{attrs.Class: "ex-scroll"}, top)),

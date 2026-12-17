@@ -392,7 +392,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	if !s.opts.ReadOnly {
 		add = s.url("connections")
 	}
-	s.page(w, r, http.StatusOK, "Connections", ui.Connections(s.opts.BaseURL, rows, add))
+	s.workspace(w, r, http.StatusOK, "Connections", ui.Connections(s.opts.BaseURL, rows, add))
 }
 
 func (s *Server) ping(w http.ResponseWriter, r *http.Request) {

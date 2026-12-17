@@ -35,8 +35,7 @@
 
   // update records the page that was just shown in a pane.
   function update(ps, ctx) {
-    if (!ctx.getAttribute('data-conn')) return;
-    ps.home = ctx.getAttribute('data-home') || ps.home;
+    if (ctx.getAttribute('data-home')) ps.home = ctx.getAttribute('data-home');
     var key = ctx.getAttribute('data-tab-key');
     if (!key) return;
     var tab = find(ps.tabs, 'key', key);

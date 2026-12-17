@@ -130,6 +130,10 @@ func (s *Server) treeFail(w http.ResponseWriter, err error, conn string) {
 // to. Tables, collections, the console, diagrams and the pipeline designer
 // are tabs; forms and lists below them are not, they stay under their tab.
 func (s *Server) contextFor(r *http.Request, conn string) ui.Context {
+	if conn == "" {
+		// The connection list and its form are a tab of their own.
+		return ui.Context{Tab: &ui.Tab{Key: s.url("/"), URL: s.url("/"), Title: "Connections", Hint: "Connections", Icon: "db"}}
+	}
 	ctx := ui.Context{Conn: conn, ConnName: s.backend.ConnectionName(conn), HomeURL: s.connURL(conn), ConnIcon: "db"}
 	switch kind := s.backend.ConnectionKind(conn); {
 	case config.IsStorage(kind):
