@@ -416,7 +416,7 @@ func (p *Pool) ImportLegacy(path, owner string) (int, error) {
 			continue
 		}
 		c.ID, c.Owner, c.Shared = store.NewConnectionID(), owner, true
-		if err := c.Validate(); err != nil {
+		if err := c.ValidateFor(p.sqliteDir == sqldb.AnyDir); err != nil {
 			slog.Warn("skip invalid entry in the legacy connections file", "name", c.Name, "error", err)
 			continue
 		}

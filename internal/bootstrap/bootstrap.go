@@ -70,14 +70,20 @@ func build(cfg config.Config, db *store.Store) (*App, error) {
 	if err := pool.UseStore(db, box); err != nil {
 		return nil, err
 	}
+	app := &App{Config: cfg, DB: db, Accounts: accounts, Pool: pool, RPID: rpID, Origin: origin}
 	if admin, ok := accounts.FirstAdmin(); ok {
-		if imported, err := pool.ImportLegacy(cfg.LegacyPath(), admin.ID); err != nil {
-			slog.Warn("import connections.json", "error", err)
-		} else if imported > 0 {
-			slog.Info("imported connections.json as shared connections", "count", imported, "owner", admin.Email)
-		}
+		app.importLegacy(admin)
 	}
-	return &App{Config: cfg, DB: db, Accounts: accounts, Pool: pool, RPID: rpID, Origin: origin}, nil
+	return app, nil
+}
+
+// importLegacy moves a leftover connections.json to the given admin.
+func (a *App) importLegacy(admin store.User) {
+	if imported, err := a.Pool.ImportLegacy(a.Config.LegacyPath(), admin.ID); err != nil {
+		slog.Warn("import connections.json", "error", err)
+	} else if imported > 0 {
+		slog.Info("imported connections.json as shared connections", "count", imported, "owner", admin.Email)
+	}
 }
 
 // Close releases the clients and the database.
@@ -99,6 +105,8 @@ func (a *App) LocalUser() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("create the local user: %w", err)
 	}
+	// A first start has no admin when New runs, so a leftover file waits until now.
+	a.importLegacy(user)
 	return user.ID, nil
 }
 

@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/datahelmsman/datahelmsman/internal/bootstrap"
@@ -20,6 +22,9 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
+
+//go:embed icon.png
+var windowIcon []byte
 
 func main() {
 	if err := run(); err != nil {
@@ -92,6 +97,7 @@ func run() error {
 				}
 			},
 		},
+		Linux:     &linux.Options{Icon: windowIcon, ProgramName: "datahelmsman"},
 		OnStartup: func(ctx context.Context) { window = ctx },
 		OnDomReady: func(ctx context.Context) {
 			if state.Placed {

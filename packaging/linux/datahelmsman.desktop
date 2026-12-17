@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=DataHelmsman
+Comment=Admin UI for MongoDB, SQL and more
+Exec=datahelmsman-desktop
+Icon=datahelmsman
+Categories=Development;Database;
+StartupWMClass=datahelmsman
+Terminal=false

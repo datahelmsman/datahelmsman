@@ -195,6 +195,9 @@ exports and dumps (native "save as" dialog), and opens SQLite files by their ful
 `C:\Users\me\app.db`). Data lives in the config directory (`DATAHELMSMAN_CONFIG_DIR` to change it).
 
 - Linux build (needs cgo plus `libgtk-3-dev` and `libwebkit2gtk-4.1-dev`): `task build:desktop`, then `./bin/datahelmsman-desktop`.
+- Wayland shows the window icon only from a desktop entry: copy `packaging/linux/datahelmsman.desktop` to
+  `~/.local/share/applications/` and `packaging/linux/datahelmsman.png` to `~/.local/share/icons/hicolor/256x256/apps/`
+  (and put `datahelmsman-desktop` on your `PATH`). X11 and Windows use the embedded icon.
 - Windows build (no cgo, cross-compiles from Linux): `task build:release` writes `dist/datahelmsman-desktop-windows-amd64.exe`.
   Windows 11 has the WebView2 runtime; on Windows 10 install the "Evergreen" runtime from Microsoft. The executable is not
   code-signed, so SmartScreen may warn.
