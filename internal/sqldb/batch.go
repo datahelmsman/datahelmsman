@@ -30,6 +30,9 @@ func (d *DB) ApplyChanges(ctx context.Context, schema, table string, changes []R
 	if len(changes) == 0 {
 		return nil
 	}
+	if len(changes) > 1 && !d.transactional() {
+		return fmt.Errorf("%w: apply the changes one at a time", ErrNoTransactions)
+	}
 	if len(changes) > MaxBatchChanges {
 		return fmt.Errorf("%w: at most %d changes at once", ErrBadValue, MaxBatchChanges)
 	}

@@ -20,6 +20,9 @@ var (
 	ErrConflict = errors.New("the row was changed by someone else")
 	// ErrBadValue reports input the server refused; the message is for the user.
 	ErrBadValue = errors.New("invalid value")
+	// ErrNoTransactions reports an operation that promises all-or-nothing on
+	// an engine connection that cannot roll back.
+	ErrNoTransactions = fmt.Errorf("%w: this connection cannot roll back, so an operation that must be all-or-nothing is refused", ErrBadValue)
 )
 
 // FieldValue is one submitted column value. Text is passed to the server as

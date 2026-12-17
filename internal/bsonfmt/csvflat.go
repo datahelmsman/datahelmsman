@@ -65,7 +65,17 @@ func quoteCSV(text string) string {
 	return `"` + strings.ReplaceAll(text, `"`, `""`) + `"`
 }
 
+// maxFlattenDepth bounds nesting; MongoDB itself allows 100 levels.
+const maxFlattenDepth = 100
+
 func flattenInto(cells map[string]string, prefix string, document bson.Raw, register func(string)) error {
+	return flattenDepth(cells, prefix, document, register, 0)
+}
+
+func flattenDepth(cells map[string]string, prefix string, document bson.Raw, register func(string), depth int) error {
+	if depth > maxFlattenDepth {
+		return fmt.Errorf("document is nested deeper than %d levels", maxFlattenDepth)
+	}
 	elements, err := document.Elements()
 	if err != nil {
 		return fmt.Errorf("read document: %w", err)
@@ -78,7 +88,7 @@ func flattenInto(cells map[string]string, prefix string, document bson.Raw, regi
 		}
 		if value.Type == bson.TypeEmbeddedDocument {
 			if nested := value.Document(); len(nested) > 5 { // 5 bytes is the empty document
-				if err := flattenInto(cells, key+".", nested, register); err != nil {
+				if err := flattenDepth(cells, key+".", nested, register, depth+1); err != nil {
 					return err
 				}
 				continue

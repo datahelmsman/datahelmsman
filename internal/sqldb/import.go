@@ -37,6 +37,9 @@ type ImportResult struct {
 // transaction: the first bad row cancels all of it. Values travel as
 // parameters and are converted by the server, as in the record editor.
 func (d *DB) ImportCSV(ctx context.Context, schema, table string, input io.Reader, options ImportOptions) (ImportResult, error) {
+	if !d.transactional() {
+		return ImportResult{}, fmt.Errorf("%w: use INSERT statements in the console instead", ErrNoTransactions)
+	}
 	if d.denyWrites {
 		return ImportResult{}, ErrReadOnly
 	}

@@ -115,6 +115,9 @@ type exasolDialect struct{}
 
 func (exasolDialect) Kind() string { return "exasol" }
 
+// noTransactions marks that statements commit as they run (see exasolConnector).
+func (exasolDialect) noTransactions() {}
+
 func (exasolDialect) QuoteIdent(name string) string {
 	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }

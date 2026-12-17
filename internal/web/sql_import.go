@@ -12,9 +12,6 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/web/ui"
 )
 
-// maxImportBytes bounds an uploaded CSV file.
-const maxImportBytes = 64 << 20
-
 func (s *Server) sqlImportForm(w http.ResponseWriter, r *http.Request) {
 	conn, schema, table := r.PathValue("conn"), r.PathValue("schema"), r.PathValue("table")
 	base := s.sqlTableURL(conn, schema, table)
@@ -25,9 +22,10 @@ func (s *Server) sqlImportForm(w http.ResponseWriter, r *http.Request) {
 // file or its data are shown on the page (status 200, so htmx swaps them in).
 func (s *Server) sqlImport(w http.ResponseWriter, r *http.Request) {
 	conn, schema, table := r.PathValue("conn"), r.PathValue("schema"), r.PathValue("table")
-	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
+	limit := s.opts.MaxBodyBytes
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		render(w, http.StatusOK, ui.FormError("The upload failed or is larger than "+strconv.Itoa(maxImportBytes>>20)+" MB.").Render())
+		render(w, http.StatusOK, ui.FormError("The upload failed or is larger than "+humanBytes(limit)+".").Render())
 		return
 	}
 	var file io.ReadCloser

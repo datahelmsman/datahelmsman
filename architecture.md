@@ -628,7 +628,9 @@ interface as the others. Oracle uses the `ALL_*` views, `OFFSET … FETCH NEXT` 
 HTTP driver (no dial hook, so SSH tunnels are refused for it, and read-only transactions are not available, `noReadTx`).
 Exasol (`exasol.go`) reads `EXA_ALL_*`, needs an ORDER BY for any OFFSET, and its websocket driver has neither a dial hook
 nor usable transactions with autocommit on, so `exasolConnector` makes `BeginTx` a no-op (statements commit as they run).
-H2 runs in its `-pg` server mode over pgx with a dialect over `INFORMATION_SCHEMA`.
+Because of that, `ApplyChanges` (more than one change) and `ImportCSV` return `ErrNoTransactions` on engines whose
+dialect has the `noTransactions()` marker. Engine-side read-only sessions exist only for the engines that offer them;
+for the others the SQL classifier is the sole guard (documented in the README). H2 runs in its `-pg` server mode over pgx with a dialect over `INFORMATION_SCHEMA`.
 
 ## Optimistic concurrency
 

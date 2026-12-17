@@ -262,14 +262,14 @@ func (oracleDialect) Indexes(ctx context.Context, q Querier, table Table) ([]Ind
 			byName[name] = len(indexes)
 			indexes = append(indexes, Index{Name: name, Unique: uniqueness == "UNIQUE"})
 		}
-		cols[name] = append(cols[name], `"`+column+`"`)
+		cols[name] = append(cols[name], oracleDialect{}.QuoteIdent(column))
 	}
 	for i, index := range indexes {
 		prefix := "INDEX"
 		if index.Unique {
 			prefix = "UNIQUE INDEX"
 		}
-		indexes[i].Definition = prefix + ` "` + index.Name + `" (` + strings.Join(cols[index.Name], ", ") + ")"
+		indexes[i].Definition = prefix + " " + oracleDialect{}.QuoteIdent(index.Name) + " (" + strings.Join(cols[index.Name], ", ") + ")"
 	}
 	return indexes, rows.Err()
 }

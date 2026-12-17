@@ -233,3 +233,18 @@ func TestNoDeleteRefusesAlterDrop(t *testing.T) {
 		}
 	}
 }
+
+func TestEnginesWithoutRollbackRefuseAtomicOperations(t *testing.T) {
+	db, _ := openFixture(t, false)
+	if !db.transactional() {
+		t.Fatal("SQLite must be transactional")
+	}
+	db.dialect = exasolDialect{}
+	err := db.ApplyChanges(context.Background(), "main", "users", []RowChange{{Key: map[string]string{"id": "1"}, Delete: true}, {Key: map[string]string{"id": "2"}, Delete: true}})
+	if !errors.Is(err, ErrNoTransactions) {
+		t.Errorf("batch of two: %v, want ErrNoTransactions", err)
+	}
+	if _, err := db.ImportCSV(context.Background(), "main", "users", strings.NewReader("id,name\n9,x\n"), ImportOptions{}); !errors.Is(err, ErrNoTransactions) {
+		t.Errorf("import: %v, want ErrNoTransactions", err)
+	}
+}

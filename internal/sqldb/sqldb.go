@@ -240,6 +240,13 @@ func (d *DB) readOnly(ctx context.Context, fn func(Querier) error) error {
 	return fn(tx)
 }
 
+// transactional reports whether a failed multi-statement operation can be
+// rolled back. Exasol's driver commits every statement as it runs.
+func (d *DB) transactional() bool {
+	_, no := d.dialect.(interface{ noTransactions() })
+	return !no
+}
+
 // readOnlyTx returns the transaction options for reading. Engines without
 // read-only transactions (SQL Server) get an ordinary one; callers always
 // roll it back, and write statements are refused before they get that far.

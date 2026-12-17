@@ -160,6 +160,7 @@ func (p *Pool) AddConnection(pr Principal, c config.Connection) error {
 	if err := sqldb.ValidateTarget(c.Kind, c.URI); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
+	warnUnverifiedTLS(c)
 	if err := p.checkTarget(context.Background(), c); err != nil {
 		return err
 	}
@@ -415,6 +416,10 @@ func (p *Pool) ImportLegacy(path, owner string) (int, error) {
 			continue
 		}
 		c.ID, c.Owner, c.Shared = store.NewConnectionID(), owner, true
+		if err := c.Validate(); err != nil {
+			slog.Warn("skip invalid entry in the legacy connections file", "name", c.Name, "error", err)
+			continue
+		}
 		if err := p.persist(c); err != nil {
 			p.mu.Unlock()
 			return imported, err
@@ -426,6 +431,8 @@ func (p *Pool) ImportLegacy(path, owner string) (int, error) {
 	if err := os.Rename(path, path+".migrated"); err != nil {
 		return imported, fmt.Errorf("rename imported file: %w", err)
 	}
+	// The file may hold passwords; keep the leftover private.
+	_ = os.Chmod(path+".migrated", 0o600)
 	return imported, nil
 }
 
@@ -487,4 +494,12 @@ func openTunnelConfig(box *secret.Box, sealed, id string) (*tunnel.Config, error
 		return nil, fmt.Errorf("ssh settings: %w", err)
 	}
 	return &c, nil
+}
+
+// warnUnverifiedTLS logs when a saved connection turns certificate checks off
+// (skip_verify=true, secure=false on S3), so the choice shows in the log.
+func warnUnverifiedTLS(c config.Connection) {
+	if strings.Contains(c.URI, "skip_verify=true") || strings.Contains(c.URI, "secure=false") {
+		slog.Warn("connection does not verify the server certificate or uses no TLS", "name", c.Name, "kind", c.Kind)
+	}
 }

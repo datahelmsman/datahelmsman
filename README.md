@@ -143,6 +143,12 @@ one schema), *Exasol* (`exasol://user:password@host:8563/schema?skip_verify=true
 run, so there is no rollback) and *libSQL / Turso* (`libsql://[:authToken@]host:8080?tls=false`; SQLite dialect over HTTP, so no SSH
 tunnel). They are pure Go; see `task test:integration` for the containers used to check them.
 
+Limits worth knowing: on Exasol an edit with more than one change and a CSV import are refused (there is no rollback, so
+they could not be all-or-nothing). Where the engine or driver has no read-only transaction (libSQL, TiDB, Exasol and a few others), "read-only"
+rests on the statement classifier alone; PostgreSQL, MySQL/MariaDB, SQLite and ClickHouse also enforce it in the session. For
+real protection give such a connection a database account that can only read. `skip_verify=true` and `secure=false`
+switch certificate checks or TLS off; saving such a connection writes a warning to the log.
+
 ## SSH tunnel
 
 A connection to MongoDB, PostgreSQL, MySQL, MariaDB or SQL Server can reach its

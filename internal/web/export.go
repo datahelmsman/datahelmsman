@@ -34,6 +34,12 @@ func attachment(name string) string {
 	return `attachment; filename="` + fallback + `"; filename*=UTF-8''` + url.PathEscape(name)
 }
 
+// maxCollectedExport bounds what the array and CSV formats hold in memory
+// (they need every document before the first byte). The line format streams.
+const maxCollectedExport = 256 << 20
+
+var errExportTooLarge = errors.New("export too large")
+
 // export streams the documents the collection view currently selects (all
 // matches, not one page). The query parameters are the view's own.
 func (s *Server) export(format exportFormat) http.HandlerFunc {
@@ -60,8 +66,12 @@ func (s *Server) export(format exportFormat) http.HandlerFunc {
 		}
 
 		var collected []bson.Raw
+		var collectedBytes int64
 		err := s.backend.Export(r.Context(), conn, database, collection, request, func(document bson.Raw) error {
 			if format != exportLines {
+				if collectedBytes += int64(len(document)); collectedBytes > maxCollectedExport {
+					return errExportTooLarge
+				}
 				collected = append(collected, append(bson.Raw(nil), document...)) // the cursor reuses its buffer
 				return nil
 			}
@@ -78,6 +88,10 @@ func (s *Server) export(format exportFormat) http.HandlerFunc {
 				// The status line is gone. Cut the response off instead of
 				// ending it normally, so a truncated file cannot pass as complete.
 				panic(http.ErrAbortHandler)
+			}
+			if errors.Is(err, errExportTooLarge) {
+				http.Error(w, "The result is too large for this format; use the one-document-per-line export.", http.StatusRequestEntityTooLarge)
+				return
 			}
 			if errors.Is(err, service.ErrBadQuery) {
 				http.Error(w, err.Error(), http.StatusBadRequest)

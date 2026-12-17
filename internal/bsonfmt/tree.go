@@ -85,6 +85,9 @@ func syntaxKindOf(value bson.RawValue) SyntaxKind {
 	}
 }
 
+// maxTreeDepth bounds how deep the tree view descends; MongoDB allows 100.
+const maxTreeDepth = 100
+
 type child struct {
 	key   string
 	value bson.RawValue
@@ -258,6 +261,9 @@ func (t *Tree) RowAt(path Path) (Row, bool, error) {
 }
 
 func (t *Tree) appendChildren(rows *[]Row, path Path, depth int) error {
+	if depth > maxTreeDepth {
+		return fmt.Errorf("document is nested deeper than %d levels", maxTreeDepth)
+	}
 	state, err := t.container(path)
 	if err != nil {
 		return err
