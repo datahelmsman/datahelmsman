@@ -27,10 +27,44 @@
     }
     pane.classList.add('focused');
   }
+  // mark keeps the dividers between panes (one before every pane but the
+  // first) and the "multi" class in line with the panes.
   function mark() {
     var host = document.querySelector('.panes');
-    if (host) host.classList.toggle('multi', all().length > 1);
+    if (!host) return;
+    var old = host.querySelectorAll('.pane-split');
+    for (var i = 0; i < old.length; i++) host.removeChild(old[i]);
+    var list = all();
+    for (var j = 1; j < list.length; j++) {
+      var bar = document.createElement('div');
+      bar.className = 'pane-split';
+      bar.setAttribute('data-pane-split', 'true');
+      bar.title = 'Drag to resize';
+      host.insertBefore(bar, list[j]);
+    }
+    host.classList.toggle('multi', list.length > 1);
   }
+
+  // Dragging a divider sets the width of the pane to its left; the others share what is left.
+  document.addEventListener('pointerdown', function (event) {
+    var bar = event.target.closest && event.target.closest('[data-pane-split]');
+    if (!bar) return;
+    var left = bar.previousElementSibling;
+    if (!left || !left.classList.contains('pane')) return;
+    event.preventDefault();
+    var startX = event.clientX;
+    var startWidth = left.getBoundingClientRect().width;
+    function move(e) {
+      var width = Math.max(240, startWidth + (e.clientX - startX));
+      left.style.flex = '0 0 ' + width + 'px';
+    }
+    function up() {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+    }
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+  });
 
   function focus(pane) {
     if (!pane || pane.classList.contains('focused')) return;
