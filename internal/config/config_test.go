@@ -28,3 +28,12 @@ func TestValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestHealthPathMustBeAPlainPath(t *testing.T) {
+	for path, ok := range map[string]bool{"/status": true, "/health/z": true, "/{x}": false, "/*": false, "status": false, "/login": false, "/c/x": false, "/": false} {
+		c := Config{BaseURL: "/", HealthPath: path}
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("%q: err = %v, want ok=%v", path, err, ok)
+		}
+	}
+}

@@ -92,6 +92,7 @@ func (s *Server) gridfsDownload(w http.ResponseWriter, r *http.Request) {
 			contentType = "application/octet-stream"
 		}
 		w.Header().Set("Content-Type", contentType)
+		longWrite(w)
 		w.Header().Set("Content-Disposition", attachment(file.Name))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Length", strconv.FormatInt(file.Length, 10))

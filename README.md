@@ -75,7 +75,8 @@ start page (or set `DATACRAFT_URI` to offer one connection to everybody).
 | `DATACRAFT_SQLITE_DIR` | the only directory SQLite databases may live in; unset disables SQLite connections. A SQLite connection is a file name relative to it |
 | `DATACRAFT_ALLOW_REGISTRATION` | `0` closes registration once an admin exists |
 | `DATACRAFT_BASE_URL` | path prefix when served behind a proxy, e.g. `/mongo/` |
-| `DATACRAFT_HEALTH_PATH` | unauthenticated health check, default `/status` |
+| `DATACRAFT_HEALTH_PATH` | unauthenticated health check, default `/status`; a plain path, answers are cached for 10 s and carry no details |
+| `DATACRAFT_TRUSTED_PROXY=1` | behind a reverse proxy that appends the client address to `X-Forwarded-For`: rate limits use it instead of the proxy's address |
 | `DATACRAFT_PAGE_SIZE`, `DATACRAFT_MAX_IMPORT_MB` | documents per page (1–200); upload limit |
 | `DATACRAFT_READ_ONLY=1`, `DATACRAFT_NO_DELETE=1` | refuse all writes / only deletes, for everybody |
 | `DATACRAFT_DEBUG=1` | debug logging |

@@ -54,6 +54,7 @@ func (s *Server) export(format exportFormat) http.HandlerFunc {
 			}
 			started = true
 			w.Header().Set("Content-Type", contentType)
+			longWrite(w)
 			w.Header().Set("Content-Disposition", attachment(collection+extension))
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 		}

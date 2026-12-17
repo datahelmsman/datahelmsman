@@ -68,6 +68,7 @@ func run() error {
 		SecureCookies:     cfg.SecureCookies(),
 		BaseURL:           cfg.BaseURL,
 		HealthPath:        cfg.HealthPath,
+		TrustedProxy:      cfg.TrustedProxy,
 		MaxPropSize:       cfg.MaxPropSize,
 		MaxBodyBytes:      cfg.MaxBodyBytes,
 		ReadOnly:          cfg.ReadOnly,
@@ -83,7 +84,15 @@ func run() error {
 		options.AllowRegistration = false
 		options.Passkeys = false
 	}
-	server := &http.Server{Handler: web.New(pool, options), ReadHeaderTimeout: 10 * time.Second}
+	// Streaming handlers extend their own write deadline (web.longWrite).
+	server := &http.Server{
+		Handler:           web.New(pool, options),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       10 * time.Minute,
+		WriteTimeout:      5 * time.Minute,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
 	listener, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return err

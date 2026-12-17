@@ -61,6 +61,7 @@ func (s *Server) sqlDump(w http.ResponseWriter, r *http.Request) {
 	download := fileName("datacraft", name, scope, time.Now().UTC().Format("20060102"))
 	out := &headerWriter{w: w, headers: func(header http.Header) {
 		header.Set("Content-Type", "application/sql; charset=utf-8")
+		longWrite(w)
 		header.Set("Content-Disposition", `attachment; filename="`+download+`"`)
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("Cache-Control", "no-store")

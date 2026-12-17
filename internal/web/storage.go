@@ -211,6 +211,7 @@ func (s *Server) fileRaw(w http.ResponseWriter, r *http.Request) {
 		header.Set("Content-Type", mime.TypeByExtension(strings.ToLower(path.Ext(name))))
 	} else {
 		header.Set("Content-Type", "application/octet-stream")
+		longWrite(w)
 		header.Set("Content-Disposition", attachment(name))
 	}
 	if size >= 0 {

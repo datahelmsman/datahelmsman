@@ -35,6 +35,7 @@ func (s *Server) sqlConsoleExport(w http.ResponseWriter, r *http.Request) {
 	download := safeName("datacraft", s.backend.ConnectionName(conn), "query", time.Now().UTC().Format("20060102")) + kind[1]
 	out := &headerWriter{w: w, headers: func(header http.Header) {
 		header.Set("Content-Type", kind[0])
+		longWrite(w)
 		header.Set("Content-Disposition", `attachment; filename="`+download+`"`)
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("Cache-Control", "no-store")
@@ -70,6 +71,7 @@ func (s *Server) sqlExport(w http.ResponseWriter, r *http.Request) {
 	download := safeName("datacraft", s.backend.ConnectionName(conn), schema, table, time.Now().UTC().Format("20060102")) + kind[1]
 	out := &headerWriter{w: w, headers: func(header http.Header) {
 		header.Set("Content-Type", kind[0])
+		longWrite(w)
 		header.Set("Content-Disposition", `attachment; filename="`+download+`"`)
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("Cache-Control", "no-store")

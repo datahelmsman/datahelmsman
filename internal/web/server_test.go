@@ -71,7 +71,9 @@ type fakeBackend struct {
 	cqlPage   cql.Page
 	cqlTabs   []cql.Table
 	cbPage    cb.Page
-	file      service.GridFSFile
+	// recordHealth records every health check in writes.
+	recordHealth bool
+	file         service.GridFSFile
 }
 
 func (f fakeBackend) CreateDatabase(_ context.Context, _, database, first string) error {
@@ -412,7 +414,12 @@ func (f fakeBackend) Ping(ctx context.Context, name string) error {
 	return f.ping(ctx, name)
 }
 
-func (f fakeBackend) Healthy(context.Context) error { return f.healthy }
+func (f fakeBackend) Healthy(context.Context) error {
+	if f.recordHealth {
+		f.record("healthy")
+	}
+	return f.healthy
+}
 
 // client is an HTTP client with a cookie jar that never follows redirects.
 type client struct {
@@ -564,6 +571,15 @@ func TestHealth(t *testing.T) {
 		expectStatus(t, response, http.StatusOK)
 		response, _ = c.get("/status")
 		expectStatus(t, response, http.StatusNotFound)
+	})
+	t.Run("answers are cached", func(t *testing.T) {
+		var calls []string
+		c := newClient(t, fakeBackend{writes: &calls, recordHealth: true}, web.Options{})
+		c.get("/status")
+		c.get("/status")
+		if len(calls) != 1 {
+			t.Errorf("backend checked %d times for two requests: %v", len(calls), calls)
+		}
 	})
 	t.Run("503 without MongoDB", func(t *testing.T) {
 		response, body := newClient(t, fakeBackend{healthy: service.ErrUnhealthy}, web.Options{}).get("/status")

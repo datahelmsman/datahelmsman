@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -20,6 +21,7 @@ const (
 	envPublic = "DATACRAFT_PUBLIC_URL"
 	envBase   = "DATACRAFT_BASE_URL"
 	envHealth = "DATACRAFT_HEALTH_PATH"
+	envProxy  = "DATACRAFT_TRUSTED_PROXY"
 	envPage   = "DATACRAFT_PAGE_SIZE"
 	envRO     = "DATACRAFT_READ_ONLY"
 	envNoDel  = "DATACRAFT_NO_DELETE"
@@ -53,6 +55,8 @@ type Config struct {
 	// BaseURL is the path prefix the app is served under; it starts and ends
 	// with a slash.
 	BaseURL string
+	// TrustedProxy: rate limits use the last X-Forwarded-For entry.
+	TrustedProxy bool
 	// HealthPath is the unauthenticated health-check path.
 	HealthPath string
 	// PageSize is the number of documents per page.
@@ -66,6 +70,8 @@ type Config struct {
 	MaxPropSize int
 }
 
+var healthPath = regexp.MustCompile(`^/[A-Za-z0-9._/-]+$`)
+
 // Validate reports unusable settings and normalises the base URL.
 func (c *Config) Validate() error {
 	if c.PublicURL != "" {
@@ -77,8 +83,13 @@ func (c *Config) Validate() error {
 	if c.BaseURL != "/" {
 		c.BaseURL += "/"
 	}
-	if !strings.HasPrefix(c.HealthPath, "/") {
-		return fmt.Errorf("%s must start with /", envHealth)
+	for _, reserved := range []string{"/static", "/login", "/register", "/desktop", "/c/", "/tasks", "/connections", "/admin"} {
+		if c.HealthPath == reserved || strings.HasPrefix(c.HealthPath, reserved+"/") || (strings.HasSuffix(reserved, "/") && strings.HasPrefix(c.HealthPath, reserved)) {
+			return fmt.Errorf("%s collides with the application's own path %s", envHealth, reserved)
+		}
+	}
+	if !healthPath.MatchString(c.HealthPath) {
+		return fmt.Errorf("%s must be a plain path such as /status (letters, digits, . _ - /)", envHealth)
 	}
 	return nil
 }
@@ -97,6 +108,7 @@ func FromEnv() (Config, error) {
 		PublicURL:         strings.TrimRight(os.Getenv(envPublic), "/"),
 		BaseURL:           getenv(envBase, "/"),
 		HealthPath:        getenv(envHealth, "/status"),
+		TrustedProxy:      os.Getenv(envProxy) == "1",
 		PageSize:          10,
 		MaxBodyBytes:      64 << 20,
 		// Same default as mongo-express' maxPropSize.

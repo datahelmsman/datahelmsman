@@ -438,3 +438,14 @@ func TestAdminConnectionsPageIsAdminOnly(t *testing.T) {
 	response, _ = user.get("/admin/connections")
 	expectStatus(t, response, http.StatusForbidden)
 }
+
+func TestSignInBodiesAreCapped(t *testing.T) {
+	opts, _ := accounts(t)
+	c := newClient(t, fakeBackend{}, opts)
+	_, page := c.get("/login")
+	huge := strings.Repeat("a", 2<<20)
+	response, _ := c.do(http.MethodPost, "/login", nil, url.Values{"email": {"a@b.c"}, "password": {huge}, "_csrf": {csrfFrom(t, page)}})
+	if response.StatusCode == http.StatusFound || response.StatusCode == http.StatusOK {
+		t.Errorf("a 2 MiB sign-in body was accepted: %d", response.StatusCode)
+	}
+}

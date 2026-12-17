@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -158,6 +159,9 @@ type Options struct {
 	SecureCookies bool
 	// BaseURL is the path prefix, starting and ending with "/". Empty means "/".
 	BaseURL string
+	// TrustedProxy keys the rate limits by the last X-Forwarded-For entry; set
+	// it only behind a reverse proxy that appends the client address.
+	TrustedProxy bool
 	// HealthPath is the unauthenticated health endpoint. Empty means "/status".
 	HealthPath string
 	// ReadOnly refuses every write request; NoDelete refuses deletes only.
@@ -179,6 +183,10 @@ type Server struct {
 	sessions *sessionStore
 	signIn   *rateLimiter // strict: bounds credential guessing
 	signPage *rateLimiter // loose: bounds sessions an anonymous caller can allocate
+	// healthAt and healthErr cache the last health check.
+	healthMu  sync.Mutex
+	healthAt  time.Time
+	healthErr error
 	// app serves the routes behind the gate; saving an export into a storage
 	// runs the export request through it.
 	app http.Handler
@@ -205,8 +213,8 @@ func New(backend Backend, opts Options) http.Handler {
 		backend:  backend,
 		opts:     opts,
 		sessions: newSessionStore(opts.Now, opts.BaseURL, opts.SecureCookies),
-		signIn:   newRateLimiter(opts.Now, 15*time.Minute, 10, "Too many sign-in attempts. Please wait before trying again."),
-		signPage: newRateLimiter(opts.Now, 15*time.Minute, 100, "Too many requests. Please wait before trying again."),
+		signIn:   newRateLimiter(opts.Now, 15*time.Minute, 10, "Too many sign-in attempts. Please wait before trying again.", opts.TrustedProxy),
+		signPage: newRateLimiter(opts.Now, 15*time.Minute, 100, "Too many requests. Please wait before trying again.", opts.TrustedProxy),
 	}
 	if opts.Desktop != nil && opts.Desktop.Embedded {
 		server.sessions.fixed = &Session{ID: "embedded", CSRF: randomToken(), Authenticated: true, UserID: opts.Desktop.UserID,
@@ -358,20 +366,20 @@ func New(backend Backend, opts Options) http.Handler {
 	root.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	if opts.Accounts != nil {
 		root.HandleFunc("GET /login", server.signPage.wrap(server.loginPage))
-		root.HandleFunc("POST /login", server.signIn.wrap(server.login))
+		root.HandleFunc("POST /login", smallBody(server.signIn.wrap(server.login)))
 		root.HandleFunc("GET /login/2fa", server.signPage.wrap(server.secondFactorPage))
-		root.HandleFunc("POST /login/2fa", server.signIn.wrap(server.secondFactor))
-		root.HandleFunc("POST /login/passkey/begin", server.signIn.wrap(server.passkeyLoginBegin))
-		root.HandleFunc("POST /login/passkey/finish", server.signIn.wrap(server.passkeyLoginFinish))
+		root.HandleFunc("POST /login/2fa", smallBody(server.signIn.wrap(server.secondFactor)))
+		root.HandleFunc("POST /login/passkey/begin", smallBody(server.signIn.wrap(server.passkeyLoginBegin)))
+		root.HandleFunc("POST /login/passkey/finish", smallBody(server.signIn.wrap(server.passkeyLoginFinish)))
 		root.HandleFunc("GET /register", server.signPage.wrap(server.registerPage))
-		root.HandleFunc("POST /register", server.signIn.wrap(server.register))
+		root.HandleFunc("POST /register", smallBody(server.signIn.wrap(server.register)))
 	}
 	if opts.Desktop != nil && !opts.Desktop.Embedded {
 		root.HandleFunc("GET /desktop/start", server.desktopStart(new(atomic.Bool)))
 	}
 	root.Handle("/", server.gate(server.csrf(app)))
 
-	var handler http.Handler = root
+	handler := limitBody(opts.MaxBodyBytes, root)
 	if opts.BaseURL != "/" {
 		handler = http.StripPrefix(strings.TrimSuffix(opts.BaseURL, "/"), root)
 	}
@@ -387,13 +395,27 @@ func (s *Server) url(path string) string {
 	return s.opts.BaseURL + strings.TrimPrefix(path, "/")
 }
 
+// healthTTL is how long a health answer is reused: the endpoint is public and
+// a check dials every configured server.
+const healthTTL = 10 * time.Second
+
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-	defer cancel()
+	s.healthMu.Lock()
+	if s.healthAt.IsZero() || s.opts.Now().Sub(s.healthAt) >= healthTTL {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
+		s.healthErr = s.backend.Healthy(ctx)
+		cancel()
+		s.healthAt = s.opts.Now()
+		if s.healthErr != nil {
+			slog.Warn("health check failed", "error", s.healthErr)
+		}
+	}
+	err := s.healthErr
+	s.healthMu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	if err := s.backend.Healthy(ctx); err != nil {
+	if err != nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
-		_ = json.NewEncoder(w).Encode(map[string]string{"status": "error", "error": err.Error()})
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "error"})
 		return
 	}
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
