@@ -2,10 +2,10 @@
 
 Web admin UI for MongoDB and SQL databases as a single Go binary (no cgo),
 with users, roles and per-user or shared connections. MongoDB gets a document
-view; PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse and SQLite get a table view with
+view; PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse, Oracle, Firebird, libSQL, QuestDB and SQLite get a table view with
 SQL console, structure editor, dump, export, foreign key navigation and relation
 diagrams. Both get code snippets (Go, Java, Python, PHP, TypeScript, JavaScript);
-MongoDB also gets an aggregation pipeline designer. Redis and Valkey get a key view, and S3 and SFTP
+MongoDB also gets an aggregation pipeline designer. Redis and Valkey get a key view, Cassandra and ScyllaDB a keyspace view, and S3 and SFTP
 a file browser. See `architecture.md`.
 
     task dev:stack:up   # development servers: MongoDB x3, PostgreSQL, MySQL, MariaDB, SQL Server
@@ -114,6 +114,22 @@ edits strings, hash fields and expiry. The query panel is a command console. Rea
 commands that read; "no delete" mode refuses commands that remove data; connection-changing commands (`CONFIG`,
 `SELECT`, `SUBSCRIBE`, scripts, …) are never available, and `FLUSHALL`/`FLUSHDB` need a trailing `CONFIRM`. SSH
 tunnels work like for databases.
+
+## Cassandra and ScyllaDB
+
+Kind *Cassandra / ScyllaDB* (`cassandra://[user:password@]host:9042[/keyspace]?tls=true&skip_verify=true`) has a CQL
+view of its own: the explorer lists keyspaces and their tables and materialized views, a table page shows the columns
+(partition and clustering keys marked), indexes, the definition and rows a page at a time (the driver's paging state is
+the cursor, nothing scans a whole table). Rows are not edited by key; the query panel runs CQL. Read-only connections
+only allow `SELECT`/`LIST`; "no delete" refuses `DELETE`, `DROP`, `TRUNCATE`; `USE`, `GRANT`, `REVOKE` and role
+statements are never available. SSH tunnels work like for databases.
+
+## Oracle, Firebird and libSQL
+
+Own kinds with their own catalogs, same table view as the other SQL engines: *Oracle* (`oracle://user:password@host:1521/SERVICE`,
+schemas are the visible owners, DDL from `DBMS_METADATA`), *Firebird* (`firebird://user:password@host:3050/path/or/alias`,
+one schema) and *libSQL / Turso* (`libsql://[:authToken@]host:8080?tls=false`; SQLite dialect over HTTP, so no SSH
+tunnel). They are pure Go; see `task test:integration` for the containers used to check them.
 
 ## SSH tunnel
 

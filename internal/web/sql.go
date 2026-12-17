@@ -31,6 +31,10 @@ func (s *Server) connectionHome(w http.ResponseWriter, r *http.Request) {
 		s.kvKeys(w, r)
 		return
 	}
+	if config.IsCQL(s.backend.ConnectionKind(r.PathValue("conn"))) {
+		s.cqlHome(w, r)
+		return
+	}
 	if config.IsSQL(s.backend.ConnectionKind(r.PathValue("conn"))) {
 		name := s.backend.ConnectionName(r.PathValue("conn"))
 		s.sqlPage(w, r, name, ui.SQLWelcome(name))

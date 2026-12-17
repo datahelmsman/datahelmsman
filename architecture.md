@@ -602,6 +602,23 @@ excluded from `IsSQL`. `Pool.KV*` caches one client per connection (closed with 
 and maps errors (`ErrKeyNotFound`). The web side has its own pages (`/c/{conn}/keys`, `key`, `kvinfo`, `kvtree`,
 `kvconsole`); key pages are tabs keyed by name, the console is the pane's query panel.
 
+## Cassandra and ScyllaDB (CQL)
+
+`internal/cql` wraps gocql (its only importer) and has no UI code. `ParseURI` accepts `cassandra://` with the options
+`tls` and `skip_verify`; the SSH tunnel plugs in as `ClusterConfig.Dialer`. Keyspaces, tables, columns and indexes come
+from `system_schema`. `Read` builds a quoted `SELECT` and returns one page with the paging state as cursor; values are
+rendered to text and cut at `MaxCell`. `Policy.Check` guards the console: `USE`, `GRANT`, `REVOKE` and role statements
+are never allowed, read-only connections allow `SELECT`/`LIST`, no-delete refuses `DELETE`, `DROP`, `TRUNCATE` and batches
+that delete. Kind `cassandra` is `config.IsCQL`, excluded from `IsSQL`. `Pool.CQL*` caches a client per connection. Web:
+`/c/{conn}/cqltable`, `cqltree`, `cqlconsole`; tables are tabs keyed by keyspace and table.
+
+## Oracle, Firebird, libSQL, QuestDB
+
+Each has a dialect in `internal/sqldb` (`oracle.go`, `firebird.go`, `libsql.go`, `questdb.go`) behind the same `Dialect`
+interface as the others. Oracle uses the `ALL_*` views, `OFFSET … FETCH NEXT` and `:n` placeholders; Firebird reads
+`RDB$` system tables and rebuilds the definition from the structure; libSQL reuses the SQLite dialect over the Turso
+HTTP driver (no dial hook, so SSH tunnels are refused for it, and read-only transactions are not available, `noReadTx`).
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as

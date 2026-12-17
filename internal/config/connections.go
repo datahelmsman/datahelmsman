@@ -21,6 +21,10 @@ const (
 	KindMSSQL      = "mssql"
 	KindSQLite     = "sqlite"
 	KindClickHouse = "clickhouse"
+	KindOracle     = "oracle"
+	KindFirebird   = "firebird"
+	// KindLibSQL is a libSQL server (sqld, Turso): SQLite over the network.
+	KindLibSQL = "libsql"
 	// KindQuestDB is QuestDB over its PostgreSQL wire protocol; it needs its
 	// own catalog queries.
 	KindQuestDB = "questdb"
@@ -30,16 +34,21 @@ const (
 	// KindRedis is a key-value server speaking the Redis protocol (Redis,
 	// Valkey, KeyDB, Dragonfly), browsed in its own view.
 	KindRedis = "redis"
+	// KindCassandra is Apache Cassandra or ScyllaDB, browsed in a CQL view.
+	KindCassandra = "cassandra"
 )
 
 // Kinds lists the supported kinds in the order the form offers them.
-var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindClickHouse, KindQuestDB, KindSQLite, KindRedis, KindS3, KindSFTP}
+var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindClickHouse, KindOracle, KindFirebird, KindLibSQL, KindQuestDB, KindSQLite, KindRedis, KindCassandra, KindS3, KindSFTP}
 
 // IsSQL reports whether kind is a table-oriented engine; those get their own
 // UI, separate from the document-oriented one.
 func IsSQL(kind string) bool {
-	return kind != KindMongo && kind != "" && !IsStorage(kind) && !IsKV(kind)
+	return kind != KindMongo && kind != "" && !IsStorage(kind) && !IsKV(kind) && !IsCQL(kind)
 }
+
+// IsCQL reports whether kind is a Cassandra-compatible server (CQL view).
+func IsCQL(kind string) bool { return kind == KindCassandra }
 
 // IsKV reports whether kind is a key-value server, the fourth UI.
 func IsKV(kind string) bool { return kind == KindRedis }
@@ -86,6 +95,9 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 		if c.EffectiveKind() == KindSQLite {
 			return errors.New("an SSH tunnel does not apply to a SQLite file")
 		}
+		if c.EffectiveKind() == KindLibSQL {
+			return errors.New("the libSQL driver cannot use an SSH tunnel")
+		}
 		if err := c.SSH.Validate(); err != nil {
 			return err
 		}
@@ -110,8 +122,16 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 		return validateURL(c.URI, "mysql:// or mariadb://", "mysql", "mariadb")
 	case KindMSSQL:
 		return validateURL(c.URI, "sqlserver:// or mssql://", "sqlserver", "mssql")
+	case KindOracle:
+		return validateURL(c.URI, "oracle://", "oracle")
+	case KindFirebird:
+		return validateURL(c.URI, "firebird://", "firebird")
+	case KindLibSQL:
+		return validateURL(c.URI, "libsql://", "libsql")
 	case KindClickHouse:
 		return validateURL(c.URI, "clickhouse://", "clickhouse")
+	case KindCassandra:
+		return validateURL(c.URI, "cassandra://", "cassandra")
 	case KindRedis:
 		return validateURL(c.URI, "redis:// or rediss://", "redis", "rediss")
 	case KindSQLite:

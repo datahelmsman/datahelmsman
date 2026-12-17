@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/cql"
 	"github.com/datahelmsman/datahelmsman/internal/kv"
 	"github.com/datahelmsman/datahelmsman/internal/mongo"
 	"github.com/datahelmsman/datahelmsman/internal/secret"
@@ -35,6 +36,7 @@ type Pool struct {
 	tunnels     map[string]*tunnel.Tunnel
 	storages    map[string]storage.FS
 	kvs         map[string]*kv.Client
+	cqls        map[string]*cql.Client
 	sqliteDir   string
 	pageSize    int64
 	store       *store.Store
@@ -67,6 +69,7 @@ func NewPool(connections []config.Connection, pageSize int64) *Pool {
 		tunnels:     make(map[string]*tunnel.Tunnel),
 		storages:    make(map[string]storage.FS),
 		kvs:         make(map[string]*kv.Client),
+		cqls:        make(map[string]*cql.Client),
 		pageSize:    pageSize,
 		tasks:       tasks.NewRegistry(nil),
 		background:  background,
@@ -121,6 +124,13 @@ func (p *Pool) Ping(ctx context.Context, name string) error {
 	if config.IsStorage(p.connection(name).Kind) {
 		_, err := p.storageFS(ctx, name)
 		return err
+	}
+	if config.IsCQL(p.connection(name).Kind) {
+		c, err := p.cqlClient(ctx, name)
+		if err != nil {
+			return err
+		}
+		return c.Ping(ctx)
 	}
 	if config.IsKV(p.connection(name).Kind) {
 		c, err := p.kvClient(ctx, name)
@@ -185,7 +195,7 @@ func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
 		if connection.ID != name {
 			continue
 		}
-		if config.IsSQL(connection.Kind) || config.IsStorage(connection.Kind) || config.IsKV(connection.Kind) {
+		if config.IsSQL(connection.Kind) || config.IsStorage(connection.Kind) || config.IsKV(connection.Kind) || config.IsCQL(connection.Kind) {
 			return nil, fmt.Errorf("%w: %q is not a MongoDB connection", ErrWrongKind, connection.Name)
 		}
 		client, err := mongo.ConnectVia(ctx, connection.URI, p.dialer(connection))
@@ -239,6 +249,10 @@ func (p *Pool) Close(ctx context.Context) error {
 	for id, c := range p.kvs {
 		_ = c.Close()
 		delete(p.kvs, id)
+	}
+	for id, c := range p.cqls {
+		c.Close()
+		delete(p.cqls, id)
 	}
 	for id, t := range p.tunnels {
 		_ = t.Close()

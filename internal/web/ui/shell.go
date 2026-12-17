@@ -18,7 +18,7 @@ type ShellConn struct {
 	ReadOnly bool
 	// Mongo is true for document databases, Storage for S3 and SFTP; every
 	// other kind is a SQL engine.
-	Mongo, Storage, KV bool
+	Mongo, Storage, KV, CQL bool
 }
 
 // Shell is the state around the content of a connection page: the explorer
@@ -148,6 +148,9 @@ func kindIcon(conn ShellConn) string {
 	if conn.KV {
 		return "key"
 	}
+	if conn.CQL {
+		return "db"
+	}
 	if conn.Mongo {
 		return "doc"
 	}
@@ -163,6 +166,8 @@ func treeTitle(conn ShellConn) string {
 		return "Databases and collections"
 	case conn.KV:
 		return "Keys"
+	case conn.CQL:
+		return "Keyspaces and tables"
 	}
 	return "Tables, views"
 }

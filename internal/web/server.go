@@ -19,6 +19,7 @@ import (
 
 	"github.com/datahelmsman/datahelmsman/internal/auth"
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/cql"
 	"github.com/datahelmsman/datahelmsman/internal/kv"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
@@ -110,6 +111,11 @@ type Backend interface {
 	KVSetTTL(ctx context.Context, conn, name string, ttl time.Duration) error
 	KVDelete(ctx context.Context, conn, name string) error
 	KVDeletePrefix(ctx context.Context, conn, prefix string) (int, error)
+	CQLKeyspaces(ctx context.Context, conn string) ([]string, error)
+	CQLTables(ctx context.Context, conn, keyspace string) ([]cql.Table, error)
+	CQLDescribe(ctx context.Context, conn, keyspace, table string) (cql.Structure, error)
+	CQLRead(ctx context.Context, conn, keyspace, table, cursor string) (cql.Page, error)
+	CQLExec(ctx context.Context, conn, text string, noDelete bool) (cql.Page, error)
 	KVExec(ctx context.Context, conn, line string, noDelete bool) (string, error)
 	StorageList(ctx context.Context, conn, dir string) ([]storage.Entry, error)
 	StorageOpen(ctx context.Context, conn, file string) (io.ReadCloser, int64, error)
@@ -245,6 +251,10 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/key", server.kvKey)
 	route("GET /c/{conn}/kvinfo", server.kvInfoPage)
 	route("GET /c/{conn}/kvtree", server.kvTree)
+	route("GET /c/{conn}/cqltree", server.cqlTree)
+	route("GET /c/{conn}/cqltable", server.cqlTable)
+	route("GET /c/{conn}/cqlconsole", server.cqlConsolePanel)
+	route("POST /c/{conn}/cqlconsole", server.cqlConsole)
 	route("GET /c/{conn}/kvconsole", server.kvConsolePanel)
 	route("POST /c/{conn}/kvconsole", server.kvConsole)
 	route("POST /c/{conn}/key", server.writable(server.kvCreate))

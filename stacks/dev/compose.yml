@@ -199,6 +199,34 @@ services:
     ports:
       - "127.0.0.1:28043:6379"
 
+  # Engines with a dialect of their own.
+  oracle-dev:
+    image: gvenzl/oracle-free:slim-faststart
+    restart: unless-stopped
+    environment: {ORACLE_PASSWORD: datacraft, APP_USER: datacraft, APP_USER_PASSWORD: datacraft}
+    ports:
+      - "127.0.0.1:28061:1521"
+
+  firebird-dev:
+    image: jacobalberty/firebird:v4.0
+    restart: unless-stopped
+    environment: {ISC_PASSWORD: datacraft, FIREBIRD_DATABASE: datacraft.fdb, FIREBIRD_USER: datacraft, FIREBIRD_PASSWORD: datacraft}
+    ports:
+      - "127.0.0.1:28062:3050"
+
+  libsql-dev:
+    image: ghcr.io/tursodatabase/libsql-server:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:28063:8080"
+
+  cassandra-dev:
+    image: cassandra:5
+    restart: unless-stopped
+    environment: {MAX_HEAP_SIZE: 512M, HEAP_NEWSIZE: 128M}
+    ports:
+      - "127.0.0.1:28064:9042"
+
 volumes:
   mssql-dev-data:
   mysql-dev-data:

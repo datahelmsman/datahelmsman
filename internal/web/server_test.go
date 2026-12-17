@@ -17,6 +17,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/cql"
 	"github.com/datahelmsman/datahelmsman/internal/kv"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
@@ -66,6 +67,8 @@ type fakeBackend struct {
 	kvNodes   []kv.Node
 	kvValue   kv.Value
 	kvOut     string
+	cqlPage   cql.Page
+	cqlTabs   []cql.Table
 	file      service.GridFSFile
 }
 
@@ -795,4 +798,29 @@ func (f fakeBackend) KVDeletePrefix(_ context.Context, conn, prefix string) (int
 func (f fakeBackend) KVExec(_ context.Context, conn, line string, noDelete bool) (string, error) {
 	f.record(fmt.Sprintf("kvexec:%s:%s:%v", conn, line, noDelete))
 	return f.kvOut, f.err
+}
+
+func (f fakeBackend) CQLKeyspaces(_ context.Context, conn string) ([]string, error) {
+	f.record("cqlks:" + conn)
+	return []string{"shop"}, f.err
+}
+
+func (f fakeBackend) CQLTables(_ context.Context, conn, keyspace string) ([]cql.Table, error) {
+	f.record("cqltables:" + conn + ":" + keyspace)
+	return f.cqlTabs, f.err
+}
+
+func (f fakeBackend) CQLDescribe(_ context.Context, conn, keyspace, table string) (cql.Structure, error) {
+	f.record("cqldescribe:" + conn + ":" + keyspace + "." + table)
+	return cql.Structure{Keyspace: keyspace, Table: table, Columns: []cql.Column{{Name: "id", Type: "uuid", Kind: "partition key"}}}, f.err
+}
+
+func (f fakeBackend) CQLRead(_ context.Context, conn, keyspace, table, cursor string) (cql.Page, error) {
+	f.record("cqlread:" + conn + ":" + keyspace + "." + table + ":" + cursor)
+	return f.cqlPage, f.err
+}
+
+func (f fakeBackend) CQLExec(_ context.Context, conn, text string, noDelete bool) (cql.Page, error) {
+	f.record(fmt.Sprintf("cqlexec:%s:%s:%v", conn, text, noDelete))
+	return f.cqlPage, f.err
 }

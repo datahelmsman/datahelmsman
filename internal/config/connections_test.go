@@ -41,6 +41,10 @@ func TestConnectionKinds(t *testing.T) {
 		{Name: "maria", Kind: KindMariaDB, URI: "mariadb://u@h/db"},
 		{Name: "ms", Kind: KindMSSQL, URI: "sqlserver://u:pw@h:1433?database=db"},
 		{Name: "ms2", Kind: KindMSSQL, URI: "mssql://u@h"},
+		{Name: "ora", Kind: KindOracle, URI: "oracle://u:pw@h:1521/SVC"},
+		{Name: "fb", Kind: KindFirebird, URI: "firebird://u:pw@h:3050/db"},
+		{Name: "ls", Kind: KindLibSQL, URI: "libsql://h:8080"},
+		{Name: "cass", Kind: KindCassandra, URI: "cassandra://h:9042"},
 		{Name: "lite", Kind: KindSQLite, URI: "app.db"},
 		{Name: "lite2", Kind: KindSQLite, URI: "team/app.db"},
 	}
@@ -52,7 +56,9 @@ func TestConnectionKinds(t *testing.T) {
 	bad := []Connection{
 		{Name: "x", Kind: KindPostgres, URI: "mongodb://h"},
 		{Name: "x", Kind: KindMongo, URI: "postgres://h"},
-		{Name: "x", Kind: "oracle", URI: "oracle://h"},
+		{Name: "x", Kind: "db2", URI: "db2://h"},
+		{Name: "x", Kind: KindOracle, URI: "postgres://h"},
+		{Name: "x", Kind: KindCassandra, URI: "redis://h"},
 		{Name: "x", Kind: KindMySQL, URI: "postgres://h/db"},
 		{Name: "x", Kind: KindMSSQL, URI: "mysql://h/db"},
 		{Name: "x", Kind: KindSQLite, URI: ""},
