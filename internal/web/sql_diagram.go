@@ -86,14 +86,14 @@ func (s *Server) sqlDiagram(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Query().Get("format") {
 	case "svg":
 		w.Header().Set("Content-Type", "image/svg+xml")
-		w.Header().Set("Content-Disposition", `attachment; filename="`+safeName("datacraft", schema, "diagram")+`.svg"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+safeName("datahelmsman", schema, "diagram")+`.svg"`)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 		_, _ = w.Write([]byte(erd.Layout(tables, relations).SVG(true)))
 		return
 	case "mermaid":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Content-Disposition", `attachment; filename="`+safeName("datacraft", schema, "diagram")+`.mmd"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+safeName("datahelmsman", schema, "diagram")+`.mmd"`)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		_, _ = w.Write([]byte(erd.Mermaid(tables, relations)))
 		return

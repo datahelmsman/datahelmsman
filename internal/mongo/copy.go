@@ -29,7 +29,7 @@ func CopyCollection(ctx context.Context, source, destination *Client, sourceDB, 
 	}
 
 	sourceCollection := source.client.Database(sourceDB).Collection(collection)
-	stagingName := collection + ".datacraft_tmp"
+	stagingName := collection + ".datahelmsman_tmp"
 	destinationCollection := destination.client.Database(destinationDB).Collection(stagingName)
 
 	total, err := sourceCollection.CountDocuments(ctx, bson.D{})
@@ -121,7 +121,7 @@ func CopyDatabase(ctx context.Context, source, destination *Client, sourceDB, de
 		return err
 	}
 	for _, collection := range collections {
-		if strings.HasSuffix(collection, ".datacraft_tmp") {
+		if strings.HasSuffix(collection, ".datahelmsman_tmp") {
 			continue // a staging collection of an interrupted copy
 		}
 		if ctx.Err() != nil {

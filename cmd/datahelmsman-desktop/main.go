@@ -1,4 +1,4 @@
-// Command datacraft-desktop shows DataCraft in a native window (Wails). It is
+// Command datahelmsman-desktop shows DataHelmsman in a native window (Wails). It is
 // the single-user desktop edition: no listener, no sign-in page. The web
 // handler is the same one the server uses.
 package main
@@ -23,7 +23,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("datacraft-desktop failed", "error", err)
+		slog.Error("datahelmsman-desktop failed", "error", err)
 		os.Exit(1)
 	}
 }
@@ -76,7 +76,7 @@ func run() error {
 	state := loadWindowState(cfg.Dir)
 	script := testScript() // empty unless built with -tags testhook
 	return wails.Run(&options.App{
-		Title:            "DataCraft",
+		Title:            "DataHelmsman",
 		Width:            state.Width,
 		Height:           state.Height,
 		MinWidth:         800,
@@ -84,7 +84,7 @@ func run() error {
 		BackgroundColour: &options.RGBA{R: 36, G: 39, B: 58, A: 255}, // Macchiato base, no white flash
 		AssetServer:      &assetserver.Options{Handler: downloads(func() context.Context { return window }, followRedirects(handler))},
 		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "io.github.datahelmsman",
+			UniqueId: "io.github.datahelmsman.desktop",
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
 				if window != nil {
 					runtime.WindowUnminimise(window)

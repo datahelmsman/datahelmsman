@@ -113,7 +113,7 @@ func (d *DB) Dump(ctx context.Context, w io.Writer, request DumpRequest) error {
 	}
 
 	out := &dumpWriter{w: w}
-	out.line("-- DataCraft SQL dump")
+	out.line("-- DataHelmsman SQL dump")
 	if request.Name != "" {
 		out.line("-- Source: " + strings.NewReplacer("\n", " ", "\r", " ").Replace(request.Name))
 	}

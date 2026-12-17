@@ -1,4 +1,4 @@
-// Command datacraft serves a web admin UI for MongoDB servers.
+// Command datahelmsman serves a web admin UI for MongoDB servers.
 package main
 
 import (
@@ -16,17 +16,22 @@ import (
 
 	"github.com/datahelmsman/datahelmsman/internal/bootstrap"
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/version"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("datacraft failed", "error", err)
+		slog.Error("datahelmsman failed", "error", err)
 		os.Exit(1)
 	}
 }
 
 func run() error {
+	if len(os.Args) > 1 && (os.Args[1] == "-version" || os.Args[1] == "--version" || os.Args[1] == "version") {
+		fmt.Println(version.String())
+		return nil
+	}
 	desktop := len(os.Args) > 1 && os.Args[1] == "desktop"
 	cfg, err := config.FromEnv()
 	if err != nil {

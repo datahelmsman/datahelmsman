@@ -246,7 +246,7 @@ func TestSaveExportToStorage(t *testing.T) {
 	})
 	expectStatus(t, response, http.StatusOK)
 	joined := strings.Join(writes, "\n")
-	if !strings.Contains(joined, "storput:files:out:datacraft-lite-main-users-") || !strings.Contains(joined, ".csv:id\n1\n") {
+	if !strings.Contains(joined, "storput:files:out:datahelmsman-lite-main-users-") || !strings.Contains(joined, ".csv:id\n1\n") {
 		t.Errorf("export not written to the storage: %v", writes)
 	}
 

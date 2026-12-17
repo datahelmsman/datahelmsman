@@ -14,7 +14,7 @@ import (
 
 // Redis and Valkey speak the same protocol; both run the same checks.
 func TestKeyValueServers(t *testing.T) {
-	for _, target := range []struct{ name, env string }{{"redis", "DATACRAFT_TEST_REDIS_URI"}, {"valkey", "DATACRAFT_TEST_VALKEY_URI"}} {
+	for _, target := range []struct{ name, env string }{{"redis", "DATAHELMSMAN_TEST_REDIS_URI"}, {"valkey", "DATAHELMSMAN_TEST_VALKEY_URI"}} {
 		t.Run(target.name, func(t *testing.T) {
 			uri := os.Getenv(target.env)
 			if uri == "" {
@@ -32,7 +32,7 @@ func TestKeyValueServers(t *testing.T) {
 			if err := pool.Ping(ctx, id); err != nil {
 				t.Fatal(err)
 			}
-			const prefix = "datacraft-test:"
+			const prefix = "datahelmsman-test:"
 			if _, err := pool.KVDeletePrefix(ctx, id, prefix); err != nil {
 				t.Fatal(err)
 			}

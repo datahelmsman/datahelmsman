@@ -48,7 +48,7 @@ func findBrowser() (string, bool) {
 
 // openWindow shows url as an app window and returns a channel that closes
 // when the window is closed. Without an app-capable browser it opens the
-// default browser and the channel never closes (the user ends DataCraft with
+// default browser and the channel never closes (the user ends DataHelmsman with
 // Ctrl+C).
 func openWindow(ctx context.Context, url, profileDir string) (<-chan struct{}, error) {
 	closed := make(chan struct{})

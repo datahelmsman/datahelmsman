@@ -16,7 +16,7 @@ import (
 )
 
 // ErrBlocked reports an address that is not allowed.
-var ErrBlocked = errors.New("address is in a private or local network, which this server does not connect to (set DATACRAFT_ALLOW_PRIVATE=1 to allow it)")
+var ErrBlocked = errors.New("address is in a private or local network, which this server does not connect to (set DATAHELMSMAN_ALLOW_PRIVATE=1 to allow it)")
 
 var carrierGrade = netip.MustParsePrefix("100.64.0.0/10")
 

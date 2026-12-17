@@ -9,9 +9,9 @@ import (
 )
 
 func TestClickHouse(t *testing.T) {
-	uri := os.Getenv("DATACRAFT_TEST_CLICKHOUSE_URI")
+	uri := os.Getenv("DATAHELMSMAN_TEST_CLICKHOUSE_URI")
 	if uri == "" {
-		t.Skip("DATACRAFT_TEST_CLICKHOUSE_URI is not set")
+		t.Skip("DATAHELMSMAN_TEST_CLICKHOUSE_URI is not set")
 	}
 	ctx := context.Background()
 	db, err := Open(ctx, "clickhouse", uri, Options{})

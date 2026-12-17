@@ -94,11 +94,11 @@ jobs:
 
       - name: The web server stays free of the desktop toolkit
         run: |
-          CGO_ENABLED=0 go build ./cmd/datacraft
-          ! go list -deps ./cmd/datacraft | grep -E 'wailsapp|webkit'
+          CGO_ENABLED=0 go build ./cmd/datahelmsman
+          ! go list -deps ./cmd/datahelmsman | grep -E 'wailsapp|webkit'
 
       - name: Build the Linux desktop window
-        run: go build -tags desktop,production,webkit2_41 -o /dev/null ./cmd/datacraft-desktop
+        run: go build -tags desktop,production,webkit2_41 -o /dev/null ./cmd/datahelmsman-desktop
 
       - name: Cross-build the Windows desktop window (no cgo)
-        run: GOOS=windows CGO_ENABLED=0 go build -tags desktop,production -o /dev/null ./cmd/datacraft-desktop
+        run: GOOS=windows CGO_ENABLED=0 go build -tags desktop,production -o /dev/null ./cmd/datahelmsman-desktop

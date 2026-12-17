@@ -21,7 +21,7 @@ func TestDumpDownloadHeadersAndRequests(t *testing.T) {
 		t.Fatalf("body = %q", body)
 	}
 	disposition := response.Header.Get("Content-Disposition")
-	if !strings.HasPrefix(disposition, `attachment; filename="datacraft-lite-main.users-data-`) || !strings.HasSuffix(disposition, `.sql"`) {
+	if !strings.HasPrefix(disposition, `attachment; filename="datahelmsman-lite-main.users-data-`) || !strings.HasSuffix(disposition, `.sql"`) {
 		t.Errorf("disposition = %q", disposition)
 	}
 	if response.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(response.Header.Get("Content-Type"), "application/sql") || response.Header.Get("Cache-Control") != "no-store" {

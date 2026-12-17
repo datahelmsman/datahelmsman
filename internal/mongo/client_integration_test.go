@@ -22,9 +22,9 @@ import (
 const integrationTimeout = 15 * time.Second
 
 func TestClientAgainstDevelopmentMongoDB(t *testing.T) {
-	uri := os.Getenv("DATACRAFT_TEST_URI")
+	uri := os.Getenv("DATAHELMSMAN_TEST_URI")
 	if uri == "" {
-		t.Skip("DATACRAFT_TEST_URI is not set")
+		t.Skip("DATAHELMSMAN_TEST_URI is not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout)
@@ -126,9 +126,9 @@ func TestClientAgainstDevelopmentMongoDB(t *testing.T) {
 }
 
 func TestConnectHonorsCancelledContext(t *testing.T) {
-	uri := os.Getenv("DATACRAFT_TEST_URI")
+	uri := os.Getenv("DATAHELMSMAN_TEST_URI")
 	if uri == "" {
-		t.Skip("DATACRAFT_TEST_URI is not set")
+		t.Skip("DATAHELMSMAN_TEST_URI is not set")
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -146,9 +146,9 @@ func TestConnectHonorsCancelledContext(t *testing.T) {
 }
 
 func TestClientPagingAndCountsAgainstDevelopmentMongoDB(t *testing.T) {
-	uri := os.Getenv("DATACRAFT_TEST_URI")
+	uri := os.Getenv("DATAHELMSMAN_TEST_URI")
 	if uri == "" {
-		t.Skip("DATACRAFT_TEST_URI is not set")
+		t.Skip("DATAHELMSMAN_TEST_URI is not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout)
@@ -263,9 +263,9 @@ func TestClientPagingAndCountsAgainstDevelopmentMongoDB(t *testing.T) {
 }
 
 func TestClientWritesIndexesAndExplainAgainstDevelopmentMongoDB(t *testing.T) {
-	uri := os.Getenv("DATACRAFT_TEST_URI")
+	uri := os.Getenv("DATAHELMSMAN_TEST_URI")
 	if uri == "" {
-		t.Skip("DATACRAFT_TEST_URI is not set")
+		t.Skip("DATAHELMSMAN_TEST_URI is not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout)
@@ -384,10 +384,10 @@ func mustValue(t *testing.T, value string) bson.RawValue {
 }
 
 func TestCopyCollectionAndDatabaseWithPrefix(t *testing.T) {
-	sourceURI := os.Getenv("DATACRAFT_TEST_URI")
-	destinationURI := os.Getenv("DATACRAFT_TEST_URI2")
+	sourceURI := os.Getenv("DATAHELMSMAN_TEST_URI")
+	destinationURI := os.Getenv("DATAHELMSMAN_TEST_URI2")
 	if sourceURI == "" || destinationURI == "" {
-		t.Skip("DATACRAFT_TEST_URI or DATACRAFT_TEST_URI2 is not set")
+		t.Skip("DATAHELMSMAN_TEST_URI or DATAHELMSMAN_TEST_URI2 is not set")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -477,9 +477,9 @@ func TestCopyCollectionAndDatabaseWithPrefix(t *testing.T) {
 }
 
 func TestServerStatus(t *testing.T) {
-	uri := os.Getenv("DATACRAFT_TEST_URI")
+	uri := os.Getenv("DATAHELMSMAN_TEST_URI")
 	if uri == "" {
-		t.Skip("DATACRAFT_TEST_URI is not set")
+		t.Skip("DATAHELMSMAN_TEST_URI is not set")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTimeout)
 	defer cancel()
@@ -503,10 +503,10 @@ func destinationCollection(client *driver.Client, database string) *driver.Colle
 
 // A copy that fails part-way must leave the destination as it was.
 func TestCopyCollectionKeepsDestinationOnFailure(t *testing.T) {
-	sourceURI := os.Getenv("DATACRAFT_TEST_URI")
-	destinationURI := os.Getenv("DATACRAFT_TEST_URI2")
+	sourceURI := os.Getenv("DATAHELMSMAN_TEST_URI")
+	destinationURI := os.Getenv("DATAHELMSMAN_TEST_URI2")
 	if sourceURI == "" || destinationURI == "" {
-		t.Skip("DATACRAFT_TEST_URI or DATACRAFT_TEST_URI2 is not set")
+		t.Skip("DATAHELMSMAN_TEST_URI or DATAHELMSMAN_TEST_URI2 is not set")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -561,7 +561,7 @@ func TestCopyCollectionKeepsDestinationOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if name == "items.datacraft_tmp" {
+		if name == "items.datahelmsman_tmp" {
 			t.Error("staging collection left behind")
 		}
 	}

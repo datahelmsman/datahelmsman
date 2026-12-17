@@ -2,7 +2,7 @@
 # used through the existing PostgreSQL / MySQL / MongoDB connection kinds.
 # `task compat:up`, then `task test:compat`. Not part of the dev stack: the
 # images are large.
-name: datacraft-compat
+name: datahelmsman-compat
 
 services:
   cockroach:
@@ -12,7 +12,7 @@ services:
 
   timescale:
     image: timescale/timescaledb:latest-pg17
-    environment: {POSTGRES_USER: datacraft, POSTGRES_PASSWORD: datacraft, POSTGRES_DB: datacraft_dev}
+    environment: {POSTGRES_USER: datahelmsman, POSTGRES_PASSWORD: datahelmsman, POSTGRES_DB: datahelmsman_dev}
     ports: ["127.0.0.1:28051:5432"]
 
   questdb:
@@ -35,10 +35,10 @@ services:
 
   percona:
     image: percona/percona-server:8.0
-    environment: {MYSQL_ROOT_PASSWORD: datacraft, MYSQL_DATABASE: datacraft_dev}
+    environment: {MYSQL_ROOT_PASSWORD: datahelmsman, MYSQL_DATABASE: datahelmsman_dev}
     ports: ["127.0.0.1:28055:3306"]
 
   ferretdb:
     image: ghcr.io/ferretdb/ferretdb-eval:2
-    environment: {POSTGRES_USER: datacraft, POSTGRES_PASSWORD: datacraft}
+    environment: {POSTGRES_USER: datahelmsman, POSTGRES_PASSWORD: datahelmsman}
     ports: ["127.0.0.1:28056:27017"]

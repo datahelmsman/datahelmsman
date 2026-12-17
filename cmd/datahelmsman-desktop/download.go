@@ -50,7 +50,7 @@ func (d *diverter) WriteHeader(status int) {
 	if status == http.StatusOK && strings.HasPrefix(strings.ToLower(disposition), "attachment") {
 		_, params, _ := mime.ParseMediaType(disposition)
 		d.filename = safeFilename(params["filename"])
-		file, err := os.CreateTemp("", "datacraft-download-*")
+		file, err := os.CreateTemp("", "datahelmsman-download-*")
 		if err != nil {
 			d.failed = err
 			return

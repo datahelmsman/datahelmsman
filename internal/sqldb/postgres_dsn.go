@@ -31,7 +31,7 @@ func pgxParse(uri string, readOnly bool) (string, error) {
 		query.Set("connect_timeout", "10")
 	}
 	if query.Get("application_name") == "" {
-		query.Set("application_name", "datacraft")
+		query.Set("application_name", "datahelmsman")
 	}
 	if readOnly {
 		query.Set("default_transaction_read_only", "on")

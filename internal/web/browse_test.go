@@ -87,7 +87,7 @@ func TestCollectionViewRendersRowsSortAndPaging(t *testing.T) {
 		t.Fatalf("request = %+v, want %+v", seen, want)
 	}
 	for _, want := range []string{
-		`<title>things · DataCraft</title>`,
+		`<title>things · DataHelmsman</title>`,
 		`<h1 id="pageTitle">Viewing Collection: things</h1>`,
 		`id="doc-4"`, `id="doc-3"`,
 		`data-column="testItem"`, `data-direction="-1"`,

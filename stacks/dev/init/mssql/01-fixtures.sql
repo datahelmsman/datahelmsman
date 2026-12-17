@@ -1,15 +1,15 @@
 -- Fixture data for development and integration tests (SQL Server).
 -- Safe to run again: it rebuilds the fixture objects.
-IF DB_ID('datacraft_dev') IS NULL CREATE DATABASE datacraft_dev;
+IF DB_ID('datahelmsman_dev') IS NULL CREATE DATABASE datahelmsman_dev;
 GO
-IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'datacraft')
-    CREATE LOGIN datacraft WITH PASSWORD = 'DataCraft#Dev1', CHECK_POLICY = OFF;
-ALTER SERVER ROLE dbcreator ADD MEMBER datacraft;
+IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'datahelmsman')
+    CREATE LOGIN datahelmsman WITH PASSWORD = 'DataHelmsman#Dev1', CHECK_POLICY = OFF;
+ALTER SERVER ROLE dbcreator ADD MEMBER datahelmsman;
 GO
-USE datacraft_dev;
+USE datahelmsman_dev;
 GO
-IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = 'datacraft') CREATE USER datacraft FOR LOGIN datacraft;
-ALTER ROLE db_owner ADD MEMBER datacraft;
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = 'datahelmsman') CREATE USER datahelmsman FOR LOGIN datahelmsman;
+ALTER ROLE db_owner ADD MEMBER datahelmsman;
 IF SCHEMA_ID('shop') IS NULL EXEC('CREATE SCHEMA shop');
 GO
 DROP VIEW IF EXISTS shop.customer_totals;

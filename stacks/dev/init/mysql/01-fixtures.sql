@@ -1,9 +1,9 @@
 -- Fixture data for development and integration tests (MySQL and MariaDB).
 -- The application user needs rights on every database it should manage.
 CREATE DATABASE shop;
-GRANT ALL PRIVILEGES ON shop.* TO 'datacraft'@'%';
-GRANT ALL PRIVILEGES ON `datacraft\_%`.* TO 'datacraft'@'%';
-GRANT CREATE, DROP ON *.* TO 'datacraft'@'%';
+GRANT ALL PRIVILEGES ON shop.* TO 'datahelmsman'@'%';
+GRANT ALL PRIVILEGES ON `datahelmsman\_%`.* TO 'datahelmsman'@'%';
+GRANT CREATE, DROP ON *.* TO 'datahelmsman'@'%';
 
 USE shop;
 CREATE TABLE customers (

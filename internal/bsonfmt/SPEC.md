@@ -3,7 +3,7 @@ id: bson-presentation
 type: module-design
 status: draft
 title: BSON Presentation Model
-parent: datacraft-architecture
+parent: datahelmsman-architecture
 tags: [bson, presentation, performance]
 ---
 

@@ -58,7 +58,7 @@ func (s *Server) workspace(w http.ResponseWriter, r *http.Request, status int, t
 		shell := s.shellFor(r, conn)
 		ctx.Status = shell.Status
 		// The title and the status bar follow the swap.
-		render(w, status, elem.Title(nil, elem.Text(title+" · DataCraft")).Render()+ui.ContextRoot(ctx, content).Render()+ui.StatusInfo(shell.Status, true).Render())
+		render(w, status, elem.Title(nil, elem.Text(title+" · DataHelmsman")).Render()+ui.ContextRoot(ctx, content).Render()+ui.StatusInfo(shell.Status, true).Render())
 		return
 	}
 	shell := s.shellFor(r, conn)

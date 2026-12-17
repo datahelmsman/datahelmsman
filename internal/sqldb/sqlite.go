@@ -16,7 +16,7 @@ import (
 )
 
 // ErrSQLiteDisabled reports that no SQLite directory is configured.
-var ErrSQLiteDisabled = errors.New("SQLite is not enabled (DATACRAFT_SQLITE_DIR is not set)")
+var ErrSQLiteDisabled = errors.New("SQLite is not enabled (DATAHELMSMAN_SQLITE_DIR is not set)")
 
 // ErrPathEscapes reports a file name that leaves the SQLite directory.
 var ErrPathEscapes = errors.New("file is outside the SQLite directory")

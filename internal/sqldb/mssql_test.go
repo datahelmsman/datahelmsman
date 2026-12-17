@@ -16,7 +16,7 @@ func TestMSSQLRejectsUnsafeURIs(t *testing.T) {
 		}
 	}
 	dsn, err := mssqlParse("mssql://u:p%23w@h:1444/SQLEXPRESS?database=d&encrypt=disable&TrustServerCertificate=true")
-	if err != nil || !strings.HasPrefix(dsn, "sqlserver://u:p%23w@h:1444/SQLEXPRESS?") || !strings.Contains(dsn, "app+name=datacraft") {
+	if err != nil || !strings.HasPrefix(dsn, "sqlserver://u:p%23w@h:1444/SQLEXPRESS?") || !strings.Contains(dsn, "app+name=datahelmsman") {
 		t.Fatalf("dsn: %q %v", dsn, err)
 	}
 }

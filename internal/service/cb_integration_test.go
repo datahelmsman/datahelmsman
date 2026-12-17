@@ -11,9 +11,9 @@ import (
 )
 
 func TestCouchbase(t *testing.T) {
-	uri := os.Getenv("DATACRAFT_TEST_COUCHBASE_URI")
+	uri := os.Getenv("DATAHELMSMAN_TEST_COUCHBASE_URI")
 	if uri == "" {
-		t.Skip("DATACRAFT_TEST_COUCHBASE_URI is not set")
+		t.Skip("DATAHELMSMAN_TEST_COUCHBASE_URI is not set")
 	}
 	pool, _, _ := managed(t)
 	ctx := t.Context()

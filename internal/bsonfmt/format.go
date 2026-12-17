@@ -69,7 +69,7 @@ func FormatPreview(document bson.Raw) (string, error) {
 		preview = append(preview, bson.E{Key: element.Key(), Value: decoded})
 	}
 	preview = append(preview, bson.E{
-		Key: "$datacraftPreview",
+		Key: "$datahelmsmanPreview",
 		Value: fmt.Sprintf(
 			"large document: %d raw bytes; showing at most %d fields and %d raw bytes per value",
 			len(document),

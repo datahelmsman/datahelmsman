@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataHelmsman (alpha) – one admin UI for MongoDB, SQL and more</title>
+<meta name="description" content="DataHelmsman is a web admin UI for MongoDB, SQL, Redis, Cassandra, Couchbase, S3 and SFTP in a single Go binary. Alpha.">
+<link rel="icon" href="favicon.png">
+<style>
+  :root { --bg:#f4f5fa; --fg:#262a3b; --muted:#5b6078; --accent:#2563eb; --card:#fff; --line:#dfe2ee; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14161f; --fg:#e6e8f2; --muted:#9aa0b8; --accent:#6ea0ff; --card:#1c1f2b; --line:#2b2f40; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.6 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  header { text-align:center; padding: 2.5rem 0 1rem; }
+  header img { width: 96px; height: 96px; border-radius: 20px; }
+  h1 { margin: .5rem 0 0; font-size: 2.4rem; }
+  .badge { display:inline-block; margin-left:.5rem; padding:.1rem .6rem; border-radius:99px; background:#f59e0b; color:#1c1300; font-size:.8rem; font-weight:700; vertical-align:middle; }
+  .lead { color:var(--muted); font-size:1.15rem; max-width: 42rem; margin: .75rem auto 1.5rem; }
+  .cta a { display:inline-block; margin:.25rem; padding:.6rem 1.2rem; border-radius:8px; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; }
+  .cta a.alt { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  h2 { margin-top: 3rem; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap:1rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:1rem 1.2rem; }
+  .card h3 { margin:.1rem 0 .3rem; font-size:1.05rem; }
+  figure { margin: 1.5rem 0; }
+  figure img { width:100%; height:auto; border:1px solid var(--line); border-radius:10px; }
+  figcaption { color:var(--muted); font-size:.9rem; margin-top:.4rem; }
+  pre { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:1rem; overflow:auto; }
+  code { font-family: ui-monospace, monospace; }
+  footer { color:var(--muted); text-align:center; font-size:.9rem; margin-top:3rem; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="logo.png" alt="DataHelmsman logo">
+  <h1>DataHelmsman <span class="badge">alpha</span></h1>
+  <p class="lead">One web admin UI for MongoDB, SQL databases, Redis, Cassandra, Couchbase, S3 and SFTP. A single Go binary, no cgo, no build step for the front end.</p>
+  <p class="cta">
+    <a href="https://github.com/datahelmsman/datahelmsman/releases">Download</a>
+    <a class="alt" href="https://github.com/datahelmsman/datahelmsman">Source on GitHub</a>
+  </p>
+</header>
+
+<p><strong>Alpha software.</strong> It works and is tested against real servers, but interfaces, settings and the stored data format may still change. Do not point it at production data without a backup and a read-only database account.</p>
+
+<h2>Screenshots</h2>
+<figure><img src="connections.png" alt="Connection list with MongoDB, PostgreSQL and Redis" loading="lazy"><figcaption>Connections of every kind in one place, per user or shared.</figcaption></figure>
+<figure><img src="sql-table.png" alt="Table view of a PostgreSQL table" loading="lazy"><figcaption>Table view: filter, sort, edit rows, structure, DDL, dump, export, import.</figcaption></figure>
+<figure><img src="documents.png" alt="Document view of a MongoDB collection" loading="lazy"><figcaption>Document view for MongoDB with byte-exact editing, export and a pipeline designer.</figcaption></figure>
+
+<h2>What it does</h2>
+<div class="grid">
+  <div class="card"><h3>MongoDB</h3>Browse, query, edit and export documents; indexes, GridFS, copy collections and databases, aggregation pipeline designer.</div>
+  <div class="card"><h3>SQL</h3>PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse, Oracle, Firebird, Exasol, libSQL, QuestDB, H2 and SQLite: SQL console, structure editor, diagrams, schema compare.</div>
+  <div class="card"><h3>Key-value, CQL, Couchbase</h3>Redis and Valkey key view, Cassandra and ScyllaDB, Couchbase – each with its own view.</div>
+  <div class="card"><h3>Files</h3>S3-compatible storage and SFTP browsers; import and export can read straight from them.</div>
+  <div class="card"><h3>Accounts</h3>Users, roles, passkeys, per-user or shared connections, encrypted secrets, SSH tunnels.</div>
+  <div class="card"><h3>Safe by default</h3>Read-only and no-delete modes, CSP and hardened headers, private-network guard on multi-user servers.</div>
+</div>
+
+<h2>Try it</h2>
+<pre><code>docker run -p 8081:8081 -e DATAHELMSMAN_ALLOW_REGISTRATION=1 \
+  ghcr.io/datahelmsman/datahelmsman:latest</code></pre>
+<p>Or download a binary for Linux, macOS or Windows from the <a href="https://github.com/datahelmsman/datahelmsman/releases">releases page</a>, or build it yourself with <code>go build ./cmd/datahelmsman</code>. A Windows and Linux desktop window is available as well. See the <a href="https://github.com/datahelmsman/datahelmsman#readme">README</a> for all settings.</p>
+
+<footer>DataHelmsman is alpha software, provided as is. <a href="https://github.com/datahelmsman/datahelmsman">github.com/datahelmsman/datahelmsman</a></footer>
+</main>
+</body>
+</html>

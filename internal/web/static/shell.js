@@ -4,9 +4,9 @@
 // own links).
 (function () {
   'use strict';
-  var EXPLORER = 'datacraft.explorer';
-  var PANEL = 'datacraft.panel';
-  var PANEL_HEIGHT = 'datacraft.panel.height';
+  var EXPLORER = 'datahelmsman.explorer';
+  var PANEL = 'datahelmsman.panel';
+  var PANEL_HEIGHT = 'datahelmsman.panel.height';
 
   function shell() { return document.querySelector('.ide-shell'); }
   function narrow() { return window.matchMedia && window.matchMedia('(max-width: 900px)').matches; }
@@ -135,7 +135,7 @@
   // --- the explorer -------------------------------------------------------
   // Top: connections. Bottom: the tree of the selected one, which is also the
   // one of the page being shown.
-  var EX_HEIGHT = 'datacraft.explorer.height';
+  var EX_HEIGHT = 'datahelmsman.explorer.height';
 
   function loadTree(link) {
     var body = document.getElementById('explorer-tree');

@@ -1,4 +1,4 @@
-name: datacraft
+name: datahelmsman
 
 services:
   mongo-dev:
@@ -77,16 +77,16 @@ services:
     image: postgres:17
     restart: unless-stopped
     environment:
-      POSTGRES_USER: datacraft
-      POSTGRES_PASSWORD: datacraft
-      POSTGRES_DB: datacraft_dev
+      POSTGRES_USER: datahelmsman
+      POSTGRES_PASSWORD: datahelmsman
+      POSTGRES_DB: datahelmsman_dev
     ports:
       - "127.0.0.1:28030:5432"
     volumes:
       - postgres-dev-data:/var/lib/postgresql/data
       - ./init/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U datacraft -d datacraft_dev"]
+      test: ["CMD-SHELL", "pg_isready -U datahelmsman -d datahelmsman_dev"]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -96,17 +96,17 @@ services:
     image: mysql:8.4
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: datacraft
-      MYSQL_DATABASE: datacraft_dev
-      MYSQL_USER: datacraft
-      MYSQL_PASSWORD: datacraft
+      MYSQL_ROOT_PASSWORD: datahelmsman
+      MYSQL_DATABASE: datahelmsman_dev
+      MYSQL_USER: datahelmsman
+      MYSQL_PASSWORD: datahelmsman
     ports:
       - "127.0.0.1:28031:3306"
     volumes:
       - mysql-dev-data:/var/lib/mysql
       - ./init/mysql:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -pdatacraft --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -pdatahelmsman --silent"]
       interval: 3s
       timeout: 5s
       retries: 40
@@ -116,10 +116,10 @@ services:
     image: mariadb:11
     restart: unless-stopped
     environment:
-      MARIADB_ROOT_PASSWORD: datacraft
-      MARIADB_DATABASE: datacraft_dev
-      MARIADB_USER: datacraft
-      MARIADB_PASSWORD: datacraft
+      MARIADB_ROOT_PASSWORD: datahelmsman
+      MARIADB_DATABASE: datahelmsman_dev
+      MARIADB_USER: datahelmsman
+      MARIADB_PASSWORD: datahelmsman
     ports:
       - "127.0.0.1:28032:3306"
     volumes:
@@ -137,7 +137,7 @@ services:
     restart: unless-stopped
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "DataCraft#Sa1"
+      MSSQL_SA_PASSWORD: "DataHelmsman#Sa1"
     ports:
       - "127.0.0.1:28033:1433"
     volumes:
@@ -157,14 +157,14 @@ services:
       mssql-dev:
         condition: service_healthy
     restart: "no"
-    entrypoint: ["/opt/mssql-tools18/bin/sqlcmd", "-C", "-b", "-f", "65001", "-S", "mssql-dev", "-U", "sa", "-P", "DataCraft#Sa1", "-i", "/init/01-fixtures.sql"]
+    entrypoint: ["/opt/mssql-tools18/bin/sqlcmd", "-C", "-b", "-f", "65001", "-S", "mssql-dev", "-U", "sa", "-P", "DataHelmsman#Sa1", "-i", "/init/01-fixtures.sql"]
     volumes:
       - ./init/mssql:/init:ro
 
   sftp-dev:
     image: atmoz/sftp:alpine
     restart: unless-stopped
-    command: datacraft:datacraft:::upload
+    command: datahelmsman:datahelmsman:::upload
     ports:
       - "127.0.0.1:28040:22"
 
@@ -180,7 +180,7 @@ services:
   clickhouse-dev:
     image: clickhouse/clickhouse-server:latest
     restart: unless-stopped
-    environment: {CLICKHOUSE_USER: datacraft, CLICKHOUSE_PASSWORD: datacraft, CLICKHOUSE_DB: demo}
+    environment: {CLICKHOUSE_USER: datahelmsman, CLICKHOUSE_PASSWORD: datahelmsman, CLICKHOUSE_DB: demo}
     ports:
       - "127.0.0.1:28060:9000"
 
@@ -188,14 +188,14 @@ services:
   redis-dev:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--requirepass", "datacraft"]
+    command: ["redis-server", "--requirepass", "datahelmsman"]
     ports:
       - "127.0.0.1:28042:6379"
 
   valkey-dev:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
-    command: ["valkey-server", "--requirepass", "datacraft"]
+    command: ["valkey-server", "--requirepass", "datahelmsman"]
     ports:
       - "127.0.0.1:28043:6379"
 
@@ -203,14 +203,14 @@ services:
   oracle-dev:
     image: gvenzl/oracle-free:slim-faststart
     restart: unless-stopped
-    environment: {ORACLE_PASSWORD: datacraft, APP_USER: datacraft, APP_USER_PASSWORD: datacraft}
+    environment: {ORACLE_PASSWORD: datahelmsman, APP_USER: datahelmsman, APP_USER_PASSWORD: datahelmsman}
     ports:
       - "127.0.0.1:28061:1521"
 
   firebird-dev:
     image: jacobalberty/firebird:v4.0
     restart: unless-stopped
-    environment: {ISC_PASSWORD: datacraft, FIREBIRD_DATABASE: datacraft.fdb, FIREBIRD_USER: datacraft, FIREBIRD_PASSWORD: datacraft}
+    environment: {ISC_PASSWORD: datahelmsman, FIREBIRD_DATABASE: datahelmsman.fdb, FIREBIRD_USER: datahelmsman, FIREBIRD_PASSWORD: datahelmsman}
     ports:
       - "127.0.0.1:28062:3050"
 

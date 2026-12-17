@@ -71,7 +71,7 @@ func TestSFTPBrowsesAndChangesFiles(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(base, "docs", "new.txt")); string(got) != "again" {
 		t.Fatalf("replaced file = %q", got)
 	}
-	leftovers, _ := filepath.Glob(filepath.Join(base, "docs", "*.datacraft-part"))
+	leftovers, _ := filepath.Glob(filepath.Join(base, "docs", "*.datahelmsman-part"))
 	if len(leftovers) != 0 {
 		t.Fatalf("temporary upload file left behind: %v", leftovers)
 	}

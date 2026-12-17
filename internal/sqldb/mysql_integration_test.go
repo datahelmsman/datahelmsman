@@ -13,8 +13,8 @@ import (
 // mysqlTargets are the servers under test; the fixtures come from
 // stacks/dev/init/mysql. A server is skipped when its URI is not set.
 var mysqlTargets = []struct{ kind, env string }{
-	{"mysql", "DATACRAFT_TEST_MYSQL_URI"},
-	{"mariadb", "DATACRAFT_TEST_MARIADB_URI"},
+	{"mysql", "DATAHELMSMAN_TEST_MYSQL_URI"},
+	{"mariadb", "DATAHELMSMAN_TEST_MARIADB_URI"},
 }
 
 // eachMySQL runs fn once per configured server.
@@ -30,7 +30,7 @@ func eachMySQL(t *testing.T, fn func(t *testing.T, kind, uri string)) {
 		t.Run(target.kind, func(t *testing.T) { fn(t, target.kind, uri) })
 	}
 	if !ran {
-		t.Skip("DATACRAFT_TEST_MYSQL_URI / DATACRAFT_TEST_MARIADB_URI are not set")
+		t.Skip("DATAHELMSMAN_TEST_MYSQL_URI / DATAHELMSMAN_TEST_MARIADB_URI are not set")
 	}
 }
 
@@ -52,7 +52,7 @@ func TestMySQLExplorer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !contains(schemas, "shop") || !contains(schemas, "datacraft_dev") || contains(schemas, "mysql") || contains(schemas, "information_schema") || contains(schemas, "sys") {
+		if !contains(schemas, "shop") || !contains(schemas, "datahelmsman_dev") || contains(schemas, "mysql") || contains(schemas, "information_schema") || contains(schemas, "sys") {
 			t.Fatalf("schemas: %v", schemas)
 		}
 		tables, err := db.Tables(ctx, "shop")
@@ -256,11 +256,11 @@ func TestMySQLCompositeKeyAndNoKey(t *testing.T) {
 			t.Fatalf("fk violation: %v", err)
 		}
 		// A table whose columns all have defaults takes an empty insert.
-		if _, err := db.sql.Exec("CREATE TABLE datacraft_dev.empty_probe (id INT AUTO_INCREMENT PRIMARY KEY, at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"); err != nil {
+		if _, err := db.sql.Exec("CREATE TABLE datahelmsman_dev.empty_probe (id INT AUTO_INCREMENT PRIMARY KEY, at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _, _ = db.sql.Exec("DROP TABLE IF EXISTS datacraft_dev.empty_probe") })
-		if err := db.Insert(ctx, "datacraft_dev", "empty_probe", map[string]FieldValue{"id": {Default: true}}); err != nil {
+		t.Cleanup(func() { _, _ = db.sql.Exec("DROP TABLE IF EXISTS datahelmsman_dev.empty_probe") })
+		if err := db.Insert(ctx, "datahelmsman_dev", "empty_probe", map[string]FieldValue{"id": {Default: true}}); err != nil {
 			t.Fatalf("empty insert: %v", err)
 		}
 	})
@@ -270,19 +270,19 @@ func TestMySQLBigintKeysAreExact(t *testing.T) {
 	eachMySQL(t, func(t *testing.T, kind, uri string) {
 		db := openMy(t, kind, uri, false)
 		ctx := context.Background()
-		if _, err := db.sql.Exec("CREATE TABLE datacraft_dev.big_probe (id BIGINT PRIMARY KEY, label VARCHAR(10))"); err != nil {
+		if _, err := db.sql.Exec("CREATE TABLE datahelmsman_dev.big_probe (id BIGINT PRIMARY KEY, label VARCHAR(10))"); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _, _ = db.sql.Exec("DROP TABLE IF EXISTS datacraft_dev.big_probe") })
+		t.Cleanup(func() { _, _ = db.sql.Exec("DROP TABLE IF EXISTS datahelmsman_dev.big_probe") })
 		// Both ids map to the same double, so a float comparison would hit both.
-		if _, err := db.sql.Exec("INSERT INTO datacraft_dev.big_probe VALUES (9007199254740993, 'a'), (9007199254740992, 'b')"); err != nil {
+		if _, err := db.sql.Exec("INSERT INTO datahelmsman_dev.big_probe VALUES (9007199254740993, 'a'), (9007199254740992, 'b')"); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Update(ctx, "datacraft_dev", "big_probe", map[string]string{"id": "9007199254740993"}, "", map[string]FieldValue{"label": {Text: "changed"}}); err != nil {
+		if err := db.Update(ctx, "datahelmsman_dev", "big_probe", map[string]string{"id": "9007199254740993"}, "", map[string]FieldValue{"label": {Text: "changed"}}); err != nil {
 			t.Fatal(err)
 		}
 		var other string
-		if err := db.sql.QueryRow("SELECT label FROM datacraft_dev.big_probe WHERE id = 9007199254740992").Scan(&other); err != nil || other != "b" {
+		if err := db.sql.QueryRow("SELECT label FROM datahelmsman_dev.big_probe WHERE id = 9007199254740992").Scan(&other); err != nil || other != "b" {
 			t.Fatalf("the neighbouring row changed: %q %v", other, err)
 		}
 	})
@@ -323,7 +323,7 @@ func TestMySQLConsole(t *testing.T) {
 		if got := res.Results[0].Rows[0][0].Text; got == "shop" {
 			t.Error("USE leaked into the next run")
 		}
-		// LOAD DATA LOCAL would read a file of the machine running DataCraft.
+		// LOAD DATA LOCAL would read a file of the machine running DataHelmsman.
 		res, _ = db.Console(ctx, ConsoleRequest{SQL: "CREATE TEMPORARY TABLE t (l TEXT); LOAD DATA LOCAL INFILE '/etc/passwd' INTO TABLE t", Confirmed: true})
 		if len(res.Results) < 2 || res.Results[1].Err == "" {
 			t.Errorf("LOAD DATA LOCAL must fail: %+v", res.Results)
@@ -357,8 +357,8 @@ func TestMySQLCreateAndDropTable(t *testing.T) {
 	eachMySQL(t, func(t *testing.T, kind, uri string) {
 		db := openMy(t, kind, uri, false)
 		ctx := context.Background()
-		_, _ = db.sql.Exec("DROP TABLE IF EXISTS datacraft_dev.ddl_probe")
-		statement, err := db.CreateTable(ctx, TableSpec{Schema: "datacraft_dev", Name: "ddl_probe", Columns: []ColumnSpec{
+		_, _ = db.sql.Exec("DROP TABLE IF EXISTS datahelmsman_dev.ddl_probe")
+		statement, err := db.CreateTable(ctx, TableSpec{Schema: "datahelmsman_dev", Name: "ddl_probe", Columns: []ColumnSpec{
 			{Name: "id", Type: "bigint", PK: true, AutoIncrement: true},
 			{Name: "label", Type: "varchar(20)", NotNull: true, Default: "x"},
 			{Name: "price", Type: "decimal(8, 2)", Default: "9.5"},
@@ -367,23 +367,23 @@ func TestMySQLCreateAndDropTable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s\n%v", statement, err)
 		}
-		if err := db.Insert(ctx, "datacraft_dev", "ddl_probe", map[string]FieldValue{"id": {Default: true}}); err != nil {
+		if err := db.Insert(ctx, "datahelmsman_dev", "ddl_probe", map[string]FieldValue{"id": {Default: true}}); err != nil {
 			t.Fatal(err)
 		}
-		info, err := db.Describe(ctx, "datacraft_dev", "ddl_probe")
+		info, err := db.Describe(ctx, "datahelmsman_dev", "ddl_probe")
 		if err != nil || len(info.PrimaryKey()) != 1 || !strings.Contains(info.DDL, "AUTO_INCREMENT") {
 			t.Fatalf("describe: %+v %v", info.DDL, err)
 		}
-		if _, err := db.CreateTable(ctx, TableSpec{Schema: "datacraft_dev", Name: "ddl_probe", Columns: []ColumnSpec{{Name: "a", Type: "text"}}}); !errors.Is(err, ErrBadValue) {
+		if _, err := db.CreateTable(ctx, TableSpec{Schema: "datahelmsman_dev", Name: "ddl_probe", Columns: []ColumnSpec{{Name: "a", Type: "text"}}}); !errors.Is(err, ErrBadValue) {
 			t.Errorf("duplicate: %v", err)
 		}
-		if _, err := db.CreateTable(ctx, TableSpec{Schema: "datacraft_dev", Name: "ddl_bad", Columns: []ColumnSpec{{Name: "a", Type: "text", AutoIncrement: true}}}); !errors.Is(err, ErrBadSpec) {
+		if _, err := db.CreateTable(ctx, TableSpec{Schema: "datahelmsman_dev", Name: "ddl_bad", Columns: []ColumnSpec{{Name: "a", Type: "text", AutoIncrement: true}}}); !errors.Is(err, ErrBadSpec) {
 			t.Errorf("auto increment on text: %v", err)
 		}
-		if err := db.DropTable(ctx, "datacraft_dev", "ddl_probe"); err != nil {
+		if err := db.DropTable(ctx, "datahelmsman_dev", "ddl_probe"); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.DropTable(ctx, "datacraft_dev", "ddl_probe"); !errors.Is(err, ErrNotFound) {
+		if err := db.DropTable(ctx, "datahelmsman_dev", "ddl_probe"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("drop unknown: %v", err)
 		}
 	})
@@ -396,11 +396,11 @@ func TestMySQLDatabases(t *testing.T) {
 		if !db.HasDatabases() {
 			t.Fatal("must support databases")
 		}
-		_, _ = db.sql.Exec("DROP DATABASE IF EXISTS datacraft_probe")
-		if err := db.CreateDatabase(ctx, "datacraft_probe"); err != nil {
+		_, _ = db.sql.Exec("DROP DATABASE IF EXISTS datahelmsman_probe")
+		if err := db.CreateDatabase(ctx, "datahelmsman_probe"); err != nil {
 			t.Fatal(err)
 		}
-		if err := db.CreateDatabase(ctx, "datacraft_probe"); !errors.Is(err, ErrBadValue) {
+		if err := db.CreateDatabase(ctx, "datahelmsman_probe"); !errors.Is(err, ErrBadValue) {
 			t.Errorf("duplicate: %v", err)
 		}
 		list, err := db.Databases(ctx)
@@ -409,8 +409,8 @@ func TestMySQLDatabases(t *testing.T) {
 		}
 		var current, probe bool
 		for _, database := range list {
-			current = current || (database.Current && database.Name == "datacraft_dev")
-			probe = probe || database.Name == "datacraft_probe"
+			current = current || (database.Current && database.Name == "datahelmsman_dev")
+			probe = probe || database.Name == "datahelmsman_probe"
 			if database.Name == "mysql" || database.Name == "sys" {
 				t.Errorf("system database listed: %s", database.Name)
 			}
@@ -418,13 +418,13 @@ func TestMySQLDatabases(t *testing.T) {
 		if !current || !probe {
 			t.Fatalf("list: %+v", list)
 		}
-		if err := db.DropDatabase(ctx, "datacraft_dev"); !errors.Is(err, ErrBadValue) {
+		if err := db.DropDatabase(ctx, "datahelmsman_dev"); !errors.Is(err, ErrBadValue) {
 			t.Errorf("dropping the current database: %v", err)
 		}
-		if err := db.DropDatabase(ctx, "datacraft_probe`; DROP DATABASE datacraft_dev; --"); !errors.Is(err, ErrNotFound) {
+		if err := db.DropDatabase(ctx, "datahelmsman_probe`; DROP DATABASE datahelmsman_dev; --"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("injected name: %v", err)
 		}
-		if err := db.DropDatabase(ctx, "datacraft_probe"); err != nil {
+		if err := db.DropDatabase(ctx, "datahelmsman_probe"); err != nil {
 			t.Fatal(err)
 		}
 		if err := openMy(t, kind, uri, true).CreateDatabase(ctx, "nope"); !errors.Is(err, ErrReadOnly) {
@@ -450,13 +450,13 @@ func TestMySQLDumpRoundTrip(t *testing.T) {
 			t.Error("views must come after the data")
 		}
 
-		_, _ = db.sql.Exec("DROP DATABASE IF EXISTS datacraft_restore")
-		t.Cleanup(func() { _, _ = db.sql.Exec("DROP DATABASE IF EXISTS datacraft_restore") })
-		relocated := strings.ReplaceAll(script, "`shop`", "`datacraft_restore`")
+		_, _ = db.sql.Exec("DROP DATABASE IF EXISTS datahelmsman_restore")
+		t.Cleanup(func() { _, _ = db.sql.Exec("DROP DATABASE IF EXISTS datahelmsman_restore") })
+		relocated := strings.ReplaceAll(script, "`shop`", "`datahelmsman_restore`")
 		restoreScript(t, db.sql, relocated, mysqlDialect{}.CheckOptions())
 
-		again := dumpToString(t, db, DumpRequest{Schema: "datacraft_restore", Name: "fixture"})
-		again = strings.ReplaceAll(again, "`datacraft_restore`", "`shop`")
+		again := dumpToString(t, db, DumpRequest{Schema: "datahelmsman_restore", Name: "fixture"})
+		again = strings.ReplaceAll(again, "`datahelmsman_restore`", "`shop`")
 		if volatileHeader.ReplaceAllString(script, "") != volatileHeader.ReplaceAllString(again, "") {
 			a, b := strings.Split(volatileHeader.ReplaceAllString(script, ""), "\n"), strings.Split(volatileHeader.ReplaceAllString(again, ""), "\n")
 			for i := 0; i < len(a) && i < len(b); i++ {
@@ -468,14 +468,14 @@ func TestMySQLDumpRoundTrip(t *testing.T) {
 		}
 		// Values survived byte for byte, including the AUTO_INCREMENT counter.
 		var name string
-		if err := db.sql.QueryRow("SELECT name FROM datacraft_restore.customers WHERE id = 3").Scan(&name); err != nil || name != `Miles "Chief" O'Brien \ back` {
+		if err := db.sql.QueryRow("SELECT name FROM datahelmsman_restore.customers WHERE id = 3").Scan(&name); err != nil || name != `Miles "Chief" O'Brien \ back` {
 			t.Fatalf("restored value: %q %v", name, err)
 		}
-		if err := db.Insert(ctx, "datacraft_restore", "customers", map[string]FieldValue{"id": {Default: true}, "email": {Text: "after-restore@example.org"}}); err != nil {
+		if err := db.Insert(ctx, "datahelmsman_restore", "customers", map[string]FieldValue{"id": {Default: true}, "email": {Text: "after-restore@example.org"}}); err != nil {
 			t.Fatalf("auto increment not restored: %v", err)
 		}
 		var id int
-		if err := db.sql.QueryRow("SELECT id FROM datacraft_restore.customers WHERE email = 'after-restore@example.org'").Scan(&id); err != nil || id <= 3 {
+		if err := db.sql.QueryRow("SELECT id FROM datahelmsman_restore.customers WHERE email = 'after-restore@example.org'").Scan(&id); err != nil || id <= 3 {
 			t.Fatalf("next id: %d %v", id, err)
 		}
 	})

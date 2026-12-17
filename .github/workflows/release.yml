@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  binaries:
+    name: Build and publish release binaries
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Run tests
+        run: go test ./...
+
+      - name: Cross-compile the web server (no cgo)
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME}"
+          BUILTAT="$(date -u '+%Y-%m-%d_%H:%M:%S')"
+          GITHASH="$(git rev-parse HEAD)"
+          PKG=github.com/datahelmsman/datahelmsman/internal/version
+          LDFLAGS="-w -s -X ${PKG}.Version=${VERSION} -X ${PKG}.BuiltAt=${BUILTAT} -X ${PKG}.GitHash=${GITHASH}"
+
+          mkdir -p dist
+          targets=("linux amd64" "linux arm64" "darwin amd64" "darwin arm64" "windows amd64" "windows arm64")
+          for target in "${targets[@]}"; do
+            read -r os arch <<< "$target"
+            ext=""
+            [ "$os" = "windows" ] && ext=".exe"
+            echo "building ${os}/${arch}..."
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -o "dist/datahelmsman-${os}-${arch}${ext}" -ldflags "$LDFLAGS" ./cmd/datahelmsman
+          done
+          # The Windows desktop window needs no cgo.
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags desktop,production \
+            -o dist/datahelmsman-desktop-windows-amd64.exe -ldflags "$LDFLAGS -H windowsgui" ./cmd/datahelmsman-desktop
+          (cd dist && sha256sum * > SHA256SUMS)
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          case "${GITHUB_REF_NAME}" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "${GITHUB_REF_NAME}" \
+            --verify-tag --generate-notes --title "${GITHUB_REF_NAME}" \
+            "${flags[@]}" dist/*
+
+  image:
+    name: Publish the container image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/datahelmsman/datahelmsman:${{ github.ref_name }}
+            ghcr.io/datahelmsman/datahelmsman:latest

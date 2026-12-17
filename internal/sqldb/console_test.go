@@ -184,14 +184,14 @@ func TestConsoleDoesNotLeakSessionState(t *testing.T) {
 func TestConsoleKeepsSQLiteInsideItsFile(t *testing.T) {
 	db, dir := openFixture(t, false)
 	for _, script := range []string{
-		`ATTACH DATABASE '/tmp/datacraft-escape.db' AS other`, `attach '/tmp/datacraft-escape.db' as o`, `DETACH DATABASE main`,
-		`VACUUM INTO '/tmp/datacraft-escape.db'`, `vacuum main into '/tmp/datacraft-escape.db'`, `SELECT 1; ATTACH ':memory:' AS m`,
+		`ATTACH DATABASE '/tmp/datahelmsman-escape.db' AS other`, `attach '/tmp/datahelmsman-escape.db' as o`, `DETACH DATABASE main`,
+		`VACUUM INTO '/tmp/datahelmsman-escape.db'`, `vacuum main into '/tmp/datahelmsman-escape.db'`, `SELECT 1; ATTACH ':memory:' AS m`,
 	} {
 		if _, err := db.Console(context.Background(), ConsoleRequest{SQL: script, Confirmed: true}); !errors.Is(err, ErrForbidden) {
 			t.Errorf("%q: %v", script, err)
 		}
 	}
-	if _, err := os.Stat("/tmp/datacraft-escape.db"); err == nil {
+	if _, err := os.Stat("/tmp/datahelmsman-escape.db"); err == nil {
 		t.Fatal("a file was written outside the directory")
 	}
 	if _, err := db.Console(context.Background(), ConsoleRequest{SQL: `VACUUM`, Confirmed: true}); err != nil {

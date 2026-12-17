@@ -498,7 +498,7 @@ func TestLogoutDeletesTheCookie(t *testing.T) {
 	response, _ := c.do(http.MethodPost, "/logout", nil, url.Values{"_csrf": {csrfFrom(t, page)}})
 	cleared := false
 	for _, cookie := range response.Cookies() {
-		cleared = cleared || (cookie.Name == "datacraft.sid" && cookie.MaxAge < 0)
+		cleared = cleared || (cookie.Name == "datahelmsman.sid" && cookie.MaxAge < 0)
 	}
 	if !cleared {
 		t.Errorf("no cookie-deleting header: %v", response.Header["Set-Cookie"])

@@ -32,7 +32,7 @@ func (s *Server) sqlConsoleExport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown export format", http.StatusBadRequest)
 		return
 	}
-	download := safeName("datacraft", s.backend.ConnectionName(conn), "query", time.Now().UTC().Format("20060102")) + kind[1]
+	download := safeName("datahelmsman", s.backend.ConnectionName(conn), "query", time.Now().UTC().Format("20060102")) + kind[1]
 	out := &headerWriter{w: w, headers: func(header http.Header) {
 		header.Set("Content-Type", kind[0])
 		longWrite(w)
@@ -68,7 +68,7 @@ func (s *Server) sqlExport(w http.ResponseWriter, r *http.Request) {
 	}
 	view := parseSQLView(r.URL.Query())
 	request := sqldb.ReadRequest{Where: view.where, OrderBy: view.order, Sort: sortKeys(view), Match: view.match}
-	download := safeName("datacraft", s.backend.ConnectionName(conn), schema, table, time.Now().UTC().Format("20060102")) + kind[1]
+	download := safeName("datahelmsman", s.backend.ConnectionName(conn), schema, table, time.Now().UTC().Format("20060102")) + kind[1]
 	out := &headerWriter{w: w, headers: func(header http.Header) {
 		header.Set("Content-Type", kind[0])
 		longWrite(w)

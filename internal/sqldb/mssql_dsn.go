@@ -57,7 +57,7 @@ func mssqlParse(uri string) (string, error) {
 	if clean.Get("connection timeout") == "" {
 		clean.Set("connection timeout", "10")
 	}
-	clean.Set("app name", "datacraft")
+	clean.Set("app name", "datahelmsman")
 	parsed.Scheme = "sqlserver"
 	parsed.RawQuery = clean.Encode()
 	return parsed.String(), nil

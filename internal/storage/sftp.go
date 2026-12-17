@@ -101,7 +101,7 @@ func (s *SFTP) Open(_ context.Context, file string) (io.ReadCloser, int64, error
 // upload never leaves a truncated file under the real name.
 func (s *SFTP) Put(_ context.Context, file string, r io.Reader, _ int64) (err error) {
 	target := s.abs(file)
-	temp := target + ".datacraft-part"
+	temp := target + ".datahelmsman-part"
 	handle, err := s.client.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
 	if err != nil {
 		return mapErr(err)

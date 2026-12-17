@@ -1,4 +1,4 @@
-// Package bootstrap builds the parts every DataCraft program needs (embedded
+// Package bootstrap builds the parts every DataHelmsman program needs (embedded
 // database, encryption box, accounts, connection pool) from a Config, so the
 // server and the desktop window start from the same code.
 package bootstrap
@@ -18,7 +18,7 @@ import (
 )
 
 // LocalEmail is the single account of the desktop editions.
-const LocalEmail = "local@datacraft.local"
+const LocalEmail = "local@datahelmsman.local"
 
 // App holds the shared services.
 type App struct {
@@ -59,7 +59,7 @@ func build(cfg config.Config, db *store.Store) (*App, error) {
 		return nil, err
 	}
 	if rpID != "" {
-		options.WebAuthn = &auth.WebAuthnConfig{RPID: rpID, Name: "DataCraft", Origins: []string{origin}}
+		options.WebAuthn = &auth.WebAuthnConfig{RPID: rpID, Name: "DataHelmsman", Origins: []string{origin}}
 	}
 	accounts, err := auth.New(db, options)
 	if err != nil {

@@ -1,7 +1,7 @@
 // Theme switch: "auto" follows the system, "light" is Catppuccin Latte and
 // "dark" is Macchiato. Loaded in <head> so the page never flashes.
 (function () {
-  var key = 'datacraft.theme';
+  var key = 'datahelmsman.theme';
   var order = ['auto', 'dark', 'light'];
   var labels = { auto: 'Theme: auto', dark: 'Theme: dark', light: 'Theme: light' };
   function stored() {

@@ -1,29 +1,29 @@
-# DataCraft as a container. Configure through .env (see .env.example):
+# DataHelmsman as a container. Configure through .env (see .env.example):
 #   cp .env.example .env && docker compose up -d --build
 services:
-  datacraft:
+  datahelmsman:
     build: .
-    image: datacraft:latest
+    image: datahelmsman:latest
     restart: unless-stopped
     ports:
       # Bound to localhost; put a TLS proxy in front for other hosts.
-      - "127.0.0.1:${DATACRAFT_PORT:-8081}:8081"
+      - "127.0.0.1:${DATAHELMSMAN_PORT:-8081}:8081"
     environment:
-      DATACRAFT_PUBLIC_URL: ${DATACRAFT_PUBLIC_URL:-http://localhost:8081}
-      DATACRAFT_SECRET_KEY: ${DATACRAFT_SECRET_KEY:-}
-      DATACRAFT_ALLOW_REGISTRATION: ${DATACRAFT_ALLOW_REGISTRATION:-0}
-      DATACRAFT_READ_ONLY: ${DATACRAFT_READ_ONLY:-0}
-      DATACRAFT_NO_DELETE: ${DATACRAFT_NO_DELETE:-0}
-      DATACRAFT_ALLOW_PRIVATE: ${DATACRAFT_ALLOW_PRIVATE:-0}
-      DATACRAFT_URI: ${DATACRAFT_URI:-}
-      DATACRAFT_BASE_URL: ${DATACRAFT_BASE_URL:-/}
-      DATACRAFT_HEALTH_PATH: ${DATACRAFT_HEALTH_PATH:-/status}
-      DATACRAFT_PAGE_SIZE: ${DATACRAFT_PAGE_SIZE:-10}
-      DATACRAFT_MAX_IMPORT_MB: ${DATACRAFT_MAX_IMPORT_MB:-64}
-      DATACRAFT_DEBUG: ${DATACRAFT_DEBUG:-0}
+      DATAHELMSMAN_PUBLIC_URL: ${DATAHELMSMAN_PUBLIC_URL:-http://localhost:8081}
+      DATAHELMSMAN_SECRET_KEY: ${DATAHELMSMAN_SECRET_KEY:-}
+      DATAHELMSMAN_ALLOW_REGISTRATION: ${DATAHELMSMAN_ALLOW_REGISTRATION:-0}
+      DATAHELMSMAN_READ_ONLY: ${DATAHELMSMAN_READ_ONLY:-0}
+      DATAHELMSMAN_NO_DELETE: ${DATAHELMSMAN_NO_DELETE:-0}
+      DATAHELMSMAN_ALLOW_PRIVATE: ${DATAHELMSMAN_ALLOW_PRIVATE:-0}
+      DATAHELMSMAN_URI: ${DATAHELMSMAN_URI:-}
+      DATAHELMSMAN_BASE_URL: ${DATAHELMSMAN_BASE_URL:-/}
+      DATAHELMSMAN_HEALTH_PATH: ${DATAHELMSMAN_HEALTH_PATH:-/status}
+      DATAHELMSMAN_PAGE_SIZE: ${DATAHELMSMAN_PAGE_SIZE:-10}
+      DATAHELMSMAN_MAX_IMPORT_MB: ${DATAHELMSMAN_MAX_IMPORT_MB:-64}
+      DATAHELMSMAN_DEBUG: ${DATAHELMSMAN_DEBUG:-0}
     volumes:
       # Users, saved connections and the key file; SQLite databases live in /data/sqlite.
-      - datacraft-data:/data
+      - datahelmsman-data:/data
     read_only: true
     tmpfs:
       - /tmp
@@ -31,4 +31,4 @@ services:
     security_opt: [no-new-privileges:true]
 
 volumes:
-  datacraft-data:
+  datahelmsman-data:

@@ -26,7 +26,7 @@ func openMySQL(uri string, opts Options, maria bool) (*sql.DB, error) {
 		return nil, err
 	}
 	if opts.Dial != nil {
-		name := fmt.Sprintf("datacraft-tunnel-%d", tunnelNets.Add(1))
+		name := fmt.Sprintf("datahelmsman-tunnel-%d", tunnelNets.Add(1))
 		mysql.RegisterDialContext(name, func(ctx context.Context, addr string) (net.Conn, error) {
 			return opts.Dial(ctx, "tcp", addr)
 		})

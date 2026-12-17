@@ -14,10 +14,10 @@ func TestOwnDialectEngines(t *testing.T) {
 	for _, target := range []struct {
 		kind, env, schema, idType, textType string
 	}{
-		{"oracle", "DATACRAFT_TEST_ORACLE_URI", "", "NUMBER(10)", "VARCHAR2(50)"},
-		{"firebird", "DATACRAFT_TEST_FIREBIRD_URI", "main", "INTEGER", "VARCHAR(50)"},
-		{"exasol", "DATACRAFT_TEST_EXASOL_URI", "DC_TEST", "DECIMAL(10,0)", "VARCHAR(50)"},
-		{"libsql", "DATACRAFT_TEST_LIBSQL_URI", "main", "INTEGER", "TEXT"},
+		{"oracle", "DATAHELMSMAN_TEST_ORACLE_URI", "", "NUMBER(10)", "VARCHAR2(50)"},
+		{"firebird", "DATAHELMSMAN_TEST_FIREBIRD_URI", "main", "INTEGER", "VARCHAR(50)"},
+		{"exasol", "DATAHELMSMAN_TEST_EXASOL_URI", "DC_TEST", "DECIMAL(10,0)", "VARCHAR(50)"},
+		{"libsql", "DATAHELMSMAN_TEST_LIBSQL_URI", "main", "INTEGER", "TEXT"},
 	} {
 		t.Run(target.kind, func(t *testing.T) {
 			uri := os.Getenv(target.env)
@@ -43,7 +43,7 @@ func TestOwnDialectEngines(t *testing.T) {
 			if schema == "" {
 				schema = schemas[0]
 				for _, s := range schemas {
-					if s == "DATACRAFT" {
+					if s == "DATAHELMSMAN" {
 						schema = s
 					}
 				}

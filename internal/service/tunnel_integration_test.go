@@ -15,11 +15,11 @@ import (
 // traffic really went through it.
 func TestEveryEngineConnectsThroughAnSSHTunnel(t *testing.T) {
 	targets := []struct{ kind, env string }{
-		{config.KindMongo, "DATACRAFT_TEST_URI"},
-		{config.KindPostgres, "DATACRAFT_TEST_PG_URI"},
-		{config.KindMySQL, "DATACRAFT_TEST_MYSQL_URI"},
-		{config.KindMariaDB, "DATACRAFT_TEST_MARIADB_URI"},
-		{config.KindMSSQL, "DATACRAFT_TEST_MSSQL_URI"},
+		{config.KindMongo, "DATAHELMSMAN_TEST_URI"},
+		{config.KindPostgres, "DATAHELMSMAN_TEST_PG_URI"},
+		{config.KindMySQL, "DATAHELMSMAN_TEST_MYSQL_URI"},
+		{config.KindMariaDB, "DATAHELMSMAN_TEST_MARIADB_URI"},
+		{config.KindMSSQL, "DATAHELMSMAN_TEST_MSSQL_URI"},
 	}
 	for _, target := range targets {
 		t.Run(target.kind, func(t *testing.T) {

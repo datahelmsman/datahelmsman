@@ -26,7 +26,7 @@ func storageRoundTrip(t *testing.T, kind, uri string, ssh *tunnel.Config, dir st
 	if err := pool.Ping(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	name := "datacraft-test-" + strconv.Itoa(os.Getpid()) + ".txt"
+	name := "datahelmsman-test-" + strconv.Itoa(os.Getpid()) + ".txt"
 	renamed := "renamed-" + name
 	_ = pool.StorageRemove(ctx, id, joinPath(dir, name))
 	_ = pool.StorageRemove(ctx, id, joinPath(dir, renamed))
@@ -69,20 +69,20 @@ func joinPath(dir, name string) string {
 }
 
 func TestSFTPServerOfTheDevStack(t *testing.T) {
-	addr := os.Getenv("DATACRAFT_TEST_SFTP_ADDR")
+	addr := os.Getenv("DATAHELMSMAN_TEST_SFTP_ADDR")
 	if addr == "" {
-		t.Skip("DATACRAFT_TEST_SFTP_ADDR is not set")
+		t.Skip("DATAHELMSMAN_TEST_SFTP_ADDR is not set")
 	}
 	host, portText, _ := net.SplitHostPort(addr)
 	port, _ := strconv.Atoi(portText)
-	cfg := tunnel.Config{Host: host, Port: port, User: "datacraft", Auth: tunnel.AuthPassword, Password: "datacraft"}
+	cfg := tunnel.Config{Host: host, Port: port, User: "datahelmsman", Auth: tunnel.AuthPassword, Password: "datahelmsman"}
 	storageRoundTrip(t, config.KindSFTP, "upload", &cfg, "")
 }
 
 func TestS3ServerOfTheDevStack(t *testing.T) {
-	uri := os.Getenv("DATACRAFT_TEST_S3_URI")
+	uri := os.Getenv("DATAHELMSMAN_TEST_S3_URI")
 	if uri == "" {
-		t.Skip("DATACRAFT_TEST_S3_URI is not set")
+		t.Skip("DATAHELMSMAN_TEST_S3_URI is not set")
 	}
 	storageRoundTrip(t, config.KindS3, uri, nil, "demo")
 }

@@ -48,7 +48,7 @@ func exasolParse(uri string) (string, error) {
 		}
 	}
 	password, _ := parsed.User.Password()
-	builder := exasol.NewConfig(parsed.User.Username(), password).Host(parsed.Hostname()).Port(port).Autocommit(true).Encryption(encrypt).ValidateServerCertificate(verify && encrypt).ClientName("DataCraft")
+	builder := exasol.NewConfig(parsed.User.Username(), password).Host(parsed.Hostname()).Port(port).Autocommit(true).Encryption(encrypt).ValidateServerCertificate(verify && encrypt).ClientName("DataHelmsman")
 	if schema := strings.TrimPrefix(parsed.Path, "/"); schema != "" {
 		builder = builder.Schema(schema)
 	}

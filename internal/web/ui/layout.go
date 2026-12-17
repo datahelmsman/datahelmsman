@@ -23,7 +23,7 @@ type Nav struct {
 }
 
 func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
-	children := []elem.Node{elem.A(attrs.Props{attrs.Href: baseURL, attrs.Class: "brand"}, elem.Text("DataCraft"))}
+	children := []elem.Node{elem.A(attrs.Props{attrs.Href: baseURL, attrs.Class: "brand"}, elem.Text("DataHelmsman"))}
 	if nav == nil {
 		return elem.Nav(nil, append(children, elem.Span(attrs.Props{attrs.Class: "spacer"}), themeToggle())...)
 	}
@@ -45,7 +45,7 @@ func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
 			elem.A(attrs.Props{attrs.Href: baseURL + "admin/users"}, elem.Text("Users")),
 			elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections")))
 	}
-	children = []elem.Node{menu("DataCraft", items...), elem.Span(attrs.Props{attrs.Class: "spacer"})}
+	children = []elem.Node{menu("DataHelmsman", items...), elem.Span(attrs.Props{attrs.Class: "spacer"})}
 	if !nav.Single {
 		children = append(children,
 			elem.A(attrs.Props{attrs.Href: baseURL + "account"}, elem.Text(nav.Email)),
@@ -86,7 +86,7 @@ func document(baseURL, title, csrfToken, bodyClass string, body ...elem.Node) *e
 		elem.Head(nil,
 			elem.Meta(attrs.Props{attrs.Charset: "utf-8"}),
 			elem.Meta(attrs.Props{attrs.Name: "viewport", attrs.Content: "width=device-width, initial-scale=1"}),
-			elem.Title(nil, elem.Text(title+" · DataCraft")),
+			elem.Title(nil, elem.Text(title+" · DataHelmsman")),
 			// htmx ignores 4xx/5xx responses by default; swap them so error
 			// messages from the server reach the page.
 			elem.Meta(attrs.Props{attrs.Name: "htmx-config", attrs.Content: htmxConfig}),

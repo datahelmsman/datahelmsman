@@ -12,22 +12,22 @@ import (
 
 // Environment variable names read by FromEnv.
 const (
-	envListen = "DATACRAFT_LISTEN"
-	envDir    = "DATACRAFT_CONFIG_DIR"
-	envURI    = "DATACRAFT_URI"
-	envDebug  = "DATACRAFT_DEBUG"
-	envReg    = "DATACRAFT_ALLOW_REGISTRATION"
-	envKey    = "DATACRAFT_SECRET_KEY"
-	envPublic = "DATACRAFT_PUBLIC_URL"
-	envBase   = "DATACRAFT_BASE_URL"
-	envHealth = "DATACRAFT_HEALTH_PATH"
-	envProxy  = "DATACRAFT_TRUSTED_PROXY"
-	envPriv   = "DATACRAFT_ALLOW_PRIVATE"
-	envPage   = "DATACRAFT_PAGE_SIZE"
-	envRO     = "DATACRAFT_READ_ONLY"
-	envNoDel  = "DATACRAFT_NO_DELETE"
-	envMaxMB  = "DATACRAFT_MAX_IMPORT_MB"
-	envSQLite = "DATACRAFT_SQLITE_DIR"
+	envListen = "DATAHELMSMAN_LISTEN"
+	envDir    = "DATAHELMSMAN_CONFIG_DIR"
+	envURI    = "DATAHELMSMAN_URI"
+	envDebug  = "DATAHELMSMAN_DEBUG"
+	envReg    = "DATAHELMSMAN_ALLOW_REGISTRATION"
+	envKey    = "DATAHELMSMAN_SECRET_KEY"
+	envPublic = "DATAHELMSMAN_PUBLIC_URL"
+	envBase   = "DATAHELMSMAN_BASE_URL"
+	envHealth = "DATAHELMSMAN_HEALTH_PATH"
+	envProxy  = "DATAHELMSMAN_TRUSTED_PROXY"
+	envPriv   = "DATAHELMSMAN_ALLOW_PRIVATE"
+	envPage   = "DATAHELMSMAN_PAGE_SIZE"
+	envRO     = "DATAHELMSMAN_READ_ONLY"
+	envNoDel  = "DATAHELMSMAN_NO_DELETE"
+	envMaxMB  = "DATAHELMSMAN_MAX_IMPORT_MB"
+	envSQLite = "DATAHELMSMAN_SQLITE_DIR"
 )
 
 // Config holds runtime settings.
@@ -159,7 +159,7 @@ func (c Config) KeyPath() string {
 	return filepath.Join(c.Dir, "secret.key")
 }
 
-// EnvConnections returns the connection offered by DATACRAFT_URI, if any. It is
+// EnvConnections returns the connection offered by DATAHELMSMAN_URI, if any. It is
 // shared with every user and cannot be edited in the UI.
 func (c Config) EnvConnections() []Connection {
 	if c.InitialURI == "" {
@@ -177,7 +177,7 @@ func getenv(key, fallback string) string {
 
 // DatabasePath is the file of the embedded user database.
 func (c Config) DatabasePath() string {
-	return filepath.Join(c.Dir, "datacraft.db")
+	return filepath.Join(c.Dir, "datahelmsman.db")
 }
 
 // WebAuthn derives the passkey relying-party id (the host name) and the

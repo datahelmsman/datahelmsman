@@ -13,9 +13,9 @@ import (
 // The fixtures come from stacks/dev/init/postgres.
 func openPG(t *testing.T, readOnly bool) *DB {
 	t.Helper()
-	uri := os.Getenv("DATACRAFT_TEST_PG_URI")
+	uri := os.Getenv("DATAHELMSMAN_TEST_PG_URI")
 	if uri == "" {
-		t.Skip("DATACRAFT_TEST_PG_URI is not set")
+		t.Skip("DATAHELMSMAN_TEST_PG_URI is not set")
 	}
 	db, err := Open(context.Background(), "postgres", uri, Options{ReadOnly: readOnly})
 	if err != nil {
@@ -340,11 +340,11 @@ func TestPostgresDatabases(t *testing.T) {
 	if !db.HasDatabases() {
 		t.Fatal("postgres must support databases")
 	}
-	_, _ = db.sql.Exec(`DROP DATABASE IF EXISTS datacraft_probe`)
-	if err := db.CreateDatabase(ctx, "datacraft_probe"); err != nil {
+	_, _ = db.sql.Exec(`DROP DATABASE IF EXISTS datahelmsman_probe`)
+	if err := db.CreateDatabase(ctx, "datahelmsman_probe"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.CreateDatabase(ctx, "datacraft_probe"); !errors.Is(err, ErrBadValue) {
+	if err := db.CreateDatabase(ctx, "datahelmsman_probe"); !errors.Is(err, ErrBadValue) {
 		t.Errorf("duplicate: %v", err)
 	}
 	list, err := db.Databases(ctx)
@@ -353,8 +353,8 @@ func TestPostgresDatabases(t *testing.T) {
 	}
 	var current, probe bool
 	for _, database := range list {
-		current = current || (database.Current && database.Name == "datacraft_dev")
-		probe = probe || database.Name == "datacraft_probe"
+		current = current || (database.Current && database.Name == "datahelmsman_dev")
+		probe = probe || database.Name == "datahelmsman_probe"
 		if database.Name == "template0" || database.Name == "template1" {
 			t.Errorf("template listed: %s", database.Name)
 		}
@@ -362,13 +362,13 @@ func TestPostgresDatabases(t *testing.T) {
 	if !current || !probe {
 		t.Fatalf("list: %+v", list)
 	}
-	if err := db.DropDatabase(ctx, "datacraft_dev"); !errors.Is(err, ErrBadValue) {
+	if err := db.DropDatabase(ctx, "datahelmsman_dev"); !errors.Is(err, ErrBadValue) {
 		t.Errorf("dropping the current database: %v", err)
 	}
-	if err := db.DropDatabase(ctx, `datacraft_probe"; DROP DATABASE datacraft_dev; --`); !errors.Is(err, ErrNotFound) {
+	if err := db.DropDatabase(ctx, `datahelmsman_probe"; DROP DATABASE datahelmsman_dev; --`); !errors.Is(err, ErrNotFound) {
 		t.Errorf("injected name: %v", err)
 	}
-	if err := db.DropDatabase(ctx, "datacraft_probe"); err != nil {
+	if err := db.DropDatabase(ctx, "datahelmsman_probe"); err != nil {
 		t.Fatal(err)
 	}
 	ro := openPG(t, true)
@@ -394,12 +394,12 @@ func TestPostgresDumpRoundTrip(t *testing.T) {
 		t.Error("statement order: want data, then constraints, then views")
 	}
 
-	_, _ = db.sql.Exec(`DROP DATABASE IF EXISTS datacraft_restore`)
-	if err := db.CreateDatabase(ctx, "datacraft_restore"); err != nil {
+	_, _ = db.sql.Exec(`DROP DATABASE IF EXISTS datahelmsman_restore`)
+	if err := db.CreateDatabase(ctx, "datahelmsman_restore"); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = db.sql.Exec(`DROP DATABASE IF EXISTS datacraft_restore`) })
-	target := strings.Replace(os.Getenv("DATACRAFT_TEST_PG_URI"), "/datacraft_dev", "/datacraft_restore", 1)
+	t.Cleanup(func() { _, _ = db.sql.Exec(`DROP DATABASE IF EXISTS datahelmsman_restore`) })
+	target := strings.Replace(os.Getenv("DATAHELMSMAN_TEST_PG_URI"), "/datahelmsman_dev", "/datahelmsman_restore", 1)
 	restored, err := Open(ctx, "postgres", target, Options{})
 	if err != nil {
 		t.Fatal(err)

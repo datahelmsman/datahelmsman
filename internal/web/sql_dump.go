@@ -58,7 +58,7 @@ func (s *Server) sqlDump(w http.ResponseWriter, r *http.Request) {
 		request.DataOnly = true
 		scope += "-data"
 	}
-	download := fileName("datacraft", name, scope, time.Now().UTC().Format("20060102"))
+	download := fileName("datahelmsman", name, scope, time.Now().UTC().Format("20060102"))
 	out := &headerWriter{w: w, headers: func(header http.Header) {
 		header.Set("Content-Type", "application/sql; charset=utf-8")
 		longWrite(w)

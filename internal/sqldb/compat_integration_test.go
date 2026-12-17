@@ -22,16 +22,16 @@ var compatTargets = []struct {
 	// noDump is set for engines without a dump.
 	noDump bool
 }{
-	{name: "cockroachdb", kind: "postgres", env: "DATACRAFT_TEST_COCKROACH_URI", create: pgCreate},
-	{name: "timescaledb", kind: "postgres", env: "DATACRAFT_TEST_TIMESCALE_URI", create: pgCreate},
-	{name: "yugabytedb", kind: "postgres", env: "DATACRAFT_TEST_YUGABYTE_URI", create: pgCreate},
-	{name: "questdb", kind: "questdb", env: "DATACRAFT_TEST_QUESTDB_URI", noPK: true, noDump: true, create: []string{
+	{name: "cockroachdb", kind: "postgres", env: "DATAHELMSMAN_TEST_COCKROACH_URI", create: pgCreate},
+	{name: "timescaledb", kind: "postgres", env: "DATAHELMSMAN_TEST_TIMESCALE_URI", create: pgCreate},
+	{name: "yugabytedb", kind: "postgres", env: "DATAHELMSMAN_TEST_YUGABYTE_URI", create: pgCreate},
+	{name: "questdb", kind: "questdb", env: "DATAHELMSMAN_TEST_QUESTDB_URI", noPK: true, noDump: true, create: []string{
 		`CREATE TABLE dc_compat (id INT, name VARCHAR, amount DOUBLE)`,
 		`INSERT INTO dc_compat VALUES (1,'alpha',10.5),(2,'beta',20.0),(3,'gamma',30.25)`,
 	}},
-	{name: "h2", kind: "h2", env: "DATACRAFT_TEST_H2_URI", noDump: true, create: pgCreate},
-	{name: "tidb", kind: "mysql", env: "DATACRAFT_TEST_TIDB_URI", create: myCreate},
-	{name: "percona", kind: "mysql", env: "DATACRAFT_TEST_PERCONA_URI", create: myCreate},
+	{name: "h2", kind: "h2", env: "DATAHELMSMAN_TEST_H2_URI", noDump: true, create: pgCreate},
+	{name: "tidb", kind: "mysql", env: "DATAHELMSMAN_TEST_TIDB_URI", create: myCreate},
+	{name: "percona", kind: "mysql", env: "DATAHELMSMAN_TEST_PERCONA_URI", create: myCreate},
 }
 
 var pgCreate = []string{

@@ -5,7 +5,7 @@
 // server-rendered bar shows the current tab only.
 (function () {
   'use strict';
-  var KEY = 'datacraft.tabs.v2';
+  var KEY = 'datahelmsman.tabs.v2';
   var MAX_PER_PANE = 16;
   var state = { panes: [{ tabs: [], active: '', home: '' }], focus: 0 };
 

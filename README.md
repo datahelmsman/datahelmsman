@@ -1,4 +1,4 @@
-# DataCraft
+# DataHelmsman
 
 Web admin UI for MongoDB and SQL databases as a single Go binary (no cgo),
 with users, roles and per-user or shared connections. MongoDB gets a document
@@ -8,9 +8,11 @@ diagrams. Both get code snippets (Go, Java, Python, PHP, TypeScript, JavaScript)
 MongoDB also gets an aggregation pipeline designer. Redis and Valkey get a key view, Cassandra/ScyllaDB and Couchbase views of their own, and S3 and SFTP
 a file browser. See `architecture.md`.
 
+**Status: alpha. Licence: MIT.** Project page: <https://datahelmsman.github.io/datahelmsman/>. Binaries and container images are published with every `v*` tag (releases page and `ghcr.io/datahelmsman/datahelmsman`); `datahelmsman -version` prints the build.
+
     task dev:stack:up   # development servers: MongoDB x3, PostgreSQL, MySQL, MariaDB, SQL Server
     task ci             # lint, test, build
-    DATACRAFT_PUBLIC_URL=http://localhost:8081 ./bin/datacraft
+    DATAHELMSMAN_PUBLIC_URL=http://localhost:8081 ./bin/datahelmsman
 
 ## Try it on another machine
 
@@ -18,19 +20,19 @@ Needs Go 1.27 or newer (no cgo, no C toolchain), git and access to the repositor
 Docker is only needed for the container and the development databases.
 
     git clone https://github.com/datahelmsman/datahelmsman.git
-    cd datacraft
-    mkdir -p bin && go build -o bin/datacraft ./cmd/datacraft    # or: task build
+    cd datahelmsman
+    mkdir -p bin && go build -o bin/datahelmsman ./cmd/datahelmsman    # or: task build
 
-    mkdir -p /tmp/datacraft/sqlite
-    DATACRAFT_CONFIG_DIR=/tmp/datacraft \
-    DATACRAFT_SQLITE_DIR=/tmp/datacraft/sqlite \
-    DATACRAFT_PUBLIC_URL=http://localhost:8081 \
-    ./bin/datacraft
+    mkdir -p /tmp/datahelmsman/sqlite
+    DATAHELMSMAN_CONFIG_DIR=/tmp/datahelmsman \
+    DATAHELMSMAN_SQLITE_DIR=/tmp/datahelmsman/sqlite \
+    DATAHELMSMAN_PUBLIC_URL=http://localhost:8081 \
+    ./bin/datahelmsman
 
 Open <http://localhost:8081>, register (the first account is the admin) and add a
 connection. Nothing else is required: SQLite works without a server: add a connection of
 kind SQLite, enter a file name such as `demo.db` and tick "create the file if it
-does not exist yet" (or put an existing `.db` file into `DATACRAFT_SQLITE_DIR`).
+does not exist yet" (or put an existing `.db` file into `DATAHELMSMAN_SQLITE_DIR`).
 
 To get real servers to look at, start the development stack (Docker, first start
 pulls the images, SQL Server is large) and add connections with these URIs:
@@ -40,62 +42,62 @@ pulls the images, SQL Server is large) and add connections with these URIs:
 | Kind | URI |
 | --- | --- |
 | MongoDB | `mongodb://mymongo:mymongo@localhost:28017/?authSource=admin` (a second one on `28018`) |
-| PostgreSQL | `postgres://datacraft:datacraft@localhost:28030/datacraft_dev?sslmode=disable` |
-| MySQL | `mysql://datacraft:datacraft@localhost:28031/datacraft_dev` |
-| MariaDB | `mariadb://datacraft:datacraft@localhost:28032/datacraft_dev` |
-| SQL Server | `sqlserver://datacraft:DataCraft%23Dev1@localhost:28033?database=datacraft_dev&encrypt=disable` |
+| PostgreSQL | `postgres://datahelmsman:datahelmsman@localhost:28030/datahelmsman_dev?sslmode=disable` |
+| MySQL | `mysql://datahelmsman:datahelmsman@localhost:28031/datahelmsman_dev` |
+| MariaDB | `mariadb://datahelmsman:datahelmsman@localhost:28032/datahelmsman_dev` |
+| SQL Server | `sqlserver://datahelmsman:DataHelmsman%23Dev1@localhost:28033?database=datahelmsman_dev&encrypt=disable` |
 
 These are throw-away development credentials. Stop the stack with
 `task dev:stack:down`. The checks are `task ci` (lint, tests, build; `task setup`
 installs the linter) and `task test:integration` (against the running stack).
-If the machine is only reached over the network, set `DATACRAFT_LISTEN=0.0.0.0:8081`
-and `DATACRAFT_PUBLIC_URL` to the address you open, and keep it behind TLS.
+If the machine is only reached over the network, set `DATAHELMSMAN_LISTEN=0.0.0.0:8081`
+and `DATAHELMSMAN_PUBLIC_URL` to the address you open, and keep it behind TLS.
 
 As a container (`Dockerfile`, `compose.yml`; settings in `.env`, see `.env.example`):
 
-    cp .env.example .env    # set DATACRAFT_PUBLIC_URL and DATACRAFT_SECRET_KEY
+    cp .env.example .env    # set DATAHELMSMAN_PUBLIC_URL and DATAHELMSMAN_SECRET_KEY
     docker compose up -d --build
 
 The image is a static binary on Alpine, runs as an unprivileged user with a
 read-only root file system, and keeps users, saved connections and SQLite files
-in the `datacraft-data` volume (`/data`). The port is published on 127.0.0.1
-only; put a TLS proxy in front and set `DATACRAFT_PUBLIC_URL` to its address.
+in the `datahelmsman-data` volume (`/data`). The port is published on 127.0.0.1
+only; put a TLS proxy in front and set `DATAHELMSMAN_PUBLIC_URL` to its address.
 
 Open the page and create an account: **the first account becomes the admin**,
 later accounts wait for the admin to approve them. Then add connections on the
-start page (or set `DATACRAFT_URI` to offer one connection to everybody).
+start page (or set `DATAHELMSMAN_URI` to offer one connection to everybody).
 
 | Variable | Meaning |
 | --- | --- |
-| `DATACRAFT_LISTEN` | listen address, default `127.0.0.1:8081` |
-| `DATACRAFT_CONFIG_DIR` | holds `datacraft.db` (users, connections) and `secret.key`; **back up both together** |
-| `DATACRAFT_SECRET_KEY` | 32-byte key (hex or base64) that encrypts saved URIs and TOTP secrets; default: generated `secret.key` |
-| `DATACRAFT_PUBLIC_URL` | the address users open, e.g. `https://mongo.example.org`; needed for passkeys, `https` also makes the session cookie `Secure` |
-| `DATACRAFT_URI` | a MongoDB connection named `default`, shared with all users and not editable |
-| `DATACRAFT_SQLITE_DIR` | the only directory SQLite databases may live in; unset disables SQLite connections. A SQLite connection is a file name relative to it |
-| `DATACRAFT_ALLOW_REGISTRATION` | `1` lets visitors register accounts that an admin approves; default off (the first account, the admin, can always register) |
-| `DATACRAFT_BASE_URL` | path prefix when served behind a proxy, e.g. `/mongo/` |
-| `DATACRAFT_HEALTH_PATH` | unauthenticated health check, default `/status`; a plain path, answers are cached for 10 s and carry no details |
-| `DATACRAFT_ALLOW_PRIVATE=1` | the multi-user server refuses connections to loopback, private, link-local and carrier-grade addresses (so users cannot probe the server's network); this allows them. The desktop edition is not restricted |
-| `DATACRAFT_TRUSTED_PROXY=1` | behind a reverse proxy that appends the client address to `X-Forwarded-For`: rate limits use it instead of the proxy's address |
-| `DATACRAFT_PAGE_SIZE`, `DATACRAFT_MAX_IMPORT_MB` | documents per page (1–200); upload limit |
-| `DATACRAFT_READ_ONLY=1`, `DATACRAFT_NO_DELETE=1` | refuse all writes / only deletes, for everybody |
-| `DATACRAFT_DEBUG=1` | debug logging |
+| `DATAHELMSMAN_LISTEN` | listen address, default `127.0.0.1:8081` |
+| `DATAHELMSMAN_CONFIG_DIR` | holds `datahelmsman.db` (users, connections) and `secret.key`; **back up both together** |
+| `DATAHELMSMAN_SECRET_KEY` | 32-byte key (hex or base64) that encrypts saved URIs and TOTP secrets; default: generated `secret.key` |
+| `DATAHELMSMAN_PUBLIC_URL` | the address users open, e.g. `https://mongo.example.org`; needed for passkeys, `https` also makes the session cookie `Secure` |
+| `DATAHELMSMAN_URI` | a MongoDB connection named `default`, shared with all users and not editable |
+| `DATAHELMSMAN_SQLITE_DIR` | the only directory SQLite databases may live in; unset disables SQLite connections. A SQLite connection is a file name relative to it |
+| `DATAHELMSMAN_ALLOW_REGISTRATION` | `1` lets visitors register accounts that an admin approves; default off (the first account, the admin, can always register) |
+| `DATAHELMSMAN_BASE_URL` | path prefix when served behind a proxy, e.g. `/mongo/` |
+| `DATAHELMSMAN_HEALTH_PATH` | unauthenticated health check, default `/status`; a plain path, answers are cached for 10 s and carry no details |
+| `DATAHELMSMAN_ALLOW_PRIVATE=1` | the multi-user server refuses connections to loopback, private, link-local and carrier-grade addresses (so users cannot probe the server's network); this allows them. The desktop edition is not restricted |
+| `DATAHELMSMAN_TRUSTED_PROXY=1` | behind a reverse proxy that appends the client address to `X-Forwarded-For`: rate limits use it instead of the proxy's address |
+| `DATAHELMSMAN_PAGE_SIZE`, `DATAHELMSMAN_MAX_IMPORT_MB` | documents per page (1–200); upload limit |
+| `DATAHELMSMAN_READ_ONLY=1`, `DATAHELMSMAN_NO_DELETE=1` | refuse all writes / only deletes, for everybody |
+| `DATAHELMSMAN_DEBUG=1` | debug logging |
 
 Run it behind TLS (a reverse proxy is fine): passwords and sessions travel in
-every request. The old `DATACRAFT_AUTH`, `DATACRAFT_USER` and `DATACRAFT_PASSWORD`
+every request. The old `DATAHELMSMAN_AUTH`, `DATAHELMSMAN_USER` and `DATAHELMSMAN_PASSWORD`
 no longer exist; an existing `connections.json` is imported once as shared
 connections of the first admin.
 
 ## The interface
 
-DataCraft looks like an IDE: one *DataCraft* menu (Tasks, View, Theme) on top, an explorer on the left (your
+DataHelmsman looks like an IDE: one *DataHelmsman* menu (Tasks, View, Theme) on top, an explorer on the left (your
 connections above, the tables, collections or files of the selected one below, each with a filter), tabs and content
 in the middle, and a status bar. Open tabs and panes are remembered in the browser session.
 
 - **Split:** the *split* button in a pane's tab bar (or *View → Split right*) opens the current tab in a new pane to the right;
   open something else there to compare two tables side by side. Clicking into a pane focuses it, and the explorer opens items in the focused pane.
-- **Theme:** Catppuccin Latte (light) and Macchiato (dark); follows the system, *DataCraft → Theme* overrides it.
+- **Theme:** Catppuccin Latte (light) and Macchiato (dark); follows the system, *DataHelmsman → Theme* overrides it.
 - **Query panel:** every pane has its own: SQL console or MongoDB search for the page shown in that pane. Toggle with `Ctrl+\`` or the *Queries* button in the status bar; drag its top edge to resize.
 - **Icons:** from [catppuccin/vscode-icons](https://github.com/catppuccin/vscode-icons) (MIT, see `internal/web/ui/icons/LICENSE`).
 
@@ -153,7 +155,7 @@ switch certificate checks or TLS off; saving such a connection writes a warning 
 
 A connection to MongoDB, PostgreSQL, MySQL, MariaDB or SQL Server can reach its
 server through an SSH jump host: open **SSH tunnel** in the connection form,
-enter host, user and password or private key. DataCraft speaks SSH itself, so
+enter host, user and password or private key. DataHelmsman speaks SSH itself, so
 nothing has to be installed and no local port is opened. The host key is looked
 up when the connection is saved and pinned; a server that later presents
 another key is refused. Passwords and keys are stored encrypted like the
@@ -180,27 +182,27 @@ export straight into a storage** without keeping it on the server.
 
 Both list folders lazily in the explorer, preview text and images, download,
 upload, create folders, rename and delete (read-only connections and
-`DATACRAFT_NO_DELETE` are respected). An S3 connection can also use an SSH
+`DATAHELMSMAN_NO_DELETE` are respected). An S3 connection can also use an SSH
 tunnel. HTML and SVG files are never shown inline, only downloaded.
 
 ## Desktop (Linux, Windows)
 
-There are two ways to run DataCraft on your own machine, next to the multi-user web server:
+There are two ways to run DataHelmsman on your own machine, next to the multi-user web server:
 
-**Native window: `datacraft-desktop`.** The same interface in a system webview (WebKitGTK on Linux, WebView2 on Windows),
+**Native window: `datahelmsman-desktop`.** The same interface in a system webview (WebKitGTK on Linux, WebView2 on Windows),
 single user, no sign-in, no network port. It keeps size and position, allows only one running instance, asks where to save
 exports and dumps (native "save as" dialog), and opens SQLite files by their full path (`/home/me/app.db`,
-`C:\Users\me\app.db`). Data lives in the config directory (`DATACRAFT_CONFIG_DIR` to change it).
+`C:\Users\me\app.db`). Data lives in the config directory (`DATAHELMSMAN_CONFIG_DIR` to change it).
 
-- Linux build (needs cgo plus `libgtk-3-dev` and `libwebkit2gtk-4.1-dev`): `task build:desktop`, then `./bin/datacraft-desktop`.
-- Windows build (no cgo, cross-compiles from Linux): `task build:release` writes `dist/datacraft-desktop-windows-amd64.exe`.
+- Linux build (needs cgo plus `libgtk-3-dev` and `libwebkit2gtk-4.1-dev`): `task build:desktop`, then `./bin/datahelmsman-desktop`.
+- Windows build (no cgo, cross-compiles from Linux): `task build:release` writes `dist/datahelmsman-desktop-windows-amd64.exe`.
   Windows 11 has the WebView2 runtime; on Windows 10 install the "Evergreen" runtime from Microsoft. The executable is not
   code-signed, so SmartScreen may warn.
-- Only `cmd/datacraft-desktop` uses cgo and the toolkit (Wails); the web server `cmd/datacraft` stays cgo-free.
+- Only `cmd/datahelmsman-desktop` uses cgo and the toolkit (Wails); the web server `cmd/datahelmsman` stays cgo-free.
 
-**App window in your browser: `datacraft desktop`.** Part of the normal server binary: it listens on a free loopback port,
+**App window in your browser: `datahelmsman desktop`.** Part of the normal server binary: it listens on a free loopback port,
 signs you in through a one-time start link and opens Edge, Chrome, Chromium or Brave in app mode (no tabs, no address bar).
 Closing the window ends the program. Use it where the native window cannot be built. Only requests with a loopback `Host`
 header are answered, and the start link works exactly once.
 
-`task build:release` also cross-compiles `dist/datacraft-linux-amd64` and `dist/datacraft-windows-amd64.exe` (the server).
+`task build:release` also cross-compiles `dist/datahelmsman-linux-amd64` and `dist/datahelmsman-windows-amd64.exe` (the server).

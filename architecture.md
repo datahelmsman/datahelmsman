@@ -7,7 +7,7 @@ tags: [architecture, web, htmx]
 
 # Architecture
 
-DataCraft is a server-rendered admin UI for MongoDB and SQL databases shipped
+DataHelmsman is a server-rendered admin UI for MongoDB and SQL databases shipped
 as one Go binary. Repository layout and conventions follow `../gompass`.
 
 ## Layering
@@ -83,7 +83,7 @@ restored. Saving, deleting and adding return to the collection view with the
 same filter/sort/page (`HX-Redirect` for htmx, 302 otherwise) and show a flash.
 Not yet: optimistic concurrency (replace matches on `_id` only).
 
-Read-only and no-delete mode (`DATACRAFT_READ_ONLY=1`, `DATACRAFT_NO_DELETE=1`) are
+Read-only and no-delete mode (`DATAHELMSMAN_READ_ONLY=1`, `DATAHELMSMAN_NO_DELETE=1`) are
 enforced per write route via `Server.writable`, not just by hiding buttons.
 
 ## Administration and copying
@@ -132,7 +132,7 @@ validated first; a damaged file inserts nothing. Inserts are ordered batches;
 a failure part-way (e.g. duplicate `_id`) reports how far it got. Round trip
 canonical export → import is byte-identical (integration-tested). CSV cannot be
 imported (the flattening and type guessing would be lossy) and is refused with
-an explanation. Upload size is capped by `DATACRAFT_MAX_IMPORT_MB` (default 64),
+an explanation. Upload size is capped by `DATAHELMSMAN_MAX_IMPORT_MB` (default 64),
 enforced as a request-body limit.
 
 CSV text cells that a spreadsheet would read as a formula (first character
@@ -168,7 +168,7 @@ over `length`) and the average chunk size of the current page.
 
 ## Users, roles and connections
 
-Accounts live in `internal/store` (bbolt file `datacraft.db` in the config
+Accounts live in `internal/store` (bbolt file `datahelmsman.db` in the config
 directory, mode 0600). Authentication is always on; there is no anonymous or
 single-password mode any more.
 
@@ -177,7 +177,7 @@ single-password mode any more.
   created as active admin (decided inside the creating transaction, so two
   simultaneous first registrations cannot both become admin). Every other
   account starts `pending` and cannot sign in until an admin approves it.
-  `DATACRAFT_ALLOW_REGISTRATION=1` opens registration after the first admin (default: closed).
+  `DATAHELMSMAN_ALLOW_REGISTRATION=1` opens registration after the first admin (default: closed).
   The last active admin cannot be disabled, demoted or deleted.
 - **Admin pages** (`/admin/users`, `/admin/connections`): approve, disable,
   change role, delete, reset password (random temporary password shown once;
@@ -196,7 +196,7 @@ single-password mode any more.
   recovery codes needs the password. Sign-in with a password parks the session
   in a "second factor pending" state (5 minutes, 5 wrong codes) that grants no
   access.
-- **Passkeys** (optional, need `DATACRAFT_PUBLIC_URL`): discoverable credentials
+- **Passkeys** (optional, need `DATAHELMSMAN_PUBLIC_URL`): discoverable credentials
   with user verification required, so a passkey is a complete sign-in on its
   own. The ceremony state lives in the session and works once. This is the one
   place that needs JavaScript (`static/passkey.js`, ~80 lines, no build): the
@@ -205,14 +205,14 @@ single-password mode any more.
   random id. A connection is *private* or *shared* with all active users.
   Owners edit it; owners and admins delete it. Admins do **not** get to use
   other users' private connections (they can only see and delete them in
-  `/admin/connections`). The `DATACRAFT_URI` connection is `default`, shared and
+  `/admin/connections`). The `DATAHELMSMAN_URI` connection is `default`, shared and
   fixed. Access is checked once per request by `withConnection` before any
   handler runs; an unknown id and someone else's private id both give 404.
   Copy needs both ends usable. Tasks belong to the user who started them
   (admins see all).
 - **URIs** (they contain passwords) are sealed with AES-256-GCM, bound to the
   connection id, before they reach the database. The key comes from
-  `DATACRAFT_SECRET_KEY` (hex or base64, 32 bytes) or from `secret.key` in the
+  `DATAHELMSMAN_SECRET_KEY` (hex or base64, 32 bytes) or from `secret.key` in the
   config dir, created on first start. **Back up the key with the database**;
   without it saved connections cannot be read (they are skipped with a log
   line, the service still starts). Lists and forms only show redacted URIs.
@@ -300,8 +300,8 @@ is judged by every word in it, because data-modifying CTEs hide in
 parentheses; `EXPLAIN ANALYZE` by the statement it runs; `SELECT … INTO` is
 DDL. Before running:
 
-- a read-only connection or `DATACRAFT_READ_ONLY` allows only select, explain
-  and show, and runs them where the engine cannot write; `DATACRAFT_NO_DELETE`
+- a read-only connection or `DATAHELMSMAN_READ_ONLY` allows only select, explain
+  and show, and runs them where the engine cannot write; `DATAHELMSMAN_NO_DELETE`
   refuses DELETE, DROP and TRUNCATE;
 - `DELETE`/`UPDATE` without top-level `WHERE`, `DROP`, `TRUNCATE` and
   `ALTER … DROP` list a warning and need a second request ("Run anyway");
@@ -336,7 +336,7 @@ empty file with mode 0600, never over an existing one) and "Delete file" removes
 file, journal files and connection (refused while another connection uses the
 file).
 
-**SQLite files** live only inside `DATACRAFT_SQLITE_DIR`. The location is a
+**SQLite files** live only inside `DATAHELMSMAN_SQLITE_DIR`. The location is a
 relative name; `..`, absolute paths and odd characters are refused when saved,
 and when opening the path is cleaned, symlinks are resolved and containment is
 checked again, so a link inside the directory cannot lead out. The DSN is built
@@ -496,18 +496,18 @@ transaction. Each updated row is locked and its changed columns are compared
 with the loaded values (otherwise `ErrConflict`), so one stale or invalid row
 undoes the whole batch; the error names the failing change. Keys, binary,
 multi-line and long values are not editable there (use the record form). At
-most 500 rows; with `DATACRAFT_NO_DELETE` the Delete boxes are ignored.
+most 500 rows; with `DATAHELMSMAN_NO_DELETE` the Delete boxes are ignored.
 
 ## Shell, tabs and query panel
 
 Every page of a connection (Mongo, SQL, storage) is rendered by `ui.Workspace` into one IDE shell: a single
-"DataCraft" menu (Tasks, View, Theme, Admin), an explorer, the main area with one or more panes and a status bar.
+"DataHelmsman" menu (Tasks, View, Theme, Admin), an explorer, the main area with one or more panes and a status bar.
 The content of Mongo (documents), SQL (tables) and storage stays separate; only the shell is shared.
 
 - **Explorer:** two panes like a database IDE. Top: the connections (filter, `+` new, reload; one click selects, a double
   click opens the start page). Bottom: the tree of the selected connection via `/c/{conn}/tree`,
   `/c/{conn}/sqltree/{schema}`, `/c/{conn}/mongotree/{db}`, with a filter that runs in the browser (`shell.js`). The tree
-  follows the focused pane's connection. The divider is draggable (`datacraft.explorer.height`).
+  follows the focused pane's connection. The divider is draggable (`datahelmsman.explorer.height`).
 - **Panes:** `.panes` holds any number of `section.pane`; each has its own tab bar, `#content` and query panel. Only the
   focused pane carries the ids (`content`, `ctx`, `panel-body`, …): `panes.js` parks the ids of a pane in `data-sid`
   when it loses the focus, so the server's `hx-target="#content"` and the existing fragments need no change. A pointer
@@ -517,7 +517,7 @@ The content of Mongo (documents), SQL (tables) and storage stays separate; only 
   fragment (`<title>`, `ContextRoot`, out-of-band status bar). Partial handlers check `HX-Target` (`results`, `designer`).
 - **Tabs:** the server decides what is a tab (`tabFor`: SQL table, Mongo collection, ERD, pipeline) and describes
   the page in `.ctx` (`data-*`, including `data-status`). `tabs.js` keeps panes and tabs in `sessionStorage`
-  (`datacraft.tabs.v2`, max 16 per pane); after a reload the server-rendered page belongs to the focused pane and the
+  (`datahelmsman.tabs.v2`, max 16 per pane); after a reload the server-rendered page belongs to the focused pane and the
   others are loaded again, each taking the focus while loading (`DCPanes.loadIn`). The window URL follows the focus.
 - **Query panel:** every pane has one, filled from `data-panel-url`: the SQL console (`/c/{conn}/console?panel=1`) or
   the Mongo search form (`.../{coll}/query`), so a console always belongs to its pane. Visibility and height are kept
@@ -530,17 +530,17 @@ The content of Mongo (documents), SQL (tables) and storage stays separate; only 
 
 Three programs share `internal/bootstrap` (database, encryption box, accounts, pool) and the web handler:
 
-- `cmd/datacraft` – multi-user server, cgo-free. `datacraft desktop` is its single-user variant: listener on `127.0.0.1:0`,
-  one local admin (`local@datacraft.local`, random password never shown), `web.Options.Desktop` adds `GET /desktop/start?token=…`
+- `cmd/datahelmsman` – multi-user server, cgo-free. `datahelmsman desktop` is its single-user variant: listener on `127.0.0.1:0`,
+  one local admin (`local@datahelmsman.local`, random password never shown), `web.Options.Desktop` adds `GET /desktop/start?token=…`
   (constant-time compare, single use) and `loopbackOnly` (Host must be a loopback name, against DNS rebinding); the window is a
   Chromium-family browser in `--app` mode with its own `--user-data-dir`.
-- `cmd/datacraft-desktop` – native window with Wails v2 (system webview), the only place with cgo and the toolkit. The web handler is
+- `cmd/datahelmsman-desktop` – native window with Wails v2 (system webview), the only place with cgo and the toolkit. The web handler is
   the asset handler, so there is no listener. `Desktop.Embedded` replaces cookies by one fixed session of the local user
   (`sessionStore.fixed`), because the webview's asset scheme has no reliable cookie jar. Three wrappers close the webview's gaps:
   `followRedirects` resolves HTTP redirects in-process (the scheme shows the redirect body instead), `downloads` diverts
   `Content-Disposition: attachment` responses into a native save dialog and answers 204, and window size/position are kept in
   `window.json`. SQLite uses `sqldb.AnyDir`, which accepts any absolute path (a server confines files to one directory);
-  `Connection.ValidateFor(true)` skips the "relative name" rule. `DATACRAFT_DESKTOP_SCRIPT` (only in builds made with `-tags testhook`) runs a JavaScript file on every page
+  `Connection.ValidateFor(true)` skips the "relative name" rule. `DATAHELMSMAN_DESKTOP_SCRIPT` (only in builds made with `-tags testhook`) runs a JavaScript file on every page
   load, as a test hook for driving the window.
 - Single-user mode hides the account, sign-out and admin entries (`ui.Nav.Single`).
 
@@ -652,7 +652,7 @@ without transactions. Deleting does not check a revision.
 - Rate limits on sign-in, registration, second factor and passkey requests
   (10 / 15 min) and the sign-in pages (100 / 15 min) per peer address;
   forwarded headers are not trusted.
-- Health check (`DATACRAFT_HEALTH_PATH`, default `/status`) is outside the gate;
+- Health check (`DATAHELMSMAN_HEALTH_PATH`, default `/status`) is outside the gate;
   503 when no configured server is reachable.
 - Redirect targets are built from `BaseURL` only, never from the request.
 - Static assets are served without authentication (deliberate deviation).

@@ -241,7 +241,7 @@ func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
 // p.mu.
 func (p *Pool) dialer(c config.Connection) func(context.Context, string, string) (net.Conn, error) {
 	if c.SSH == nil {
-		// Connections set by the operator (DATACRAFT_URI, Owner "") are trusted.
+		// Connections set by the operator (DATAHELMSMAN_URI, Owner "") are trusted.
 		if p.guard && c.Owner != "" {
 			return netguard.DialContext
 		}

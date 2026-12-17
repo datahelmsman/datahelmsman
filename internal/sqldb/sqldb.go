@@ -85,7 +85,7 @@ type DB struct {
 	noReadTx bool
 }
 
-// maxOpenConns bounds the sessions DataCraft holds per SQL connection.
+// maxOpenConns bounds the sessions DataHelmsman holds per SQL connection.
 const maxOpenConns = 10
 
 // Options controls how a connection is opened.

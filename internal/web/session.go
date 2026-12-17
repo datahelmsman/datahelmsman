@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	sessionCookie  = "datacraft.sid"
+	sessionCookie  = "datahelmsman.sid"
 	sessionTTL     = 24 * time.Hour
 	maxSessions    = 10000
 	sessionIDBytes = 32
