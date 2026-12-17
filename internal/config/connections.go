@@ -28,6 +28,8 @@ const (
 	// KindQuestDB is QuestDB over its PostgreSQL wire protocol; it needs its
 	// own catalog queries.
 	KindQuestDB = "questdb"
+	// KindH2 is H2 in PostgreSQL server mode (-pg).
+	KindH2 = "h2"
 	// KindS3 and KindSFTP are file storages, browsed in their own view.
 	KindS3   = "s3"
 	KindSFTP = "sftp"
@@ -39,7 +41,7 @@ const (
 )
 
 // Kinds lists the supported kinds in the order the form offers them.
-var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindClickHouse, KindOracle, KindFirebird, KindLibSQL, KindQuestDB, KindSQLite, KindRedis, KindCassandra, KindS3, KindSFTP}
+var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindClickHouse, KindOracle, KindFirebird, KindLibSQL, KindQuestDB, KindH2, KindSQLite, KindRedis, KindCassandra, KindS3, KindSFTP}
 
 // IsSQL reports whether kind is a table-oriented engine; those get their own
 // UI, separate from the document-oriented one.
@@ -116,7 +118,7 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 		return err
 	case KindMongo:
 		return validateURL(c.URI, "mongodb://, mongodb+srv://", "mongodb", "mongodb+srv")
-	case KindPostgres, KindQuestDB:
+	case KindPostgres, KindQuestDB, KindH2:
 		return validateURL(c.URI, "postgres:// or postgresql://", "postgres", "postgresql")
 	case KindMySQL, KindMariaDB:
 		return validateURL(c.URI, "mysql:// or mariadb://", "mysql", "mariadb")

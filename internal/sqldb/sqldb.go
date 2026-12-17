@@ -110,6 +110,9 @@ func Open(ctx context.Context, kind, target string, opts Options) (*DB, error) {
 	case "questdb":
 		db.dialect = questdbDialect{}
 		db.sql, err = openPostgres(target, opts)
+	case "h2":
+		db.dialect = h2Dialect{}
+		db.sql, err = openPostgres(target, opts)
 	case "mysql", "mariadb":
 		db.dialect = mysqlDialect{maria: kind == "mariadb"}
 		db.sql, err = openMySQL(target, opts, kind == "mariadb")
@@ -239,7 +242,7 @@ func (d *DB) readOnlyTx(isolation sql.IsolationLevel) *sql.TxOptions {
 // plain syntax, so a bad URI is refused when it is saved, not when used.
 func ValidateTarget(kind, target string) error {
 	switch kind {
-	case "postgres", "questdb":
+	case "postgres", "questdb", "h2":
 		_, err := pgxParse(target, false)
 		return err
 	case "mysql", "mariadb":

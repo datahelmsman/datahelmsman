@@ -19,6 +19,11 @@ services:
     image: questdb/questdb:latest
     ports: ["127.0.0.1:28052:8812"]
 
+  h2:
+    image: oscarfonts/h2:latest
+    environment: {H2_OPTIONS: "-ifNotExists -pg -pgAllowOthers -pgPort 5435"}
+    ports: ["127.0.0.1:28065:5435"]
+
   yugabyte:
     image: yugabytedb/yugabyte:latest
     command: bin/yugabyted start --background=false --ui=false

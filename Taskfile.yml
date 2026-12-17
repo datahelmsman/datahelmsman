@@ -49,7 +49,7 @@ tasks:
   test:compat:
     desc: Run the compatibility tests against the servers of compat:up
     cmds:
-      - DATACRAFT_TEST_COCKROACH_URI='postgres://root@localhost:28050/defaultdb?sslmode=disable' DATACRAFT_TEST_TIMESCALE_URI='postgres://datacraft:datacraft@localhost:28051/datacraft_dev?sslmode=disable' DATACRAFT_TEST_QUESTDB_URI='postgres://admin:quest@localhost:28052/qdb?sslmode=disable' DATACRAFT_TEST_YUGABYTE_URI='postgres://yugabyte:yugabyte@localhost:28053/yugabyte?sslmode=disable' DATACRAFT_TEST_TIDB_URI='mysql://root@localhost:28054/test' DATACRAFT_TEST_PERCONA_URI='mysql://root:datacraft@localhost:28055/datacraft_dev' go test -tags=integration -run TestWireCompatibleServers ./internal/sqldb
+      - DATACRAFT_TEST_H2_URI='postgres://sa:sa@localhost:28065/test?sslmode=disable' DATACRAFT_TEST_COCKROACH_URI='postgres://root@localhost:28050/defaultdb?sslmode=disable' DATACRAFT_TEST_TIMESCALE_URI='postgres://datacraft:datacraft@localhost:28051/datacraft_dev?sslmode=disable' DATACRAFT_TEST_QUESTDB_URI='postgres://admin:quest@localhost:28052/qdb?sslmode=disable' DATACRAFT_TEST_YUGABYTE_URI='postgres://yugabyte:yugabyte@localhost:28053/yugabyte?sslmode=disable' DATACRAFT_TEST_TIDB_URI='mysql://root@localhost:28054/test' DATACRAFT_TEST_PERCONA_URI='mysql://root:datacraft@localhost:28055/datacraft_dev' go test -tags=integration -run TestWireCompatibleServers ./internal/sqldb
 
   build:
     desc: Build the datacraft executable

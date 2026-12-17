@@ -29,6 +29,7 @@ var compatTargets = []struct {
 		`CREATE TABLE dc_compat (id INT, name VARCHAR, amount DOUBLE)`,
 		`INSERT INTO dc_compat VALUES (1,'alpha',10.5),(2,'beta',20.0),(3,'gamma',30.25)`,
 	}},
+	{name: "h2", kind: "h2", env: "DATACRAFT_TEST_H2_URI", noDump: true, create: pgCreate},
 	{name: "tidb", kind: "mysql", env: "DATACRAFT_TEST_TIDB_URI", create: myCreate},
 	{name: "percona", kind: "mysql", env: "DATACRAFT_TEST_PERCONA_URI", create: myCreate},
 }
