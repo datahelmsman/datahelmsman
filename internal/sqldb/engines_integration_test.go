@@ -16,6 +16,7 @@ func TestOwnDialectEngines(t *testing.T) {
 	}{
 		{"oracle", "DATACRAFT_TEST_ORACLE_URI", "", "NUMBER(10)", "VARCHAR2(50)"},
 		{"firebird", "DATACRAFT_TEST_FIREBIRD_URI", "main", "INTEGER", "VARCHAR(50)"},
+		{"exasol", "DATACRAFT_TEST_EXASOL_URI", "DC_TEST", "DECIMAL(10,0)", "VARCHAR(50)"},
 		{"libsql", "DATACRAFT_TEST_LIBSQL_URI", "main", "INTEGER", "TEXT"},
 	} {
 		t.Run(target.kind, func(t *testing.T) {
@@ -29,6 +30,11 @@ func TestOwnDialectEngines(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = db.Close() })
+			if target.kind == "exasol" {
+				if _, err := db.Console(ctx, ConsoleRequest{SQL: "CREATE SCHEMA IF NOT EXISTS DC_TEST", Confirmed: true}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			schemas, err := db.Schemas(ctx)
 			if err != nil || len(schemas) == 0 {
 				t.Fatalf("schemas: %v %v", schemas, err)

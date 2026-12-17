@@ -220,6 +220,13 @@ services:
     ports:
       - "127.0.0.1:28063:8080"
 
+  exasol-dev:
+    image: exasol/docker-db:latest
+    privileged: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:28066:8563"
+
   cassandra-dev:
     image: cassandra:5
     restart: unless-stopped

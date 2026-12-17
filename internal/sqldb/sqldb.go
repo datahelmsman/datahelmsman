@@ -119,6 +119,9 @@ func Open(ctx context.Context, kind, target string, opts Options) (*DB, error) {
 	case "mssql":
 		db.dialect = mssqlDialect{}
 		db.sql, err = openMSSQL(target, opts)
+	case "exasol":
+		db.dialect = exasolDialect{}
+		db.sql, err = openExasol(target)
 	case "firebird":
 		db.dialect = firebirdDialect{}
 		db.sql, err = openFirebird(target, opts)
@@ -247,6 +250,9 @@ func ValidateTarget(kind, target string) error {
 		return err
 	case "mysql", "mariadb":
 		_, err := mysqlParse(target, false, kind == "mariadb")
+		return err
+	case "exasol":
+		_, err := exasolParse(target)
 		return err
 	case "firebird":
 		_, err := firebirdParse(target)

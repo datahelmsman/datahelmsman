@@ -2,7 +2,7 @@
 
 Web admin UI for MongoDB and SQL databases as a single Go binary (no cgo),
 with users, roles and per-user or shared connections. MongoDB gets a document
-view; PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse, Oracle, Firebird, libSQL, QuestDB and SQLite get a table view with
+view; PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse, Oracle, Firebird, Exasol, libSQL, QuestDB, H2 and SQLite get a table view with
 SQL console, structure editor, dump, export, foreign key navigation and relation
 diagrams. Both get code snippets (Go, Java, Python, PHP, TypeScript, JavaScript);
 MongoDB also gets an aggregation pipeline designer. Redis and Valkey get a key view, Cassandra and ScyllaDB a keyspace view, and S3 and SFTP
@@ -125,11 +125,12 @@ the cursor, nothing scans a whole table). Rows are not edited by key; the query 
 only allow `SELECT`/`LIST`; "no delete" refuses `DELETE`, `DROP`, `TRUNCATE`; `USE`, `GRANT`, `REVOKE` and role
 statements are never available. SSH tunnels work like for databases.
 
-## Oracle, Firebird and libSQL
+## Oracle, Firebird, Exasol and libSQL
 
 Own kinds with their own catalogs, same table view as the other SQL engines: *Oracle* (`oracle://user:password@host:1521/SERVICE`,
 schemas are the visible owners, DDL from `DBMS_METADATA`), *Firebird* (`firebird://user:password@host:3050/path/or/alias`,
-one schema) and *libSQL / Turso* (`libsql://[:authToken@]host:8080?tls=false`; SQLite dialect over HTTP, so no SSH
+one schema), *Exasol* (`exasol://user:password@host:8563/schema?skip_verify=true`; no SSH tunnel, statements commit as they
+run, so there is no rollback) and *libSQL / Turso* (`libsql://[:authToken@]host:8080?tls=false`; SQLite dialect over HTTP, so no SSH
 tunnel). They are pure Go; see `task test:integration` for the containers used to check them.
 
 ## SSH tunnel

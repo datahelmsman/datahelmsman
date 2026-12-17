@@ -612,12 +612,15 @@ are never allowed, read-only connections allow `SELECT`/`LIST`, no-delete refuse
 that delete. Kind `cassandra` is `config.IsCQL`, excluded from `IsSQL`. `Pool.CQL*` caches a client per connection. Web:
 `/c/{conn}/cqltable`, `cqltree`, `cqlconsole`; tables are tabs keyed by keyspace and table.
 
-## Oracle, Firebird, libSQL, QuestDB
+## Oracle, Firebird, Exasol, libSQL, QuestDB, H2
 
 Each has a dialect in `internal/sqldb` (`oracle.go`, `firebird.go`, `libsql.go`, `questdb.go`) behind the same `Dialect`
 interface as the others. Oracle uses the `ALL_*` views, `OFFSET … FETCH NEXT` and `:n` placeholders; Firebird reads
 `RDB$` system tables and rebuilds the definition from the structure; libSQL reuses the SQLite dialect over the Turso
 HTTP driver (no dial hook, so SSH tunnels are refused for it, and read-only transactions are not available, `noReadTx`).
+Exasol (`exasol.go`) reads `EXA_ALL_*`, needs an ORDER BY for any OFFSET, and its websocket driver has neither a dial hook
+nor usable transactions with autocommit on, so `exasolConnector` makes `BeginTx` a no-op (statements commit as they run).
+H2 runs in its `-pg` server mode over pgx with a dialect over `INFORMATION_SCHEMA`.
 
 ## Optimistic concurrency
 

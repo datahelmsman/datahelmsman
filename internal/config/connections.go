@@ -30,6 +30,8 @@ const (
 	KindQuestDB = "questdb"
 	// KindH2 is H2 in PostgreSQL server mode (-pg).
 	KindH2 = "h2"
+	// KindExasol is Exasol; its driver cannot be tunnelled.
+	KindExasol = "exasol"
 	// KindS3 and KindSFTP are file storages, browsed in their own view.
 	KindS3   = "s3"
 	KindSFTP = "sftp"
@@ -41,7 +43,7 @@ const (
 )
 
 // Kinds lists the supported kinds in the order the form offers them.
-var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindClickHouse, KindOracle, KindFirebird, KindLibSQL, KindQuestDB, KindH2, KindSQLite, KindRedis, KindCassandra, KindS3, KindSFTP}
+var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindClickHouse, KindOracle, KindFirebird, KindLibSQL, KindQuestDB, KindH2, KindExasol, KindSQLite, KindRedis, KindCassandra, KindS3, KindSFTP}
 
 // IsSQL reports whether kind is a table-oriented engine; those get their own
 // UI, separate from the document-oriented one.
@@ -100,6 +102,9 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 		if c.EffectiveKind() == KindLibSQL {
 			return errors.New("the libSQL driver cannot use an SSH tunnel")
 		}
+		if c.EffectiveKind() == KindExasol {
+			return errors.New("the Exasol driver cannot use an SSH tunnel")
+		}
 		if err := c.SSH.Validate(); err != nil {
 			return err
 		}
@@ -128,6 +133,8 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 		return validateURL(c.URI, "oracle://", "oracle")
 	case KindFirebird:
 		return validateURL(c.URI, "firebird://", "firebird")
+	case KindExasol:
+		return validateURL(c.URI, "exasol://", "exasol")
 	case KindLibSQL:
 		return validateURL(c.URI, "libsql://", "libsql")
 	case KindClickHouse:

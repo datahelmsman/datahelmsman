@@ -254,6 +254,7 @@ var kindHints = []struct{ Kind, Label, Placeholder string }{
 	{"libsql", "libSQL / Turso", "libsql://:authToken@host:8080?tls=false (token optional)"},
 	{"firebird", "Firebird", "firebird://SYSDBA:password@host:3050/path/to/database.fdb"},
 	{"oracle", "Oracle", "oracle://user:password@host:1521/SERVICE_NAME"},
+	{"exasol", "Exasol", "exasol://user:password@host:8563/schema?skip_verify=true (no SSH tunnel)"},
 	{"h2", "H2 (PostgreSQL server mode)", "postgres://sa:password@host:5435/dbname?sslmode=disable (start H2 with -pg)"},
 	{"questdb", "QuestDB", "postgres://user:quest@host:8812/qdb?sslmode=disable"},
 	{"clickhouse", "ClickHouse", "clickhouse://user:password@host:9000/database?secure=true"},
