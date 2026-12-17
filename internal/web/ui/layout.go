@@ -27,19 +27,23 @@ func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
 	if nav == nil {
 		return elem.Nav(nil, append(children, elem.Span(attrs.Props{attrs.Class: "spacer"}), themeToggle())...)
 	}
-	children = append(children, elem.A(attrs.Props{attrs.Href: baseURL}, elem.Text("Connections")), elem.A(attrs.Props{attrs.Href: baseURL + "tasks"}, elem.Text("Tasks")))
-	if nav.Admin && !nav.Single {
-		children = append(children, menu("Admin",
-			elem.A(attrs.Props{attrs.Href: baseURL + "admin/users"}, elem.Text("Users")),
-			elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections"))))
+	items := []elem.Node{
+		elem.A(attrs.Props{attrs.Href: baseURL}, elem.Text("Connections")),
+		elem.A(attrs.Props{attrs.Href: baseURL + "tasks"}, elem.Text("Tasks")),
+		menuHeading("View"),
+		elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "explorer"}, elem.Text("Show/hide explorer")),
+		elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "panel"}, elem.Text("Show/hide query panel (Ctrl+`)")),
+		menuHeading("Theme"),
 	}
-	children = append(children,
-		menu("View",
-			elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "explorer"}, elem.Text("Show/hide explorer")),
-			elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "panel"}, elem.Text("Show/hide query panel (Ctrl+`)"))),
-		elem.Span(attrs.Props{attrs.Class: "spacer"}),
-		themeToggle(),
-	)
+	for _, t := range []struct{ value, label string }{{"auto", "System"}, {"dark", "Dark (Macchiato)"}, {"light", "Light (Latte)"}} {
+		items = append(items, elem.Button(attrs.Props{attrs.Type: "button", "data-theme-set": t.value}, elem.Text(t.label)))
+	}
+	if nav.Admin && !nav.Single {
+		items = append(items, menuHeading("Admin"),
+			elem.A(attrs.Props{attrs.Href: baseURL + "admin/users"}, elem.Text("Users")),
+			elem.A(attrs.Props{attrs.Href: baseURL + "admin/connections"}, elem.Text("All connections")))
+	}
+	children = []elem.Node{menu("DataCraft", items...), elem.Span(attrs.Props{attrs.Class: "spacer"})}
 	if !nav.Single {
 		children = append(children,
 			elem.A(attrs.Props{attrs.Href: baseURL + "account"}, elem.Text(nav.Email)),
@@ -56,6 +60,10 @@ func menu(label string, items ...elem.Node) elem.Node {
 	return elem.Details(attrs.Props{attrs.Class: "menu"},
 		elem.Summary(nil, elem.Text(label)),
 		elem.Div(attrs.Props{attrs.Class: "menu-items"}, items...))
+}
+
+func menuHeading(label string) elem.Node {
+	return elem.Div(attrs.Props{attrs.Class: "menu-heading"}, elem.Text(label))
 }
 
 // themeToggle cycles auto, dark and light; theme.js does the work.

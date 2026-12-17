@@ -22,6 +22,13 @@
   apply(stored());
   document.addEventListener('DOMContentLoaded', function () { apply(stored()); });
   document.addEventListener('click', function (event) {
+    var set = event.target.closest && event.target.closest('[data-theme-set]');
+    if (set) {
+      var chosen = set.getAttribute('data-theme-set');
+      try { localStorage.setItem(key, chosen); } catch (e) { /* private mode */ }
+      apply(chosen);
+      return;
+    }
     var button = event.target.closest && event.target.closest('[data-theme-toggle]');
     if (!button) return;
     var next = order[(order.indexOf(stored()) + 1) % order.length];

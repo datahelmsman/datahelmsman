@@ -131,7 +131,7 @@
     }
     var menus = document.querySelectorAll('details.menu[open]');
     for (var i = 0; i < menus.length; i++) {
-      if (!menus[i].contains(target) || toggle || closest('.menu-items a')) menus[i].removeAttribute('open');
+      if (!menus[i].contains(target) || toggle || closest('[data-theme-set]') || closest('.menu-items a')) menus[i].removeAttribute('open');
     }
   });
   document.addEventListener('keydown', function (event) {
