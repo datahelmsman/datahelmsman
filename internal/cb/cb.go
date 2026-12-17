@@ -14,11 +14,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 )
 
 var (
@@ -50,7 +51,7 @@ type Client struct {
 // ParseURI validates couchbase://[user:password@]host[:8093][?tls=true&skip_verify=true]
 // and returns the endpoint of the query service (18093 with tls=true).
 func ParseURI(raw string) (endpoint, user, password string, skipVerify bool, err error) {
-	parsed, err := url.Parse(raw)
+	parsed, err := safeurl.Parse(raw)
 	if err != nil {
 		return "", "", "", false, fmt.Errorf("couchbase uri: %w", err)
 	}

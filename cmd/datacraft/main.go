@@ -56,6 +56,9 @@ func run() error {
 	defer func() { _ = app.DB.Close() }()
 	accounts, pool, rpID, origin := app.Accounts, app.Pool, app.RPID, app.Origin
 
+	// A server shared by several users must not be a way into its own network.
+	pool.SetNetworkGuard(!desktop && !cfg.AllowPrivate)
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 )
 
 var mssqlInstance = regexp.MustCompile(`^/[A-Za-z0-9_$#-]{1,64}$`)
@@ -14,7 +16,7 @@ var mssqlInstance = regexp.MustCompile(`^/[A-Za-z0-9_$#-]{1,64}$`)
 // Kerberos settings, custom dialers); only the few that are needed to reach a
 // server are accepted.
 func mssqlParse(uri string) (string, error) {
-	parsed, err := url.Parse(uri)
+	parsed, err := safeurl.Parse(uri)
 	if err != nil {
 		return "", fmt.Errorf("sqlserver uri: %w", err)
 	}

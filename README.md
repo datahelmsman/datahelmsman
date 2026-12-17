@@ -76,6 +76,7 @@ start page (or set `DATACRAFT_URI` to offer one connection to everybody).
 | `DATACRAFT_ALLOW_REGISTRATION` | `0` closes registration once an admin exists |
 | `DATACRAFT_BASE_URL` | path prefix when served behind a proxy, e.g. `/mongo/` |
 | `DATACRAFT_HEALTH_PATH` | unauthenticated health check, default `/status`; a plain path, answers are cached for 10 s and carry no details |
+| `DATACRAFT_ALLOW_PRIVATE=1` | the multi-user server refuses connections to loopback, private, link-local and carrier-grade addresses (so users cannot probe the server's network); this allows them. The desktop edition is not restricted |
 | `DATACRAFT_TRUSTED_PROXY=1` | behind a reverse proxy that appends the client address to `X-Forwarded-For`: rate limits use it instead of the proxy's address |
 | `DATACRAFT_PAGE_SIZE`, `DATACRAFT_MAX_IMPORT_MB` | documents per page (1–200); upload limit |
 | `DATACRAFT_READ_ONLY=1`, `DATACRAFT_NO_DELETE=1` | refuse all writes / only deletes, for everybody |

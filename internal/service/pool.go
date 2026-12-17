@@ -13,6 +13,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/cql"
 	"github.com/datahelmsman/datahelmsman/internal/kv"
 	"github.com/datahelmsman/datahelmsman/internal/mongo"
+	"github.com/datahelmsman/datahelmsman/internal/netguard"
 	"github.com/datahelmsman/datahelmsman/internal/secret"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/storage"
@@ -39,6 +40,7 @@ type Pool struct {
 	kvs         map[string]*kv.Client
 	cqls        map[string]*cql.Client
 	cbs         map[string]*cb.Client
+	guard       bool
 	sqliteDir   string
 	pageSize    int64
 	store       *store.Store
@@ -115,6 +117,32 @@ func (p *Pool) SetSQLiteDir(dir string) {
 	p.sqliteDir = dir
 }
 
+// SetNetworkGuard makes the pool refuse connections to loopback, private and
+// link-local addresses, for servers whose users are not the operator.
+func (p *Pool) SetNetworkGuard(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.guard = on
+}
+
+// checkTarget fails when the guard is on and the connection points at a
+// blocked address. The dial-time check (netguard.DialContext) is the one that
+// cannot be tricked; this one gives the user an error when saving.
+func (p *Pool) checkTarget(ctx context.Context, c config.Connection) error {
+	p.mu.Lock()
+	on := p.guard
+	p.mu.Unlock()
+	if !on {
+		return nil
+	}
+	for _, host := range c.Hosts() {
+		if err := netguard.CheckHost(ctx, host); err != nil {
+			return fmt.Errorf("%w: %w", ErrBadConnection, err)
+		}
+	}
+	return nil
+}
+
 // anySQLitePath reports whether SQLite files may be anywhere (desktop edition).
 func (p *Pool) anySQLitePath() bool {
 	p.mu.Lock()
@@ -180,6 +208,14 @@ func (p *Pool) sqlDB(ctx context.Context, id string) (*sqldb.DB, error) {
 		if !config.IsSQL(connection.Kind) {
 			return nil, fmt.Errorf("%w: %q is not a SQL connection", ErrWrongKind, connection.Name)
 		}
+		if p.guard && connection.Owner != "" && (connection.Kind == config.KindExasol || connection.Kind == config.KindLibSQL) {
+			// These drivers cannot take a guarded dialer, so check the address here.
+			for _, host := range connection.Hosts() {
+				if err := netguard.CheckHost(ctx, host); err != nil {
+					return nil, fmt.Errorf("connection %q: %w", connection.Name, err)
+				}
+			}
+		}
 		db, err := sqldb.Open(ctx, connection.Kind, connection.URI, sqldb.Options{
 			ReadOnly: connection.ReadOnly, SQLiteDir: p.sqliteDir, Dial: p.dialer(connection),
 		})
@@ -220,6 +256,10 @@ func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
 // p.mu.
 func (p *Pool) dialer(c config.Connection) func(context.Context, string, string) (net.Conn, error) {
 	if c.SSH == nil {
+		// Connections set by the operator (DATACRAFT_URI, Owner "") are trusted.
+		if p.guard && c.Owner != "" {
+			return netguard.DialContext
+		}
 		return nil
 	}
 	t, ok := p.tunnels[c.ID]

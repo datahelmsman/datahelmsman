@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
-	"net/url"
 	"strconv"
 	"strings"
 
 	exasol "github.com/exasol/exasol-driver-go" // pure Go, over websockets
 
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb/sqlcheck"
 )
 
@@ -19,7 +19,7 @@ import (
 // are verified unless skip_verify is given; Exasol servers usually have a
 // self-signed one. The driver cannot dial through a tunnel.
 func exasolParse(uri string) (string, error) {
-	parsed, err := url.Parse(uri)
+	parsed, err := safeurl.Parse(uri)
 	if err != nil {
 		return "", fmt.Errorf("exasol uri: %w", err)
 	}

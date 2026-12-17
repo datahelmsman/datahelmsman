@@ -13,12 +13,13 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/url"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/gocql/gocql"
+
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 )
 
 var (
@@ -46,7 +47,7 @@ type Client struct{ session *gocql.Session }
 // ParseURI validates cassandra://[user:password@]host[:9042][/keyspace]
 // [?tls=true&skip_verify=true] and returns the cluster configuration.
 func ParseURI(raw string, dial func(ctx context.Context, network, addr string) (net.Conn, error)) (*gocql.ClusterConfig, error) {
-	parsed, err := url.Parse(raw)
+	parsed, err := safeurl.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("cassandra uri: %w", err)
 	}

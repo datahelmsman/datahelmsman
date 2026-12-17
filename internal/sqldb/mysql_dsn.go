@@ -3,11 +3,12 @@ package sqldb
 import (
 	"fmt"
 	"net"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 )
 
 // mysqlParse validates the user supplied URI and returns the driver
@@ -16,7 +17,7 @@ import (
 // names, unix sockets) that would widen what a console user can reach, and
 // they are never switched on.
 func mysqlParse(uri string, readOnly, maria bool) (*mysql.Config, error) {
-	parsed, err := url.Parse(uri)
+	parsed, err := safeurl.Parse(uri)
 	if err != nil {
 		return nil, fmt.Errorf("mysql uri: %w", err)
 	}

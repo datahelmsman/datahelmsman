@@ -2,8 +2,9 @@ package sqldb
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
+
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 )
 
 // pgxParse validates the user supplied URI and returns the connection string
@@ -11,7 +12,7 @@ import (
 // cannot smuggle in options such as sslrootcert or service files; read-only
 // connections additionally start every session in read-only mode.
 func pgxParse(uri string, readOnly bool) (string, error) {
-	parsed, err := url.Parse(uri)
+	parsed, err := safeurl.Parse(uri)
 	if err != nil {
 		return "", fmt.Errorf("postgres uri: %w", err)
 	}

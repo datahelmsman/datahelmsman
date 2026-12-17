@@ -3,10 +3,11 @@ package sqldb
 import (
 	"database/sql"
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/tursodatabase/libsql-client-go/libsql" // pure Go driver for sqld / Turso
+
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 )
 
 // libsqlParse validates libsql://[:authToken@]host[:port][?tls=false] and
@@ -15,7 +16,7 @@ import (
 // an SSH tunnel cannot be used; tls=false (plain HTTP) is for servers on a
 // trusted network or a local sqld.
 func libsqlParse(uri string) (target, token string, tls bool, err error) {
-	parsed, err := url.Parse(uri)
+	parsed, err := safeurl.Parse(uri)
 	if err != nil {
 		return "", "", false, fmt.Errorf("libsql uri: %w", err)
 	}

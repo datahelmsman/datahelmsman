@@ -6,13 +6,13 @@ import (
 	"database/sql"
 	"fmt"
 	"net"
-	"net/url"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2" // pure Go driver
 
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb/sqlcheck"
 )
 
@@ -21,7 +21,7 @@ import (
 // browsed, queried and exported; the table grid never edits them because a
 // ClickHouse "primary key" does not identify a row.
 func clickhouseParse(uri string, readOnly bool, dial func(ctx context.Context, network, addr string) (net.Conn, error)) (*clickhouse.Options, error) {
-	parsed, err := url.Parse(uri)
+	parsed, err := safeurl.Parse(uri)
 	if err != nil {
 		return nil, fmt.Errorf("clickhouse uri: %w", err)
 	}

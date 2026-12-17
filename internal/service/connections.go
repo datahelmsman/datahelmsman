@@ -160,6 +160,9 @@ func (p *Pool) AddConnection(pr Principal, c config.Connection) error {
 	if err := sqldb.ValidateTarget(c.Kind, c.URI); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
+	if err := p.checkTarget(context.Background(), c); err != nil {
+		return err
+	}
 	if c.SSH != nil && c.SSH.HostKey == "" {
 		fingerprint, err := probeHostKey(*c.SSH)
 		if err != nil {
@@ -203,6 +206,20 @@ type TunnelChange struct {
 func (p *Pool) UpdateConnectionTunnel(pr Principal, id, uri string, readOnly, shared bool, change *TunnelChange) error {
 	var next config.Connection
 	if change != nil && change.Enabled {
+		// Only the owner may make the server contact a new SSH host, and the
+		// host must be allowed, before anything touches the network.
+		current := p.connection(id)
+		switch {
+		case current.ID == "" || !usable(pr, current):
+			return fmt.Errorf("%w: %q", ErrUnknownConnection, id)
+		case current.Owner == "":
+			return fmt.Errorf("%w: %q", ErrConnectionFixed, current.Name)
+		case current.Owner != pr.ID:
+			return ErrNotAllowed
+		}
+		if err := p.checkTarget(context.Background(), config.Connection{SSH: &change.Config}); err != nil {
+			return err
+		}
 		// Looking up the host key talks to the network, so it happens before
 		// the lock is taken.
 		merged, err := p.mergeTunnel(pr, id, change.Config)
@@ -210,6 +227,19 @@ func (p *Pool) UpdateConnectionTunnel(pr Principal, id, uri string, readOnly, sh
 			return fmt.Errorf("%w: %w", ErrBadConnection, err)
 		}
 		next.SSH = &merged
+	}
+	// The new address must be allowed too; looked up before the lock is taken.
+	if current := p.connection(id); current.ID != "" && usable(pr, current) && current.Owner == pr.ID {
+		target := current
+		if uri != "" {
+			target.URI = uri
+		}
+		if next.SSH != nil {
+			target.SSH = next.SSH
+		}
+		if err := p.checkTarget(context.Background(), target); err != nil {
+			return err
+		}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

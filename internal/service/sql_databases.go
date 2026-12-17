@@ -3,11 +3,11 @@ package service
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"slices"
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 )
 
@@ -92,7 +92,7 @@ func (p *Pool) AddDerivedConnection(pr Principal, sourceID, database string) err
 	if err := sqldb.ValidName(database); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
-	parsed, err := url.Parse(source.URI)
+	parsed, err := safeurl.Parse(source.URI)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}

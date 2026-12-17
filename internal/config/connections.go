@@ -3,11 +3,12 @@ package config
 import (
 	"errors"
 	"fmt"
-	"net/url"
+	"net"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 	"github.com/datahelmsman/datahelmsman/internal/storage"
 	"github.com/datahelmsman/datahelmsman/internal/tunnel"
 )
@@ -171,7 +172,7 @@ func (c Connection) EffectiveKind() string {
 }
 
 func validateURL(raw, want string, schemes ...string) error {
-	parsed, err := url.Parse(raw)
+	parsed, err := safeurl.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("uri: %w", err)
 	}
@@ -209,9 +210,32 @@ func (c Connection) Redacted() string {
 	if c.EffectiveKind() == KindSQLite || c.EffectiveKind() == KindSFTP {
 		return c.URI
 	}
-	parsed, err := url.Parse(c.URI)
+	parsed, err := safeurl.Parse(c.URI)
 	if err != nil {
 		return ""
 	}
 	return parsed.Redacted()
+}
+
+// Hosts lists the host names or addresses the connection will dial: those of
+// its URI and its SSH server. A SQLite file has none.
+func (c Connection) Hosts() []string {
+	var hosts []string
+	if c.EffectiveKind() != KindSQLite && c.EffectiveKind() != KindSFTP {
+		if parsed, err := safeurl.Parse(c.URI); err == nil {
+			for _, hostport := range strings.Split(parsed.Host, ",") {
+				host := hostport
+				if h, _, err := net.SplitHostPort(hostport); err == nil {
+					host = h
+				}
+				if host = strings.Trim(host, "[]"); host != "" {
+					hosts = append(hosts, host)
+				}
+			}
+		}
+	}
+	if c.SSH != nil && c.SSH.Host != "" {
+		hosts = append(hosts, c.SSH.Host)
+	}
+	return hosts
 }

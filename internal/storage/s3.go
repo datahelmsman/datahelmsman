@@ -7,11 +7,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 )
 
 // S3Config is parsed from the connection URI
@@ -27,7 +28,7 @@ type S3Config struct {
 
 // ParseS3 reads the connection URI.
 func ParseS3(raw string) (S3Config, error) {
-	u, err := url.Parse(raw)
+	u, err := safeurl.Parse(raw)
 	if err != nil {
 		return S3Config{}, fmt.Errorf("s3 uri: %w", err)
 	}

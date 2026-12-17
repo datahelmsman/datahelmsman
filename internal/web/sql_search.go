@@ -30,6 +30,6 @@ func (s *Server) sqlSearch(w http.ResponseWriter, r *http.Request) {
 			URL: s.sqlTableURL(conn, hit.Schema, hit.Table),
 		})
 	}
-	action := s.url("c/" + conn + "/search")
+	action := s.connURL(conn) + "search"
 	s.sqlPage(w, r, "Search", elem.Div(nil, ui.SQLSearchView(action, query, hits, result.Truncated)))
 }

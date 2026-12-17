@@ -15,6 +15,7 @@ import (
 	"github.com/chasefleming/elem-go"
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 	"github.com/datahelmsman/datahelmsman/internal/storage"
 	"github.com/datahelmsman/datahelmsman/internal/web/ui"
 )
@@ -81,7 +82,7 @@ var exportSuffixes = []string{"/export", "/expArr", "/expCsv", "/dump"}
 // exportSource validates the source of a save request: a path below the
 // connection that ends in an export endpoint.
 func exportSource(conn, source string) (*url.URL, bool) {
-	parsed, err := url.Parse(source)
+	parsed, err := safeurl.Parse(source)
 	if err != nil || parsed.Scheme != "" || parsed.Host != "" || parsed.Fragment != "" {
 		return nil, false
 	}

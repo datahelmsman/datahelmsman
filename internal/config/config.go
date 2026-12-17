@@ -22,6 +22,7 @@ const (
 	envBase   = "DATACRAFT_BASE_URL"
 	envHealth = "DATACRAFT_HEALTH_PATH"
 	envProxy  = "DATACRAFT_TRUSTED_PROXY"
+	envPriv   = "DATACRAFT_ALLOW_PRIVATE"
 	envPage   = "DATACRAFT_PAGE_SIZE"
 	envRO     = "DATACRAFT_READ_ONLY"
 	envNoDel  = "DATACRAFT_NO_DELETE"
@@ -55,6 +56,9 @@ type Config struct {
 	// BaseURL is the path prefix the app is served under; it starts and ends
 	// with a slash.
 	BaseURL string
+	// AllowPrivate lets connections reach loopback and private networks, which
+	// a multi-user server refuses by default.
+	AllowPrivate bool
 	// TrustedProxy: rate limits use the last X-Forwarded-For entry.
 	TrustedProxy bool
 	// HealthPath is the unauthenticated health-check path.
@@ -109,6 +113,7 @@ func FromEnv() (Config, error) {
 		BaseURL:           getenv(envBase, "/"),
 		HealthPath:        getenv(envHealth, "/status"),
 		TrustedProxy:      os.Getenv(envProxy) == "1",
+		AllowPrivate:      os.Getenv(envPriv) == "1",
 		PageSize:          10,
 		MaxBodyBytes:      64 << 20,
 		// Same default as mongo-express' maxPropSize.

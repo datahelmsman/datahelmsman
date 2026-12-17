@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 )
 
 var (
@@ -43,7 +45,7 @@ const (
 // ParseURI validates redis://[user:password@]host[:port][/db][?tls=true&skip_verify=true]
 // and returns the driver options.
 func ParseURI(raw string, dial func(ctx context.Context, network, addr string) (net.Conn, error)) (*redis.Options, error) {
-	u, err := url.Parse(raw)
+	u, err := safeurl.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("redis uri: %w", err)
 	}

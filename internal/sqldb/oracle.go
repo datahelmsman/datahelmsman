@@ -11,6 +11,7 @@ import (
 
 	go_ora "github.com/sijms/go-ora/v2" // pure Go driver, no Oracle client needed
 
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb/sqlcheck"
 )
 
@@ -19,7 +20,7 @@ import (
 // passed on: the driver also reads wallets and other files named in options,
 // which a user of this application must not be able to point at.
 func oracleParse(uri string) (string, error) {
-	parsed, err := url.Parse(uri)
+	parsed, err := safeurl.Parse(uri)
 	if err != nil {
 		return "", fmt.Errorf("oracle uri: %w", err)
 	}

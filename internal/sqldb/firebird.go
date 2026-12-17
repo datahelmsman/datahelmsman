@@ -11,6 +11,7 @@ import (
 
 	"github.com/nakagami/firebirdsql" // pure Go driver
 
+	"github.com/datahelmsman/datahelmsman/internal/safeurl"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb/sqlcheck"
 )
 
@@ -18,7 +19,7 @@ import (
 // returns the driver's DSN. The database is a path on the server or an alias.
 // No options are accepted: some of them name files.
 func firebirdParse(uri string) (string, error) {
-	parsed, err := url.Parse(uri)
+	parsed, err := safeurl.Parse(uri)
 	if err != nil {
 		return "", fmt.Errorf("firebird uri: %w", err)
 	}
