@@ -110,3 +110,17 @@ func TestExplorerHasConnectionsOnTopAndTheTreeBelow(t *testing.T) {
 		}
 	}
 }
+
+func TestMainAreaHasPanesAndATemplateForMore(t *testing.T) {
+	c := newClient(t, fakeBackend{databases: []string{"app"}, connections: []config.Connection{{Name: "dev", URI: "mongodb://x"}}}, web.Options{})
+	_, body := c.get("/c/dev/db/app")
+	for _, want := range []string{`class="panes"`, `class="pane focused"`, `id="pane-template"`, `data-pane-action="split"`, `class="ctx"`, `data-status="dev · mongo"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	// Panes share the one explorer and status bar: exactly one of each.
+	if strings.Count(body, `id="explorer"`) != 1 || strings.Count(body, `id="status"`) != 1 {
+		t.Error("explorer or status bar is not unique")
+	}
+}

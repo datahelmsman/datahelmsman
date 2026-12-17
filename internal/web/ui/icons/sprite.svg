@@ -59,4 +59,4 @@
 <symbol id="d-settings" viewBox="0 0 16 16"><path fill="none" stroke="#cad3f5" stroke-linecap="round" stroke-linejoin="round" d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11M5.5 3v3M10.5 6.5v3M7 10v3"/></symbol>
 <symbol id="l-storage" viewBox="0 0 16 16"><path fill="none" stroke="#fe640b" stroke-linecap="round" stroke-linejoin="round" d="M2.5 3.5h11v4h-11zM2.5 8.5h11v4h-11zM4.5 5.5h.01M4.5 10.5h.01"/></symbol>
 <symbol id="d-storage" viewBox="0 0 16 16"><path fill="none" stroke="#f5a97f" stroke-linecap="round" stroke-linejoin="round" d="M2.5 3.5h11v4h-11zM2.5 8.5h11v4h-11zM4.5 5.5h.01M4.5 10.5h.01"/></symbol>
-</svg>
+<symbol id="l-split" viewBox="0 0 16 16"><path fill="none" stroke="#4c4f69" stroke-linecap="round" stroke-linejoin="round" d="M2.5 3.5h11v9h-11zM8 3.5v9"/></symbol><symbol id="d-split" viewBox="0 0 16 16"><path fill="none" stroke="#cad3f5" stroke-linecap="round" stroke-linejoin="round" d="M2.5 3.5h11v9h-11zM8 3.5v9"/></symbol></svg>

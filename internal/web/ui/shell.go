@@ -12,7 +12,9 @@ import (
 type ShellConn struct {
 	ID, Name, Kind string
 	// Home is the connection's start page.
-	Home     string
+	Home string
+	// Via is "user@host" of the SSH jump host, empty without a tunnel.
+	Via      string
 	ReadOnly bool
 	// Mongo is true for document databases, Storage for S3 and SFTP; every
 	// other kind is a SQL engine.
@@ -47,13 +49,15 @@ type Context struct {
 	PanelURL, PanelTitle string
 	// OpenPanel asks the client to show the panel, e.g. on /console.
 	OpenPanel bool
+	// Status is the status bar text of the connection.
+	Status string
 }
 
 // ContextRoot wraps the content of a connection page. It is replaced with
 // every swap of #content, which is how tabs.js notices where the user is.
 func ContextRoot(ctx Context, content elem.Node) elem.Node {
 	props := attrs.Props{
-		attrs.ID: "ctx", "data-conn": ctx.Conn, "data-conn-name": ctx.ConnName, "data-conn-icon": ctx.ConnIcon, "data-home": ctx.HomeURL,
+		attrs.ID: "ctx", attrs.Class: "ctx", "data-status": ctx.Status, "data-conn": ctx.Conn, "data-conn-name": ctx.ConnName, "data-conn-icon": ctx.ConnIcon, "data-home": ctx.HomeURL,
 	}
 	props["data-panel-url"], props["data-panel-title"] = ctx.PanelURL, ctx.PanelTitle
 	if ctx.OpenPanel {
@@ -68,26 +72,36 @@ func ContextRoot(ctx Context, content elem.Node) elem.Node {
 
 // tabLink is one tab of a bar. tabs.js draws the same markup from the
 // browser's list of open tabs; the server only knows the current one.
-func tabLink(url, title, hint, icon string, active bool, closeLabel string) elem.Node {
-	class := "tab"
-	if active {
-		class += " active"
-	}
-	return elem.Span(attrs.Props{attrs.Class: class},
+func tabLink(url, title, hint, icon, conn string) elem.Node {
+	return elem.Span(attrs.Props{attrs.Class: "tab active"},
 		elem.A(attrs.Props{attrs.Href: url, htmx.HXGet: url, htmx.HXTarget: "#content", htmx.HXPushURL: "true", attrs.Title: hint},
-			Icon(icon), elem.Text(" "+title)))
+			Icon(icon), elem.Text(" "+title), elem.Small(attrs.Props{attrs.Class: "tab-conn"}, elem.Text(conn))))
 }
 
-func tabBars(ctx Context) []elem.Node {
-	conns := elem.Div(attrs.Props{attrs.ID: "conn-tabs", attrs.Class: "tabbar tabbar-conns"})
-	items := elem.Div(attrs.Props{attrs.ID: "item-tabs", attrs.Class: "tabbar"})
-	if ctx.Conn != "" {
-		conns = elem.Div(attrs.Props{attrs.ID: "conn-tabs", attrs.Class: "tabbar tabbar-conns"}, tabLink(ctx.HomeURL, ctx.ConnName, ctx.ConnName, ctx.ConnIcon, true, ""))
-	}
+// paneTabs is the tab bar of a pane. The server draws only the current tab.
+func paneTabs(ctx Context) elem.Node {
+	bar := elem.Div(attrs.Props{attrs.ID: "item-tabs", attrs.Class: "tabbar pane-tabs"})
 	if ctx.Tab != nil {
-		items = elem.Div(attrs.Props{attrs.ID: "item-tabs", attrs.Class: "tabbar"}, tabLink(ctx.Tab.URL, ctx.Tab.Title, ctx.Tab.Hint, ctx.Tab.Icon, true, ""))
+		bar = elem.Div(attrs.Props{attrs.ID: "item-tabs", attrs.Class: "tabbar pane-tabs"}, tabLink(ctx.Tab.URL, ctx.Tab.Title, ctx.Tab.Hint, ctx.Tab.Icon, ctx.ConnName))
 	}
-	return []elem.Node{conns, items}
+	return elem.Div(attrs.Props{attrs.Class: "pane-head"}, bar,
+		elem.Div(attrs.Props{attrs.Class: "pane-actions"},
+			elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "tab-x", "data-pane-action": "split", attrs.Title: "Split: open this tab in a new pane to the right", "aria-label": "Split right"}, Icon("split")),
+			elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "tab-x pane-close", "data-pane-action": "close", attrs.Title: "Close this pane", "aria-label": "Close pane"}, elem.Text("×"))))
+}
+
+// pane is one column of the main area: its own tabs, content and query
+// panel. Only the focused pane carries the ids #content, #panel and so on;
+// panes.js moves them when the focus changes.
+func pane(ctx Context, content elem.Node, focused bool) elem.Node {
+	class := "pane"
+	if focused {
+		class += " focused"
+	}
+	return elem.Section(attrs.Props{attrs.Class: class},
+		paneTabs(ctx),
+		elem.Div(attrs.Props{attrs.ID: "content", attrs.Class: "ide-content pane-content"}, ContextRoot(ctx, content)),
+		queryPanel())
 }
 
 // MongoDBNode is one database in the explorer; TreeURL returns the fragment
@@ -210,10 +224,10 @@ func exFilter(placeholder, target string) elem.Node {
 // queryPanel is the area below the content for SQL and MongoDB queries. Its
 // body is loaded by shell.js from the page's PanelURL.
 func queryPanel() elem.Node {
-	return elem.Section(attrs.Props{attrs.ID: "panel", attrs.Class: "ide-panel", "aria-label": "Queries"},
+	return elem.Section(attrs.Props{attrs.ID: "panel", attrs.Class: "ide-panel pane-panel", "aria-label": "Queries"},
 		elem.Div(attrs.Props{attrs.Class: "panel-grip", attrs.Title: "Drag to resize", "data-panel-grip": "true"}),
 		elem.Div(attrs.Props{attrs.Class: "panel-head"},
-			elem.Strong(attrs.Props{attrs.ID: "panel-title"}, elem.Text("Queries")),
+			elem.Strong(attrs.Props{attrs.ID: "panel-title", attrs.Class: "panel-title"}, elem.Text("Queries")),
 			elem.Span(attrs.Props{attrs.Class: "spacer"}),
 			elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "tab-x", "data-toggle": "panel", attrs.Title: "Hide the panel", "aria-label": "Hide the panel"}, elem.Text("×"))),
 		elem.Div(attrs.Props{attrs.ID: "panel-body", attrs.Class: "panel-body"}, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Nothing to query on this page."))))
@@ -238,12 +252,12 @@ func Workspace(baseURL, title, csrfToken string, nav *Nav, shell Shell, ctx Cont
 		elem.Div(attrs.Props{attrs.Class: "ide-shell"},
 			explorer(baseURL, shell),
 			elem.Div(attrs.Props{attrs.Class: "ide-main"},
-				append(tabBars(ctx),
-					elem.Section(attrs.Props{attrs.ID: "content", attrs.Class: "ide-content"}, ContextRoot(ctx, content)),
-					queryPanel())...),
+				elem.Div(attrs.Props{attrs.Class: "panes"}, pane(ctx, content, true))),
 			elem.Footer(attrs.Props{attrs.ID: "status", attrs.Class: "ide-status"},
 				StatusInfo(shell.Status, false), elem.Span(attrs.Props{attrs.Class: "spacer"}), elem.Span(attrs.Props{attrs.ID: "status-info"}),
 				elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "status-btn", "data-toggle": "panel", attrs.Title: "Show or hide the query panel (Ctrl+`)"}, Icon("console"), elem.Text(" Queries"))),
 		),
+		// New panes are copies of this one.
+		elem.Template(attrs.Props{attrs.ID: "pane-template"}, pane(Context{}, elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Nothing open here yet: pick an item in the explorer.")), false)),
 	)
 }

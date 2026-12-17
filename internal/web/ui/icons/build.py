@@ -41,6 +41,7 @@ OWN = {
     "compare": ("text", "M2.5 5h9M9 2.5L11.5 5 9 7.5M13.5 11h-9M7 8.5L4.5 11 7 13.5"),
     "code": ("text", "M5.5 4L1.5 8l4 4M10.5 4l4 4-4 4"),
     "storage": ("peach", "M2.5 3.5h11v4h-11zM2.5 8.5h11v4h-11zM4.5 5.5h.01M4.5 10.5h.01"),
+    "split": ("text", "M2.5 3.5h11v9h-11zM8 3.5v9"),
     "settings": ("text", "M2.5 4.5h11M2.5 8h11M2.5 11.5h11M5.5 3v3M10.5 6.5v3M7 10v3"),
 }
 

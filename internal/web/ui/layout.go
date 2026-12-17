@@ -33,6 +33,8 @@ func navBar(baseURL, csrfToken string, nav *Nav) elem.Node {
 		menuHeading("View"),
 		elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "explorer"}, elem.Text("Show/hide explorer")),
 		elem.Button(attrs.Props{attrs.Type: "button", "data-toggle": "panel"}, elem.Text("Show/hide query panel (Ctrl+`)")),
+		elem.Button(attrs.Props{attrs.Type: "button", "data-pane-action": "split"}, elem.Text("Split right")),
+		elem.Button(attrs.Props{attrs.Type: "button", "data-pane-action": "close"}, elem.Text("Close pane")),
 		menuHeading("Theme"),
 	}
 	for _, t := range []struct{ value, label string }{{"auto", "System"}, {"dark", "Dark (Macchiato)"}, {"light", "Light (Latte)"}} {
@@ -93,6 +95,7 @@ func document(baseURL, title, csrfToken, bodyClass string, body ...elem.Node) *e
 			elem.Link(attrs.Props{attrs.Rel: "icon", attrs.Type: "image/svg+xml", attrs.Href: baseURL + "static/favicon.svg"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/htmx.min.js"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/passkey.js", "defer": "true"}),
+			elem.Script(attrs.Props{attrs.Src: baseURL + "static/panes.js", "defer": "true"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/shell.js", "defer": "true"}),
 			elem.Script(attrs.Props{attrs.Src: baseURL + "static/tabs.js", "defer": "true"}),
 			// Completion listens on the document, so it is loaded once, not per page.

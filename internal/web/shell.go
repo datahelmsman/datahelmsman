@@ -20,6 +20,9 @@ func (s *Server) shellFor(r *http.Request, conn string) ui.Shell {
 	for _, view := range s.backend.VisibleConnections(s.principal(r)) {
 		kind := view.EffectiveKind()
 		item := ui.ShellConn{ID: view.ID, Home: s.connURL(view.ID), Name: view.Name, Kind: kind, ReadOnly: view.ReadOnly || s.opts.ReadOnly, Mongo: kind == config.KindMongo, Storage: config.IsStorage(kind)}
+		if view.SSH != nil && kind != config.KindSFTP {
+			item.Via = view.SSH.User + "@" + view.SSH.Host
+		}
 		shell.Conns = append(shell.Conns, item)
 		if view.ID == conn {
 			shell.Status = statusText(item)
@@ -32,6 +35,9 @@ func statusText(conn ui.ShellConn) string {
 	text := conn.Name + " · " + conn.Kind
 	if conn.ReadOnly {
 		text += " · read-only"
+	}
+	if conn.Via != "" {
+		text += " · via ssh " + conn.Via
 	}
 	return text
 }
@@ -50,11 +56,14 @@ func (s *Server) workspace(w http.ResponseWriter, r *http.Request, status int, t
 	ctx := s.contextFor(r, conn)
 	if isFragmentRequest(r) {
 		shell := s.shellFor(r, conn)
+		ctx.Status = shell.Status
 		// The title and the status bar follow the swap.
 		render(w, status, elem.Title(nil, elem.Text(title+" · DataCraft")).Render()+ui.ContextRoot(ctx, content).Render()+ui.StatusInfo(shell.Status, true).Render())
 		return
 	}
-	render(w, status, ui.Workspace(s.opts.BaseURL, title, session.CSRF, s.nav(r, session), s.shellFor(r, conn), ctx, content).Render())
+	shell := s.shellFor(r, conn)
+	ctx.Status = shell.Status
+	render(w, status, ui.Workspace(s.opts.BaseURL, title, session.CSRF, s.nav(r, session), shell, ctx, content).Render())
 }
 
 // connTree is the explorer's content below one connection.

@@ -17,54 +17,60 @@
     try { localStorage.setItem(key, value); } catch (e) { /* private mode */ }
   }
 
+  function pane() { return window.DCPanes ? window.DCPanes.focused() : null; }
+
   function applyLayout() {
     var el = shell();
     if (!el) return;
     var explorer = read(EXPLORER);
     el.classList.toggle('explorer-hidden', explorer === null ? narrow() : explorer === 'hidden');
-    el.classList.toggle('panel-hidden', read(PANEL) === 'hidden');
     var height = parseInt(read(PANEL_HEIGHT), 10);
     if (height >= 80) el.style.setProperty('--panel-h', height + 'px');
   }
 
   // --- the query panel ----------------------------------------------------
-  // The page says what the panel shows (data-panel-url on #ctx). It is loaded
-  // when the panel is visible and the wanted content changed; browsing tables
-  // of one SQL connection keeps the console as it is.
-  var loaded = '';
-
-  function panelVisible() {
-    var el = shell();
-    return !!el && !el.classList.contains('panel-hidden');
+  // Every pane has one. The page says what the panel shows (data-panel-url on
+  // .ctx). It is loaded when the panel is visible and the wanted content
+  // changed; browsing tables of one SQL connection keeps the console as it is.
+  function panelVisible(p) {
+    return !!p && !p.classList.contains('panel-hidden');
   }
-  function syncPanel() {
-    var ctx = document.getElementById('ctx');
-    var body = document.getElementById('panel-body');
-    if (!ctx || !body || !panelVisible()) return;
+  // syncPanel returns a promise that settles when the panel shows what the
+  // page wants.
+  function syncPanel(p) {
+    p = p || pane();
+    if (!p) return Promise.resolve();
+    var ctx = p.querySelector('.ctx');
+    var body = p.querySelector('.panel-body');
+    if (!ctx || !body || !panelVisible(p)) return Promise.resolve();
     var want = ctx.getAttribute('data-panel-url') || '';
-    var title = document.getElementById('panel-title');
+    var title = p.querySelector('.panel-title');
     if (title) title.textContent = ctx.getAttribute('data-panel-title') || 'Queries';
-    if (want === loaded) return;
-    loaded = want;
+    if (want === body.getAttribute('data-loaded')) return body._loading || Promise.resolve();
+    body.setAttribute('data-loaded', want);
     if (!want) {
       body.innerHTML = '<p class="hint">Nothing to query on this page.</p>';
-      return;
+      return Promise.resolve();
     }
-    if (window.htmx) htmx.ajax('GET', want, { target: '#panel-body', swap: 'innerHTML' });
+    if (!window.htmx) return Promise.resolve();
+    body._loading = window.DCPanes.request(want, body);
+    return body._loading;
   }
   function setPanel(visible) {
-    var el = shell();
-    if (!el) return;
-    el.classList.toggle('panel-hidden', !visible);
+    var p = pane();
+    if (!p) return;
+    p.classList.toggle('panel-hidden', !visible);
     write(PANEL, visible ? 'shown' : 'hidden');
-    if (visible) { loaded = ''; syncPanel(); }
+    var body = p.querySelector('.panel-body');
+    if (visible) { if (body) body.removeAttribute('data-loaded'); syncPanel(p); }
   }
   function openPanelWith(url) {
-    var el = shell();
-    if (!el) return;
-    el.classList.remove('panel-hidden');
+    var p = pane();
+    if (!p) return;
+    p.classList.remove('panel-hidden');
     write(PANEL, 'shown');
-    loaded = url;
+    var body = p.querySelector('.panel-body');
+    if (body) body.setAttribute('data-loaded', url);
     if (window.htmx) {
       htmx.ajax('GET', url, { target: '#panel-body', swap: 'innerHTML' }).then(function () {
         var area = document.getElementById('sql-text');
@@ -72,27 +78,44 @@
       });
     }
   }
+  window.DCPanel = { sync: syncPanel };
 
+  // New panes start with the panel as the user left it last.
+  function initialPanel(p) {
+    p.classList.toggle('panel-hidden', read(PANEL) === 'hidden');
+  }
+  document.addEventListener('dc:pane-created', function (event) { initialPanel(event.detail.pane); });
   document.addEventListener('DOMContentLoaded', function () {
     applyLayout();
-    var ctx = document.getElementById('ctx');
-    if (ctx && ctx.hasAttribute('data-panel-open')) setPanel(true); else syncPanel();
+    var panes = document.querySelectorAll('.pane');
+    for (var i = 0; i < panes.length; i++) initialPanel(panes[i]);
+    var p = pane();
+    var ctx = p && p.querySelector('.ctx');
+    if (ctx && ctx.hasAttribute('data-panel-open')) setPanel(true); else syncPanel(p);
   });
   document.addEventListener('htmx:afterSettle', function (event) {
     var target = event.target;
-    if (!target || !(target.id === 'ctx' || target.id === 'content')) return;
-    var ctx = document.getElementById('ctx');
-    if (ctx && ctx.hasAttribute('data-panel-open')) setPanel(true); else syncPanel();
+    if (!target || !target.classList || !(target.classList.contains('ctx') || target.classList.contains('pane-content'))) return;
+    var p = target.closest('.pane');
+    if (!p || p !== pane()) return;
+    var ctx = p.querySelector('.ctx');
+    if (ctx && ctx.hasAttribute('data-panel-open')) setPanel(true); else syncPanel(p);
   });
-  document.addEventListener('htmx:historyRestore', syncPanel);
-
-  // --- resizing -----------------------------------------------------------
+  document.addEventListener('htmx:historyRestore', function () { syncPanel(); });
+  document.addEventListener('dc:pane-focus', function (event) {
+    if (!window.DCPanes.busy()) syncPanel(event.detail.pane);
+  });
+  document.addEventListener('dc:panes-ready', function () {
+    var p = pane();
+    if (p) syncPanel(p);
+  });
+    // --- resizing -----------------------------------------------------------
   document.addEventListener('pointerdown', function (event) {
     var grip = event.target.closest && event.target.closest('[data-panel-grip]');
     var el = shell();
     if (!grip || !el) return;
     event.preventDefault();
-    var panel = document.getElementById('panel');
+    var panel = grip.closest('.ide-panel');
     var startY = event.clientY;
     var startHeight = panel.getBoundingClientRect().height;
     var height = startHeight;
@@ -198,7 +221,7 @@
         el.classList.toggle('explorer-hidden', hidden);
         write(EXPLORER, hidden ? 'hidden' : 'shown');
       } else if (toggle.getAttribute('data-toggle') === 'panel') {
-        setPanel(el.classList.contains('panel-hidden'));
+        setPanel(!panelVisible(pane()));
       }
     }
     var exConn = closest('.ex-conn');
@@ -218,7 +241,7 @@
     }
     var menus = document.querySelectorAll('details.menu[open]');
     for (var i = 0; i < menus.length; i++) {
-      if (!menus[i].contains(target) || toggle || closest('[data-theme-set]') || closest('.menu-items a')) menus[i].removeAttribute('open');
+      if (!menus[i].contains(target) || toggle || closest('[data-theme-set]') || closest('[data-pane-action]') || closest('.menu-items a')) menus[i].removeAttribute('open');
     }
   });
   document.addEventListener('keydown', function (event) {
@@ -229,7 +252,7 @@
     if ((event.ctrlKey || event.metaKey) && event.key === '`') {
       event.preventDefault();
       var el = shell();
-      if (el) setPanel(el.classList.contains('panel-hidden'));
+      if (el) setPanel(!panelVisible(pane()));
     }
   });
 })();

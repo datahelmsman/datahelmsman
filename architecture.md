@@ -500,18 +500,29 @@ most 500 rows; with `DATACRAFT_NO_DELETE` the Delete boxes are ignored.
 
 ## Shell, tabs and query panel
 
-Every page of a connection (Mongo and SQL) is rendered by `ui.Workspace` into one IDE shell: menu bar,
-explorer (all visible connections, lazy trees via `/c/{conn}/tree`, `/c/{conn}/sqltree/{schema}`,
-`/c/{conn}/mongotree/{db}`), connection tabs, item tabs, `#content`, a collapsible bottom panel and a status bar.
-The content of Mongo (documents) and SQL (tables) stays separate; only the shell is shared.
+Every page of a connection (Mongo, SQL, storage) is rendered by `ui.Workspace` into one IDE shell: a single
+"DataCraft" menu (Tasks, View, Theme, Admin), an explorer, the main area with one or more panes and a status bar.
+The content of Mongo (documents), SQL (tables) and storage stays separate; only the shell is shared.
 
-- **Fragments:** links swap `#content`; for `HX-Request` (not history restore) the server returns a fragment
-  (`<title>`, `ContextRoot`, out-of-band status bar). Partial handlers check `HX-Target` (`results`, `designer`).
+- **Explorer:** two panes like a database IDE. Top: the connections (filter, `+` new, reload; one click selects, a double
+  click opens the start page). Bottom: the tree of the selected connection via `/c/{conn}/tree`,
+  `/c/{conn}/sqltree/{schema}`, `/c/{conn}/mongotree/{db}`, with a filter that runs in the browser (`shell.js`). The tree
+  follows the focused pane's connection. The divider is draggable (`datacraft.explorer.height`).
+- **Panes:** `.panes` holds any number of `section.pane`; each has its own tab bar, `#content` and query panel. Only the
+  focused pane carries the ids (`content`, `ctx`, `panel-body`, …): `panes.js` parks the ids of a pane in `data-sid`
+  when it loses the focus, so the server's `hx-target="#content"` and the existing fragments need no change. A pointer
+  or focus event inside a pane focuses it before htmx handles the click. `<template id="pane-template">` is rendered by
+  the same Go function as a pane. Split copies the active tab into a new pane to the right.
+- **Fragments:** links swap `#content` of the focused pane; for `HX-Request` (not history restore) the server returns a
+  fragment (`<title>`, `ContextRoot`, out-of-band status bar). Partial handlers check `HX-Target` (`results`, `designer`).
 - **Tabs:** the server decides what is a tab (`tabFor`: SQL table, Mongo collection, ERD, pipeline) and describes
-  the page in `#ctx` (`data-*`). `tabs.js` keeps them in `sessionStorage` (`datacraft.tabs.v1`, max 12 per connection).
-- **Query panel:** `#panel` is filled from `data-panel-url`: the SQL console (`/c/{conn}/console?panel=1`) or the
-  Mongo search form (`.../{coll}/query`). Visibility and height are kept in `localStorage`; Ctrl+` toggles it.
-  Opening `/c/{conn}/console` directly shows the page with the panel opened.
+  the page in `.ctx` (`data-*`, including `data-status`). `tabs.js` keeps panes and tabs in `sessionStorage`
+  (`datacraft.tabs.v2`, max 16 per pane); after a reload the server-rendered page belongs to the focused pane and the
+  others are loaded again, each taking the focus while loading (`DCPanes.loadIn`). The window URL follows the focus.
+- **Query panel:** every pane has one, filled from `data-panel-url`: the SQL console (`/c/{conn}/console?panel=1`) or
+  the Mongo search form (`.../{coll}/query`), so a console always belongs to its pane. Visibility and height are kept
+  in `localStorage`; Ctrl+` toggles the focused pane's panel. Opening `/c/{conn}/console` directly opens the panel.
+- **Status bar:** connection, kind, read-only and `via ssh` of the focused pane.
 - **Theme:** Catppuccin Latte/Macchiato via `--ctp-*` tokens; `theme.js` (auto/dark/light) runs in the head.
 - **Icons:** `ui/icons/sprite.svg` built by `icons/build.py` from catppuccin/vscode-icons (MIT, `LICENSE` alongside).
 

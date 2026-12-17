@@ -87,12 +87,14 @@ connections of the first admin.
 
 ## The interface
 
-DataCraft looks like an IDE: menu bar on top, an explorer with all your connections on the left, connection and
-table/collection tabs above the content, a query panel at the bottom and a status bar. Open tabs are remembered in
-the browser session.
+DataCraft looks like an IDE: one *DataCraft* menu (Tasks, View, Theme) on top, an explorer on the left (your
+connections above, the tables, collections or files of the selected one below, each with a filter), tabs and content
+in the middle, and a status bar. Open tabs and panes are remembered in the browser session.
 
-- **Theme:** Catppuccin Latte (light) and Macchiato (dark); follows the system, the sun/moon button in the menu bar overrides it.
-- **Query panel:** SQL console or MongoDB search for the current page. Toggle with `Ctrl+\`` or the *Queries* button in the status bar; drag its top edge to resize.
+- **Split:** the *split* button in a pane's tab bar (or *View → Split right*) opens the current tab in a new pane to the right;
+  open something else there to compare two tables side by side. Clicking into a pane focuses it, and the explorer opens items in the focused pane.
+- **Theme:** Catppuccin Latte (light) and Macchiato (dark); follows the system, *DataCraft → Theme* overrides it.
+- **Query panel:** every pane has its own: SQL console or MongoDB search for the page shown in that pane. Toggle with `Ctrl+\`` or the *Queries* button in the status bar; drag its top edge to resize.
 - **Icons:** from [catppuccin/vscode-icons](https://github.com/catppuccin/vscode-icons) (MIT, see `internal/web/ui/icons/LICENSE`).
 
 ## SSH tunnel
