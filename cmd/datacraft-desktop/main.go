@@ -74,7 +74,7 @@ func run() error {
 
 	var window context.Context
 	state := loadWindowState(cfg.Dir)
-	script := os.Getenv("DATACRAFT_DESKTOP_SCRIPT") // test hook: JavaScript run on every page load (it keeps its own state)
+	script := testScript() // empty unless built with -tags testhook
 	return wails.Run(&options.App{
 		Title:            "DataCraft",
 		Width:            state.Width,

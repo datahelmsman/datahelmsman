@@ -540,7 +540,7 @@ Three programs share `internal/bootstrap` (database, encryption box, accounts, p
   `followRedirects` resolves HTTP redirects in-process (the scheme shows the redirect body instead), `downloads` diverts
   `Content-Disposition: attachment` responses into a native save dialog and answers 204, and window size/position are kept in
   `window.json`. SQLite uses `sqldb.AnyDir`, which accepts any absolute path (a server confines files to one directory);
-  `Connection.ValidateFor(true)` skips the "relative name" rule. `DATACRAFT_DESKTOP_SCRIPT` runs a JavaScript file on every page
+  `Connection.ValidateFor(true)` skips the "relative name" rule. `DATACRAFT_DESKTOP_SCRIPT` (only in builds made with `-tags testhook`) runs a JavaScript file on every page
   load, as a test hook for driving the window.
 - Single-user mode hides the account, sign-out and admin entries (`ui.Nav.Single`).
 

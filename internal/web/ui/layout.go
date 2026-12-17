@@ -9,7 +9,7 @@ import (
 	"github.com/chasefleming/elem-go/htmx"
 )
 
-const htmxConfig = `{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}`
+const htmxConfig = `{"allowScriptTags":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}`
 
 // Nav describes the signed-in user for the navigation bar; nil shows only the
 // product name.

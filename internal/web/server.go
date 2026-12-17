@@ -382,12 +382,12 @@ func New(backend Backend, opts Options) http.Handler {
 
 	handler := limitBody(opts.MaxBodyBytes, root)
 	if opts.BaseURL != "/" {
-		handler = http.StripPrefix(strings.TrimSuffix(opts.BaseURL, "/"), root)
+		handler = http.StripPrefix(strings.TrimSuffix(opts.BaseURL, "/"), handler)
 	}
 	if opts.Desktop != nil && !opts.Desktop.Embedded {
 		handler = loopbackOnly(handler)
 	}
-	return handler
+	return secureHeaders(opts.SecureCookies, opts.BaseURL+"static/", handler)
 }
 
 // url builds a redirect target from the configured base only, never from the

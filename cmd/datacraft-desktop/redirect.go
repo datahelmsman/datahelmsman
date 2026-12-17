@@ -16,7 +16,7 @@ func followRedirects(next http.Handler) http.Handler {
 		for range maxRedirects {
 			probe := &redirectProbe{ResponseWriter: w}
 			next.ServeHTTP(probe, r)
-			slog.Debug("request", "method", r.Method, "path", r.URL.RequestURI(), "status", probe.status, "bytes", r.ContentLength)
+			slog.Debug("request", "method", r.Method, "path", r.URL.Path, "status", probe.status, "bytes", r.ContentLength)
 			if !probe.redirect {
 				return
 			}

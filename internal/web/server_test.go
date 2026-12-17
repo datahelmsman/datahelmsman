@@ -870,3 +870,33 @@ func (f fakeBackend) RemoveConnectionsOf(owner string) error {
 	f.record("removeconnectionsof:" + owner)
 	return f.err
 }
+
+func TestResponsesCarryHardeningHeaders(t *testing.T) {
+	c := newClient(t, fakeBackend{}, web.Options{SecureCookies: true})
+	response, _ := c.get("/")
+	for header, want := range map[string]string{
+		"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin", "Cache-Control": "no-store",
+	} {
+		if got := response.Header.Get(header); got != want {
+			t.Errorf("%s = %q, want %q", header, got, want)
+		}
+	}
+	if csp := response.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
+		t.Errorf("Content-Security-Policy = %q", csp)
+	}
+	if response.Header.Get("Strict-Transport-Security") == "" {
+		t.Error("no HSTS with secure cookies")
+	}
+	static, _ := c.get("/static/app.css")
+	if static.Header.Get("Cache-Control") == "no-store" {
+		t.Error("static files must stay cacheable")
+	}
+}
+
+func TestBodyLimitAlsoAppliesBehindABasePath(t *testing.T) {
+	c := newClient(t, fakeBackend{}, web.Options{BaseURL: "/m/", MaxBodyBytes: 100})
+	response, _ := c.do(http.MethodPost, "/m/c/dev/ping", http.Header{"X-Csrf-Token": {"x"}}, url.Values{"a": {strings.Repeat("x", 1000)}})
+	if response.StatusCode == http.StatusOK {
+		t.Errorf("an oversized body was accepted: %d", response.StatusCode)
+	}
+}

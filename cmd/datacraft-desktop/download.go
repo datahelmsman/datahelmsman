@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"mime"
@@ -22,6 +23,9 @@ func downloads(window func() context.Context, next http.Handler) http.Handler {
 		defer diverter.cleanup()
 		next.ServeHTTP(diverter, r)
 		if diverter.file == nil {
+			if diverter.failed != nil {
+				http.Error(w, diverter.failed.Error(), http.StatusInsufficientStorage)
+			}
 			return
 		}
 		diverter.finish(window(), w)
@@ -33,6 +37,7 @@ type diverter struct {
 	file     *os.File
 	filename string
 	failed   error
+	written  int64
 	decided  bool
 }
 
@@ -44,10 +49,7 @@ func (d *diverter) WriteHeader(status int) {
 	disposition := d.Header().Get("Content-Disposition")
 	if status == http.StatusOK && strings.HasPrefix(strings.ToLower(disposition), "attachment") {
 		_, params, _ := mime.ParseMediaType(disposition)
-		d.filename = params["filename"]
-		if d.filename == "" {
-			d.filename = "download"
-		}
+		d.filename = safeFilename(params["filename"])
 		file, err := os.CreateTemp("", "datacraft-download-*")
 		if err != nil {
 			d.failed = err
@@ -64,6 +66,12 @@ func (d *diverter) Write(p []byte) (int, error) {
 		d.WriteHeader(http.StatusOK)
 	}
 	if d.file != nil {
+		if d.written += int64(len(p)); d.written > maxDownload {
+			d.failed = errors.New("the download is larger than the allowed " + "size for saving through the window")
+			d.cleanup()
+			d.file = nil
+			return 0, d.failed
+		}
 		return d.file.Write(p)
 	}
 	if d.failed != nil {
@@ -114,4 +122,23 @@ func (d *diverter) finish(ctx context.Context, w http.ResponseWriter) {
 		slog.Error("download: write", "error", err)
 		_, _ = runtime.MessageDialog(ctx, runtime.MessageDialogOptions{Type: runtime.ErrorDialog, Title: "Save failed", Message: err.Error()})
 	}
+}
+
+// maxDownload bounds what one download may put into the temporary file.
+const maxDownload = 4 << 30
+
+// safeFilename keeps the last path element and printable characters, so a
+// name from the server cannot steer the save dialog to another directory.
+func safeFilename(name string) string {
+	name = name[strings.LastIndexAny(name, `/\`)+1:]
+	name = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == ':' || r == '*' || r == '?' || r == '"' || r == '<' || r == '>' || r == '|' {
+			return -1
+		}
+		return r
+	}, name)
+	if name = strings.Trim(name, ". "); name == "" {
+		return "download"
+	}
+	return name
 }
