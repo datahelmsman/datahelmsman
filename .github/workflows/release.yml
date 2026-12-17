@@ -62,6 +62,40 @@ jobs:
             --verify-tag --generate-notes --title "${GITHUB_REF_NAME}" \
             "${flags[@]}" dist/*
 
+  desktop-linux:
+    name: Build the Linux desktop window
+    runs-on: ubuntu-latest
+    needs: binaries
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Install GTK and WebKitGTK development files
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - name: Build (cgo, WebKitGTK 4.1)
+        run: |
+          set -euo pipefail
+          PKG=github.com/datahelmsman/datahelmsman/internal/version
+          LDFLAGS="-w -s -X ${PKG}.Version=${GITHUB_REF_NAME} -X ${PKG}.BuiltAt=$(date -u '+%Y-%m-%d_%H:%M:%S') -X ${PKG}.GitHash=$(git rev-parse HEAD)"
+          mkdir -p dist
+          CGO_ENABLED=1 go build -trimpath -tags desktop,production,webkit2_41 \
+            -o dist/datahelmsman-desktop-linux-amd64 -ldflags "$LDFLAGS" ./cmd/datahelmsman-desktop
+          (cd dist && sha256sum datahelmsman-desktop-linux-amd64 > datahelmsman-desktop-linux-amd64.sha256)
+
+      - name: Add it to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${GITHUB_REF_NAME}" dist/*
+
   image:
     name: Publish the container image
     runs-on: ubuntu-latest

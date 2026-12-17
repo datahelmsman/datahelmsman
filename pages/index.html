@@ -58,13 +58,24 @@
   <div class="card"><h3>Key-value, CQL, Couchbase</h3>Redis and Valkey key view, Cassandra and ScyllaDB, Couchbase – each with its own view.</div>
   <div class="card"><h3>Files</h3>S3-compatible storage and SFTP browsers; import and export can read straight from them.</div>
   <div class="card"><h3>Accounts</h3>Users, roles, passkeys, per-user or shared connections, encrypted secrets, SSH tunnels.</div>
+  <div class="card"><h3>Desktop app</h3>A native window for Windows and Linux; no server, loopback only.</div>
   <div class="card"><h3>Safe by default</h3>Read-only and no-delete modes, CSP and hardened headers, private-network guard on multi-user servers.</div>
+</div>
+
+<h2>Desktop app</h2>
+<div class="card">
+  <p><strong>The same interface in its own window</strong>, for one person on one machine: no server to run, no sign-up, and it only listens on the local loopback address. Files are saved through the system's own "save as" dialog, and SQLite files open by their full path.</p>
+  <ul>
+    <li><strong>Windows:</strong> <code>datahelmsman-desktop-windows-amd64.exe</code> (needs the WebView2 runtime, included in Windows 11).</li>
+    <li><strong>Linux:</strong> <code>datahelmsman-desktop-linux-amd64</code> (needs GTK 3 and WebKitGTK 4.1 installed).</li>
+    <li><strong>macOS:</strong> not built yet; use the web server binary and open it in a browser.</li>
+  </ul>
 </div>
 
 <h2>Try it</h2>
 <pre><code>docker run -p 8081:8081 -e DATAHELMSMAN_ALLOW_REGISTRATION=1 \
   ghcr.io/datahelmsman/datahelmsman:latest</code></pre>
-<p>Or download a binary for Linux, macOS or Windows from the <a href="https://github.com/datahelmsman/datahelmsman/releases">releases page</a>, or build it yourself with <code>go build ./cmd/datahelmsman</code>. A Windows and Linux desktop window is available as well. See the <a href="https://github.com/datahelmsman/datahelmsman#readme">README</a> for all settings.</p>
+<p>Or download a binary for Linux, macOS or Windows from the <a href="https://github.com/datahelmsman/datahelmsman/releases">releases page</a>, or build it yourself with <code>go build ./cmd/datahelmsman</code>. Prefer a window instead of a browser tab? See the desktop app above. See the <a href="https://github.com/datahelmsman/datahelmsman#readme">README</a> for all settings.</p>
 
 <footer>DataHelmsman is alpha software, provided as is. <a href="https://github.com/datahelmsman/datahelmsman">github.com/datahelmsman/datahelmsman</a></footer>
 </main>
