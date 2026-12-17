@@ -19,6 +19,7 @@ import (
 
 	"github.com/datahelmsman/datahelmsman/internal/auth"
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/kv"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/storage"
@@ -99,6 +100,17 @@ type Backend interface {
 	GridFSBuckets(ctx context.Context, conn, database string) ([]string, error)
 	GridFSFiles(ctx context.Context, conn, database, bucket string, skip int64) (service.GridFSListing, error)
 	GridFSDownload(ctx context.Context, conn, database, bucket, id string, start func(service.GridFSFile), w io.Writer) error
+	KVInfo(ctx context.Context, conn string) (map[string]map[string]string, error)
+	KVTree(ctx context.Context, conn, prefix string) ([]kv.Node, bool, error)
+	KVScan(ctx context.Context, conn, pattern string, cursor uint64) ([]kv.KeyInfo, uint64, error)
+	KVGet(ctx context.Context, conn, name string) (kv.Value, error)
+	KVSetString(ctx context.Context, conn, name, value string, keepTTL bool) error
+	KVHashSet(ctx context.Context, conn, name, field, value string) error
+	KVHashDelete(ctx context.Context, conn, name, field string) error
+	KVSetTTL(ctx context.Context, conn, name string, ttl time.Duration) error
+	KVDelete(ctx context.Context, conn, name string) error
+	KVDeletePrefix(ctx context.Context, conn, prefix string) (int, error)
+	KVExec(ctx context.Context, conn, line string, noDelete bool) (string, error)
 	StorageList(ctx context.Context, conn, dir string) ([]storage.Entry, error)
 	StorageOpen(ctx context.Context, conn, file string) (io.ReadCloser, int64, error)
 	StoragePut(ctx context.Context, conn, dir, name string, r io.Reader, size int64) error
@@ -229,6 +241,19 @@ func New(backend Backend, opts Options) http.Handler {
 	route("DELETE /c/{conn}", server.writable(server.removeConnection))
 	route("GET /c/{conn}/{$}", server.connectionHome)
 	route("GET /c/{conn}/tree", server.connTree)
+	route("GET /c/{conn}/keys", server.kvKeys)
+	route("GET /c/{conn}/key", server.kvKey)
+	route("GET /c/{conn}/kvinfo", server.kvInfoPage)
+	route("GET /c/{conn}/kvtree", server.kvTree)
+	route("GET /c/{conn}/kvconsole", server.kvConsolePanel)
+	route("POST /c/{conn}/kvconsole", server.kvConsole)
+	route("POST /c/{conn}/key", server.writable(server.kvCreate))
+	route("PUT /c/{conn}/key", server.writable(server.kvSet))
+	route("POST /c/{conn}/key/ttl", server.writable(server.kvSetTTL))
+	route("POST /c/{conn}/key/hash", server.writable(server.kvHashSet))
+	route("DELETE /c/{conn}/key/hash", server.writable(server.kvHashDelete))
+	route("DELETE /c/{conn}/key", server.writable(server.kvDelete))
+	route("DELETE /c/{conn}/keys", server.writable(server.kvDeletePrefix))
 	route("GET /c/{conn}/mongotree/{db}", server.mongoTree)
 	route("GET /c/{conn}/sqltree/{schema}", server.sqlTree)
 	route("GET /c/{conn}/new-table", server.sqlNewTablePage)

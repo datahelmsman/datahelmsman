@@ -27,6 +27,10 @@ func (s *Server) connectionHome(w http.ResponseWriter, r *http.Request) {
 		s.renderFiles(w, r, r.PathValue("conn"), "")
 		return
 	}
+	if config.IsKV(s.backend.ConnectionKind(r.PathValue("conn"))) {
+		s.kvKeys(w, r)
+		return
+	}
 	if config.IsSQL(s.backend.ConnectionKind(r.PathValue("conn"))) {
 		name := s.backend.ConnectionName(r.PathValue("conn"))
 		s.sqlPage(w, r, name, ui.SQLWelcome(name))

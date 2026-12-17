@@ -2,11 +2,11 @@
 
 Web admin UI for MongoDB and SQL databases as a single Go binary (no cgo),
 with users, roles and per-user or shared connections. MongoDB gets a document
-view; PostgreSQL, MySQL, MariaDB, SQL Server and SQLite get a table view with
+view; PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse and SQLite get a table view with
 SQL console, structure editor, dump, export, foreign key navigation and relation
 diagrams. Both get code snippets (Go, Java, Python, PHP, TypeScript, JavaScript);
-MongoDB also gets an aggregation pipeline designer (Valkey/Redis is planned). See
-`architecture.md`.
+MongoDB also gets an aggregation pipeline designer. Redis and Valkey get a key view, and S3 and SFTP
+a file browser. See `architecture.md`.
 
     task dev:stack:up   # development servers: MongoDB x3, PostgreSQL, MySQL, MariaDB, SQL Server
     task ci             # lint, test, build
@@ -96,6 +96,16 @@ in the middle, and a status bar. Open tabs and panes are remembered in the brows
 - **Theme:** Catppuccin Latte (light) and Macchiato (dark); follows the system, *DataCraft → Theme* overrides it.
 - **Query panel:** every pane has its own: SQL console or MongoDB search for the page shown in that pane. Toggle with `Ctrl+\`` or the *Queries* button in the status bar; drag its top edge to resize.
 - **Icons:** from [catppuccin/vscode-icons](https://github.com/catppuccin/vscode-icons) (MIT, see `internal/web/ui/icons/LICENSE`).
+
+## Redis and Valkey
+
+Kind *Redis / Valkey* (`redis://[:password@]host:6379/0`, `rediss://` for TLS; also works with KeyDB and Dragonfly)
+has its own view next to tables and documents: the explorer folds keys at `:`, the key list searches with a glob
+pattern (SCAN, paged), a key page shows strings, hashes, lists, sets, sorted sets and streams (long ones are cut) and
+edits strings, hash fields and expiry. The query panel is a command console. Read-only connections only allow
+commands that read; "no delete" mode refuses commands that remove data; connection-changing commands (`CONFIG`,
+`SELECT`, `SUBSCRIBE`, scripts, …) are never available, and `FLUSHALL`/`FLUSHDB` need a trailing `CONFIRM`. SSH
+tunnels work like for databases.
 
 ## SSH tunnel
 

@@ -133,6 +133,14 @@ func (c *Client) Exec(ctx context.Context, line string, policy Policy) (string, 
 	if err := policy.Check(args); err != nil {
 		return "", err
 	}
+	// Emptying a database is a typo away: it needs an explicit CONFIRM,
+	// which is not sent to the server.
+	if name := strings.ToUpper(args[0]); name == "FLUSHALL" || name == "FLUSHDB" {
+		if last := args[len(args)-1]; len(args) < 2 || last != "CONFIRM" {
+			return "", fmt.Errorf("%w: %s removes every key; to run it, add CONFIRM at the end", ErrForbidden, name)
+		}
+		args = args[:len(args)-1]
+	}
 	values := make([]any, len(args))
 	for i, a := range args {
 		values[i] = a

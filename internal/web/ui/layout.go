@@ -252,6 +252,7 @@ var kindHints = []struct{ Kind, Label, Placeholder string }{
 	{"mariadb", "MariaDB", "mariadb://user:password@host:3306/dbname"},
 	{"mssql", "SQL Server", "sqlserver://user:password@host:1433?database=dbname&encrypt=true"},
 	{"clickhouse", "ClickHouse", "clickhouse://user:password@host:9000/database?secure=true"},
+	{"redis", "Redis / Valkey", "redis://:password@host:6379/0 (rediss:// for TLS)"},
 	{"sqlite", "SQLite", "file name inside the SQLite directory, e.g. app.db"},
 	{"s3", "S3 / MinIO / R2", "s3://ACCESS:SECRET@host:9000/bucket?secure=false (bucket optional)"},
 	{"sftp", "SFTP / SSH files", "start directory, e.g. /srv/files or . (fill in the SSH section below)"},

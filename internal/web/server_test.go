@@ -12,10 +12,12 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/kv"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/storage"
@@ -60,6 +62,10 @@ type fakeBackend struct {
 	buckets   []string
 	listing   service.GridFSListing
 	fileBody  string
+	kvKeys    []kv.KeyInfo
+	kvNodes   []kv.Node
+	kvValue   kv.Value
+	kvOut     string
 	file      service.GridFSFile
 }
 
@@ -734,4 +740,59 @@ func (f fakeBackend) StorageRemove(_ context.Context, conn, target string) error
 func (f fakeBackend) StorageRename(_ context.Context, conn, target, name string) error {
 	f.record("storrename:" + conn + ":" + target + ":" + name)
 	return f.err
+}
+
+func (f fakeBackend) KVInfo(_ context.Context, conn string) (map[string]map[string]string, error) {
+	f.record("kvinfo:" + conn)
+	return map[string]map[string]string{"server": {"redis_version": "7.2.0"}, "keyspace": {"db0": "keys=3"}}, f.err
+}
+
+func (f fakeBackend) KVTree(_ context.Context, conn, prefix string) ([]kv.Node, bool, error) {
+	f.record("kvtree:" + conn + ":" + prefix)
+	return f.kvNodes, false, f.err
+}
+
+func (f fakeBackend) KVScan(_ context.Context, conn, pattern string, cursor uint64) ([]kv.KeyInfo, uint64, error) {
+	f.record(fmt.Sprintf("kvscan:%s:%s:%d", conn, pattern, cursor))
+	return f.kvKeys, 0, f.err
+}
+
+func (f fakeBackend) KVGet(_ context.Context, conn, name string) (kv.Value, error) {
+	f.record("kvget:" + conn + ":" + name)
+	return f.kvValue, f.err
+}
+
+func (f fakeBackend) KVSetString(_ context.Context, conn, name, value string, keep bool) error {
+	f.record(fmt.Sprintf("kvset:%s:%s:%s:%v", conn, name, value, keep))
+	return f.err
+}
+
+func (f fakeBackend) KVHashSet(_ context.Context, conn, name, field, value string) error {
+	f.record("kvhset:" + conn + ":" + name + ":" + field + ":" + value)
+	return f.err
+}
+
+func (f fakeBackend) KVHashDelete(_ context.Context, conn, name, field string) error {
+	f.record("kvhdel:" + conn + ":" + name + ":" + field)
+	return f.err
+}
+
+func (f fakeBackend) KVSetTTL(_ context.Context, conn, name string, ttl time.Duration) error {
+	f.record(fmt.Sprintf("kvttl:%s:%s:%s", conn, name, ttl))
+	return f.err
+}
+
+func (f fakeBackend) KVDelete(_ context.Context, conn, name string) error {
+	f.record("kvdel:" + conn + ":" + name)
+	return f.err
+}
+
+func (f fakeBackend) KVDeletePrefix(_ context.Context, conn, prefix string) (int, error) {
+	f.record("kvdelprefix:" + conn + ":" + prefix)
+	return 2, f.err
+}
+
+func (f fakeBackend) KVExec(_ context.Context, conn, line string, noDelete bool) (string, error) {
+	f.record(fmt.Sprintf("kvexec:%s:%s:%v", conn, line, noDelete))
+	return f.kvOut, f.err
 }

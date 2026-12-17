@@ -104,6 +104,13 @@ func TestConsolePolicy(t *testing.T) {
 			t.Errorf("%q with %+v: err = %v", tc.line, tc.p, err)
 		}
 	}
+	// Emptying the database needs CONFIRM.
+	if _, err := c.Exec(ctx, "FLUSHALL", Policy{}); !errors.Is(err, ErrForbidden) {
+		t.Errorf("FLUSHALL without confirmation: %v", err)
+	}
+	if out, err := c.Exec(ctx, "FLUSHALL CONFIRM", Policy{}); err != nil || out != `"OK"` {
+		t.Errorf("FLUSHALL CONFIRM: %q %v", out, err)
+	}
 	if _, err := SplitCommand(`GET "a`); err == nil {
 		t.Error("unbalanced quote accepted")
 	}

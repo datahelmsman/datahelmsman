@@ -177,6 +177,21 @@ services:
     ports:
       - "127.0.0.1:28041:9090"
 
+  # Key-value servers: Redis and its fork Valkey speak the same protocol.
+  redis-dev:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "datacraft"]
+    ports:
+      - "127.0.0.1:28042:6379"
+
+  valkey-dev:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--requirepass", "datacraft"]
+    ports:
+      - "127.0.0.1:28043:6379"
+
 volumes:
   mssql-dev-data:
   mysql-dev-data:

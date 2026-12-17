@@ -590,6 +590,18 @@ through the gated mux (`Server.app`) into a `capture` response writer whose body
 is an `io.Pipe` read by `StoragePut`, so nothing is spooled; the file name comes
 from the export's `Content-Disposition` unless the user typed one.
 
+## Key-value servers (Redis, Valkey)
+
+`internal/kv` wraps go-redis (the only importer, like the Mongo and SQL drivers) and has no UI code. `ParseURI` accepts
+`redis://` and `rediss://` with only the `skip_verify` option; `Connect` takes the tunnel's dial function (`Options.Dialer`).
+Listing is SCAN with a COUNT hint and a page size, the explorer tree scans at most 20000 keys per level and says when it
+stopped. `Get` caps collections at `MaxItems` and strings at `MaxValue`. The console (`Exec`) splits a line like
+redis-cli, applies `Policy` (never: state-changing, blocking, admin commands; read-only: an allow-list of read commands;
+no-delete: a list of commands that remove) and prints replies in redis-cli format. Kind `redis` is `config.IsKV`; it is
+excluded from `IsSQL`. `Pool.KV*` caches one client per connection (closed with the tunnel on edit), enforces read-only
+and maps errors (`ErrKeyNotFound`). The web side has its own pages (`/c/{conn}/keys`, `key`, `kvinfo`, `kvtree`,
+`kvconsole`); key pages are tabs keyed by name, the console is the pane's query panel.
+
 ## Optimistic concurrency
 
 The edit form carries a revision, the SHA-256 of the document's bytes as
