@@ -19,11 +19,13 @@ var compatTargets = []struct {
 	create []string
 	// noPK is set for engines without primary keys.
 	noPK bool
+	// noDump is set for engines without a dump.
+	noDump bool
 }{
 	{name: "cockroachdb", kind: "postgres", env: "DATACRAFT_TEST_COCKROACH_URI", create: pgCreate},
 	{name: "timescaledb", kind: "postgres", env: "DATACRAFT_TEST_TIMESCALE_URI", create: pgCreate},
 	{name: "yugabytedb", kind: "postgres", env: "DATACRAFT_TEST_YUGABYTE_URI", create: pgCreate},
-	{name: "questdb", kind: "postgres", env: "DATACRAFT_TEST_QUESTDB_URI", noPK: true, create: []string{
+	{name: "questdb", kind: "questdb", env: "DATACRAFT_TEST_QUESTDB_URI", noPK: true, noDump: true, create: []string{
 		`CREATE TABLE dc_compat (id INT, name VARCHAR, amount DOUBLE)`,
 		`INSERT INTO dc_compat VALUES (1,'alpha',10.5),(2,'beta',20.0),(3,'gamma',30.25)`,
 	}},
@@ -132,6 +134,9 @@ func TestWireCompatibleServers(t *testing.T) {
 			var csv bytes.Buffer
 			if err := db.Export(ctx, schema, "dc_compat", ReadRequest{Sort: []SortKey{{Column: "id"}}}, "csv", &csv); err != nil || !strings.Contains(csv.String(), "gamma") {
 				t.Fatalf("Export: %v\n%s", err, csv.String())
+			}
+			if target.noDump {
+				return
 			}
 			var dump bytes.Buffer
 			if err := db.Dump(ctx, &dump, DumpRequest{Schema: schema, Table: "dc_compat"}); err != nil || !strings.Contains(dump.String(), "alpha") {

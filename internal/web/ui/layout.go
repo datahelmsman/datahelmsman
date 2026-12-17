@@ -251,6 +251,7 @@ var kindHints = []struct{ Kind, Label, Placeholder string }{
 	{"mysql", "MySQL", "mysql://user:password@host:3306/dbname"},
 	{"mariadb", "MariaDB", "mariadb://user:password@host:3306/dbname"},
 	{"mssql", "SQL Server", "sqlserver://user:password@host:1433?database=dbname&encrypt=true"},
+	{"questdb", "QuestDB", "postgres://user:quest@host:8812/qdb?sslmode=disable"},
 	{"clickhouse", "ClickHouse", "clickhouse://user:password@host:9000/database?secure=true"},
 	{"redis", "Redis / Valkey", "redis://:password@host:6379/0 (rediss:// for TLS)"},
 	{"sqlite", "SQLite", "file name inside the SQLite directory, e.g. app.db"},

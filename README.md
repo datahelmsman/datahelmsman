@@ -97,6 +97,14 @@ in the middle, and a status bar. Open tabs and panes are remembered in the brows
 - **Query panel:** every pane has its own: SQL console or MongoDB search for the page shown in that pane. Toggle with `Ctrl+\`` or the *Queries* button in the status bar; drag its top edge to resize.
 - **Icons:** from [catppuccin/vscode-icons](https://github.com/catppuccin/vscode-icons) (MIT, see `internal/web/ui/icons/LICENSE`).
 
+## Servers that speak another engine's protocol
+
+These need no kind of their own and are tested (`task compat:up`, `task test:compat`): **CockroachDB**,
+**YugabyteDB** and **TimescaleDB** (kind PostgreSQL), **TiDB** and **Percona Server** (kind MySQL), **FerretDB** (kind
+MongoDB; the explain plan looks different). **QuestDB** has its own kind because it has no PostgreSQL catalogs; it
+has no keys, indexes or dump. Neon, Supabase and Aurora are plain PostgreSQL or MySQL. Greenplum should work like
+PostgreSQL but is untested, as there is no public image.
+
 ## Redis and Valkey
 
 Kind *Redis / Valkey* (`redis://[:password@]host:6379/0`, `rediss://` for TLS; also works with KeyDB and Dragonfly)

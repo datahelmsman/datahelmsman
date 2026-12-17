@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/datahelmsman/datahelmsman/internal/sqldb/sqlcheck"
@@ -79,6 +80,9 @@ type DB struct {
 	dialect Dialect
 	// denyWrites refuses every write made through this package.
 	denyWrites bool
+	// noReadTx is set for servers that refuse read-only transactions
+	// although they speak MySQL (TiDB).
+	noReadTx bool
 }
 
 // Options controls how a connection is opened.
@@ -103,6 +107,9 @@ func Open(ctx context.Context, kind, target string, opts Options) (*DB, error) {
 	case "postgres":
 		db.dialect = postgresDialect{}
 		db.sql, err = openPostgres(target, opts)
+	case "questdb":
+		db.dialect = questdbDialect{}
+		db.sql, err = openPostgres(target, opts)
 	case "mysql", "mariadb":
 		db.dialect = mysqlDialect{maria: kind == "mariadb"}
 		db.sql, err = openMySQL(target, opts, kind == "mariadb")
@@ -124,6 +131,12 @@ func Open(ctx context.Context, kind, target string, opts Options) (*DB, error) {
 	if err := db.sql.PingContext(ping); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping: %w", err)
+	}
+	if kind == "mysql" {
+		var version string
+		if db.sql.QueryRowContext(ping, "SELECT VERSION()").Scan(&version) == nil && strings.Contains(version, "TiDB") {
+			db.noReadTx = true
+		}
 	}
 	return db, nil
 }
@@ -209,14 +222,14 @@ func (d *DB) readOnly(ctx context.Context, fn func(Querier) error) error {
 // roll it back, and write statements are refused before they get that far.
 func (d *DB) readOnlyTx(isolation sql.IsolationLevel) *sql.TxOptions {
 	_, unsupported := d.dialect.(interface{ noReadOnlyTx() })
-	return &sql.TxOptions{ReadOnly: !unsupported, Isolation: isolation}
+	return &sql.TxOptions{ReadOnly: !unsupported && !d.noReadTx, Isolation: isolation}
 }
 
 // ValidateTarget checks a connection location for kinds with rules beyond
 // plain syntax, so a bad URI is refused when it is saved, not when used.
 func ValidateTarget(kind, target string) error {
 	switch kind {
-	case "postgres":
+	case "postgres", "questdb":
 		_, err := pgxParse(target, false)
 		return err
 	case "mysql", "mariadb":

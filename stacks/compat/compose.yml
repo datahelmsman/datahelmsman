@@ -1,0 +1,39 @@
+# Servers that speak the PostgreSQL, MySQL or MongoDB wire protocol and are
+# used through the existing PostgreSQL / MySQL / MongoDB connection kinds.
+# `task compat:up`, then `task test:compat`. Not part of the dev stack: the
+# images are large.
+name: datacraft-compat
+
+services:
+  cockroach:
+    image: cockroachdb/cockroach:latest
+    command: start-single-node --insecure
+    ports: ["127.0.0.1:28050:26257"]
+
+  timescale:
+    image: timescale/timescaledb:latest-pg17
+    environment: {POSTGRES_USER: datacraft, POSTGRES_PASSWORD: datacraft, POSTGRES_DB: datacraft_dev}
+    ports: ["127.0.0.1:28051:5432"]
+
+  questdb:
+    image: questdb/questdb:latest
+    ports: ["127.0.0.1:28052:8812"]
+
+  yugabyte:
+    image: yugabytedb/yugabyte:latest
+    command: bin/yugabyted start --background=false --ui=false
+    ports: ["127.0.0.1:28053:5433"]
+
+  tidb:
+    image: pingcap/tidb:latest
+    ports: ["127.0.0.1:28054:4000"]
+
+  percona:
+    image: percona/percona-server:8.0
+    environment: {MYSQL_ROOT_PASSWORD: datacraft, MYSQL_DATABASE: datacraft_dev}
+    ports: ["127.0.0.1:28055:3306"]
+
+  ferretdb:
+    image: ghcr.io/ferretdb/ferretdb-eval:2
+    environment: {POSTGRES_USER: datacraft, POSTGRES_PASSWORD: datacraft}
+    ports: ["127.0.0.1:28056:27017"]

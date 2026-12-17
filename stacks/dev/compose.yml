@@ -177,6 +177,13 @@ services:
     ports:
       - "127.0.0.1:28041:9090"
 
+  clickhouse-dev:
+    image: clickhouse/clickhouse-server:latest
+    restart: unless-stopped
+    environment: {CLICKHOUSE_USER: datacraft, CLICKHOUSE_PASSWORD: datacraft, CLICKHOUSE_DB: demo}
+    ports:
+      - "127.0.0.1:28060:9000"
+
   # Key-value servers: Redis and its fork Valkey speak the same protocol.
   redis-dev:
     image: redis:7-alpine

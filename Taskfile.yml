@@ -34,7 +34,22 @@ tasks:
   test:integration:
     desc: Run MongoDB and PostgreSQL integration tests against the development stack
     cmds:
-      - DATACRAFT_TEST_PG_URI="${DATACRAFT_TEST_PG_URI:-postgres://datacraft:datacraft@localhost:28030/datacraft_dev?sslmode=disable}" DATACRAFT_TEST_MYSQL_URI="${DATACRAFT_TEST_MYSQL_URI:-mysql://datacraft:datacraft@localhost:28031/datacraft_dev}" DATACRAFT_TEST_MARIADB_URI="${DATACRAFT_TEST_MARIADB_URI:-mariadb://datacraft:datacraft@localhost:28032/datacraft_dev}" DATACRAFT_TEST_MSSQL_URI="${DATACRAFT_TEST_MSSQL_URI:-sqlserver://datacraft:DataCraft%23Dev1@localhost:28033?database=datacraft_dev&encrypt=disable}" DATACRAFT_TEST_REDIS_URI="${DATACRAFT_TEST_REDIS_URI:-redis://:datacraft@localhost:28042/0}" DATACRAFT_TEST_VALKEY_URI="${DATACRAFT_TEST_VALKEY_URI:-redis://:datacraft@localhost:28043/0}" DATACRAFT_TEST_SFTP_ADDR="${DATACRAFT_TEST_SFTP_ADDR:-localhost:28040}" DATACRAFT_TEST_S3_URI="${DATACRAFT_TEST_S3_URI:-s3://k:s@localhost:28041?secure=false}" DATACRAFT_TEST_URI="${DATACRAFT_TEST_URI:-mongodb://mymongo:mymongo@localhost:28017/?authSource=admin}" DATACRAFT_TEST_URI_2="${DATACRAFT_TEST_URI_2:-mongodb://mymongo:mymongo@localhost:28018/?authSource=admin}" go test -race -tags=integration ./internal/mongo ./internal/service ./internal/sqldb
+      - DATACRAFT_TEST_PG_URI="${DATACRAFT_TEST_PG_URI:-postgres://datacraft:datacraft@localhost:28030/datacraft_dev?sslmode=disable}" DATACRAFT_TEST_MYSQL_URI="${DATACRAFT_TEST_MYSQL_URI:-mysql://datacraft:datacraft@localhost:28031/datacraft_dev}" DATACRAFT_TEST_MARIADB_URI="${DATACRAFT_TEST_MARIADB_URI:-mariadb://datacraft:datacraft@localhost:28032/datacraft_dev}" DATACRAFT_TEST_MSSQL_URI="${DATACRAFT_TEST_MSSQL_URI:-sqlserver://datacraft:DataCraft%23Dev1@localhost:28033?database=datacraft_dev&encrypt=disable}" DATACRAFT_TEST_CLICKHOUSE_URI="${DATACRAFT_TEST_CLICKHOUSE_URI:-clickhouse://datacraft:datacraft@localhost:28060/demo}" DATACRAFT_TEST_REDIS_URI="${DATACRAFT_TEST_REDIS_URI:-redis://:datacraft@localhost:28042/0}" DATACRAFT_TEST_VALKEY_URI="${DATACRAFT_TEST_VALKEY_URI:-redis://:datacraft@localhost:28043/0}" DATACRAFT_TEST_SFTP_ADDR="${DATACRAFT_TEST_SFTP_ADDR:-localhost:28040}" DATACRAFT_TEST_S3_URI="${DATACRAFT_TEST_S3_URI:-s3://k:s@localhost:28041?secure=false}" DATACRAFT_TEST_URI="${DATACRAFT_TEST_URI:-mongodb://mymongo:mymongo@localhost:28017/?authSource=admin}" DATACRAFT_TEST_URI_2="${DATACRAFT_TEST_URI_2:-mongodb://mymongo:mymongo@localhost:28018/?authSource=admin}" go test -race -tags=integration ./internal/mongo ./internal/service ./internal/sqldb
+
+  compat:up:
+    desc: Start servers that speak another engine's protocol (CockroachDB, YugabyteDB, TimescaleDB, QuestDB, TiDB, Percona, FerretDB)
+    cmds:
+      - docker compose -f stacks/compat/compose.yml up -d
+
+  compat:down:
+    desc: Stop the compatibility servers
+    cmds:
+      - docker compose -f stacks/compat/compose.yml down
+
+  test:compat:
+    desc: Run the compatibility tests against the servers of compat:up
+    cmds:
+      - DATACRAFT_TEST_COCKROACH_URI='postgres://root@localhost:28050/defaultdb?sslmode=disable' DATACRAFT_TEST_TIMESCALE_URI='postgres://datacraft:datacraft@localhost:28051/datacraft_dev?sslmode=disable' DATACRAFT_TEST_QUESTDB_URI='postgres://admin:quest@localhost:28052/qdb?sslmode=disable' DATACRAFT_TEST_YUGABYTE_URI='postgres://yugabyte:yugabyte@localhost:28053/yugabyte?sslmode=disable' DATACRAFT_TEST_TIDB_URI='mysql://root@localhost:28054/test' DATACRAFT_TEST_PERCONA_URI='mysql://root:datacraft@localhost:28055/datacraft_dev' go test -tags=integration -run TestWireCompatibleServers ./internal/sqldb
 
   build:
     desc: Build the datacraft executable
