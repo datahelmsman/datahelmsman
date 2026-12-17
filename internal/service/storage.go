@@ -16,37 +16,25 @@ var ErrStorageNotFound = errors.New("file or directory not found")
 
 // storageFS returns the open storage of a connection, opening it on first use.
 func (p *Pool) storageFS(ctx context.Context, id string) (storage.FS, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if fs, ok := p.storages[id]; ok {
-		return fs, nil
-	}
-	for _, c := range p.connections {
-		if c.ID != id {
-			continue
-		}
-		if !config.IsStorage(c.Kind) {
-			return nil, fmt.Errorf("%w: %q is not a storage connection", ErrWrongKind, c.Name)
-		}
-		fs, err := p.openStorage(ctx, c)
-		if err != nil {
-			return nil, fmt.Errorf("connection %q: %w", c.Name, err)
-		}
-		p.storages[id] = fs
-		return fs, nil
-	}
-	return nil, fmt.Errorf("%w: %q", ErrUnknownConnection, id)
+	return openCached(ctx, p, id, p.storages,
+		func(c config.Connection) error {
+			if !config.IsStorage(c.Kind) {
+				return fmt.Errorf("%w: %q is not a storage connection", ErrWrongKind, c.Name)
+			}
+			return nil
+		},
+		p.openStorage,
+		func(fs storage.FS) { _ = fs.Close() })
 }
 
-// openStorage connects; the caller holds p.mu.
-func (p *Pool) openStorage(ctx context.Context, c config.Connection) (storage.FS, error) {
+// openStorage connects; it runs without p.mu.
+func (p *Pool) openStorage(ctx context.Context, c config.Connection, dial dialFunc) (storage.FS, error) {
 	switch c.Kind {
 	case config.KindSFTP:
 		if c.SSH == nil {
 			return nil, errors.New("sftp connection without SSH settings")
 		}
-		p.dialer(c) // makes sure the tunnel exists
-		client, err := p.tunnels[c.ID].Client(ctx)
+		client, err := p.tunnelFor(c.ID).Client(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -56,7 +44,7 @@ func (p *Pool) openStorage(ctx context.Context, c config.Connection) (storage.FS
 		if err != nil {
 			return nil, err
 		}
-		s3, err := storage.NewS3(cfg, p.dialer(c))
+		s3, err := storage.NewS3(cfg, dial)
 		if err != nil {
 			return nil, err
 		}

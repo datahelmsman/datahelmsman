@@ -41,12 +41,14 @@ type Pool struct {
 	cqls        map[string]*cql.Client
 	cbs         map[string]*cb.Client
 	guard       bool
+	closed      bool
+	gates       map[string]*sync.Mutex
 	sqliteDir   string
 	pageSize    int64
 	store       *store.Store
 	box         *secret.Box
 
-	collectionLocks map[string]*sync.Mutex
+	collectionLocks map[string]*collectionLock
 
 	tasks      *tasks.Registry
 	background context.Context
@@ -196,59 +198,42 @@ func (p *Pool) ConnectionKind(id string) string {
 
 // sqlDB returns the open SQL connection, opening it on first use.
 func (p *Pool) sqlDB(ctx context.Context, id string) (*sqldb.DB, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if db, ok := p.sqlDBs[id]; ok {
-		return db, nil
-	}
-	for _, connection := range p.connections {
-		if connection.ID != id {
-			continue
-		}
-		if !config.IsSQL(connection.Kind) {
-			return nil, fmt.Errorf("%w: %q is not a SQL connection", ErrWrongKind, connection.Name)
-		}
-		if p.guard && connection.Owner != "" && (connection.Kind == config.KindExasol || connection.Kind == config.KindLibSQL) {
-			// These drivers cannot take a guarded dialer, so check the address here.
-			for _, host := range connection.Hosts() {
-				if err := netguard.CheckHost(ctx, host); err != nil {
-					return nil, fmt.Errorf("connection %q: %w", connection.Name, err)
+	return openCached(ctx, p, id, p.sqlDBs,
+		func(c config.Connection) error {
+			if !config.IsSQL(c.Kind) {
+				return fmt.Errorf("%w: %q is not a SQL connection", ErrWrongKind, c.Name)
+			}
+			return nil
+		},
+		func(ctx context.Context, c config.Connection, dial dialFunc) (*sqldb.DB, error) {
+			p.mu.Lock()
+			guard, sqliteDir := p.guard, p.sqliteDir
+			p.mu.Unlock()
+			if guard && c.Owner != "" && (c.Kind == config.KindExasol || c.Kind == config.KindLibSQL) {
+				// These drivers cannot take a guarded dialer, so check the address here.
+				for _, host := range c.Hosts() {
+					if err := netguard.CheckHost(ctx, host); err != nil {
+						return nil, err
+					}
 				}
 			}
-		}
-		db, err := sqldb.Open(ctx, connection.Kind, connection.URI, sqldb.Options{
-			ReadOnly: connection.ReadOnly, SQLiteDir: p.sqliteDir, Dial: p.dialer(connection),
-		})
-		if err != nil {
-			return nil, fmt.Errorf("connection %q: %w", connection.Name, err)
-		}
-		p.sqlDBs[id] = db
-		return db, nil
-	}
-	return nil, fmt.Errorf("%w: %q", ErrUnknownConnection, id)
+			return sqldb.Open(ctx, c.Kind, c.URI, sqldb.Options{ReadOnly: c.ReadOnly, SQLiteDir: sqliteDir, Dial: dial})
+		},
+		func(db *sqldb.DB) { _ = db.Close() })
 }
 
 func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if client, ok := p.clients[name]; ok {
-		return client, nil
-	}
-	for _, connection := range p.connections {
-		if connection.ID != name {
-			continue
-		}
-		if config.IsSQL(connection.Kind) || config.IsStorage(connection.Kind) || config.IsKV(connection.Kind) || config.IsCQL(connection.Kind) || config.IsCB(connection.Kind) {
-			return nil, fmt.Errorf("%w: %q is not a MongoDB connection", ErrWrongKind, connection.Name)
-		}
-		client, err := mongo.ConnectVia(ctx, connection.URI, p.dialer(connection))
-		if err != nil {
-			return nil, fmt.Errorf("connection %q: %w", connection.Name, err)
-		}
-		p.clients[name] = client
-		return client, nil
-	}
-	return nil, fmt.Errorf("%w: %q", ErrUnknownConnection, name)
+	return openCached(ctx, p, name, p.clients,
+		func(c config.Connection) error {
+			if config.IsSQL(c.Kind) || config.IsStorage(c.Kind) || config.IsKV(c.Kind) || config.IsCQL(c.Kind) || config.IsCB(c.Kind) {
+				return fmt.Errorf("%w: %q is not a MongoDB connection", ErrWrongKind, c.Name)
+			}
+			return nil
+		},
+		func(ctx context.Context, c config.Connection, dial dialFunc) (*mongo.Client, error) {
+			return mongo.ConnectVia(ctx, c.URI, dial)
+		},
+		func(c *mongo.Client) { _ = c.Close(context.Background()) })
 }
 
 // dialer returns the dial function of the connection's SSH tunnel, creating
@@ -270,44 +255,49 @@ func (p *Pool) dialer(c config.Connection) func(context.Context, string, string)
 	return t.Dial
 }
 
-// Close disconnects every open client.
+// Close disconnects every open client. New work is refused from the moment
+// it starts; the clients are closed outside the lock, so one that hangs does
+// not block the others.
 func (p *Pool) Close(ctx context.Context) error {
+	p.mu.Lock()
+	p.closed = true
+	p.mu.Unlock()
 	p.cancel() // abort running tasks and wait for them before disconnecting
 	p.workers.Wait()
+
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	clients, sqlDBs, storages, kvs, cqls, cbs, tunnels := p.clients, p.sqlDBs, p.storages, p.kvs, p.cqls, p.cbs, p.tunnels
+	p.clients, p.sqlDBs, p.storages = make(map[string]*mongo.Client), make(map[string]*sqldb.DB), make(map[string]storage.FS)
+	p.kvs, p.cqls, p.cbs = make(map[string]*kv.Client), make(map[string]*cql.Client), make(map[string]*cb.Client)
+	p.tunnels = make(map[string]*tunnel.Tunnel)
+	p.collectionLocks = nil
+	p.mu.Unlock()
+
 	var errs []error
-	for name, client := range p.clients {
+	for name, client := range clients {
 		if err := client.Close(ctx); err != nil {
 			errs = append(errs, fmt.Errorf("close %q: %w", name, err))
 		}
-		delete(p.clients, name)
 	}
-	for id, db := range p.sqlDBs {
+	for id, db := range sqlDBs {
 		if err := db.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("close %q: %w", id, err))
 		}
-		delete(p.sqlDBs, id)
 	}
-	for id, fs := range p.storages {
+	for _, fs := range storages {
 		_ = fs.Close()
-		delete(p.storages, id)
 	}
-	for id, c := range p.kvs {
+	for _, c := range kvs {
 		_ = c.Close()
-		delete(p.kvs, id)
 	}
-	for id, c := range p.cqls {
+	for _, c := range cqls {
 		c.Close()
-		delete(p.cqls, id)
 	}
-	for id, c := range p.cbs {
+	for _, c := range cbs {
 		c.Close()
-		delete(p.cbs, id)
 	}
-	for id, t := range p.tunnels {
+	for _, t := range tunnels {
 		_ = t.Close()
-		delete(p.tunnels, id)
 	}
 	return errors.Join(errs...)
 }

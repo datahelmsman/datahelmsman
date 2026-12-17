@@ -13,26 +13,17 @@ import (
 var ErrCBNotFound = errors.New("collection not found")
 
 func (p *Pool) cbClient(ctx context.Context, id string) (*cb.Client, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if c, ok := p.cbs[id]; ok {
-		return c, nil
-	}
-	for _, c := range p.connections {
-		if c.ID != id {
-			continue
-		}
-		if !config.IsCB(c.Kind) {
-			return nil, fmt.Errorf("%w: %q is not a Couchbase connection", ErrWrongKind, c.Name)
-		}
-		client, err := cb.Connect(ctx, c.URI, p.dialer(c))
-		if err != nil {
-			return nil, fmt.Errorf("connection %q: %w", c.Name, err)
-		}
-		p.cbs[id] = client
-		return client, nil
-	}
-	return nil, fmt.Errorf("%w: %q", ErrUnknownConnection, id)
+	return openCached(ctx, p, id, p.cbs,
+		func(c config.Connection) error {
+			if !config.IsCB(c.Kind) {
+				return fmt.Errorf("%w: %q is not a Couchbase connection", ErrWrongKind, c.Name)
+			}
+			return nil
+		},
+		func(ctx context.Context, c config.Connection, dial dialFunc) (*cb.Client, error) {
+			return cb.Connect(ctx, c.URI, dial)
+		},
+		func(c *cb.Client) { c.Close() })
 }
 
 func cbErr(err error) error {

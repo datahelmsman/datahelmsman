@@ -55,3 +55,17 @@ func TestTunnelChangeNeedsOwnershipBeforeAnythingTouchesTheNetwork(t *testing.T)
 		t.Errorf("the host was probed before the owner was checked (%s)", time.Since(start))
 	}
 }
+
+func TestNothingOpensAfterClose(t *testing.T) {
+	pool, _, _ := managed(t)
+	if err := pool.AddConnection(alice, config.Connection{Kind: "postgres", Name: "pg", URI: "postgres://u:p@93.184.216.34/x"}); err != nil {
+		t.Fatal(err)
+	}
+	id := idOf(t, pool, alice, "pg")
+	if err := pool.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.Ping(t.Context(), id); !errors.Is(err, service.ErrPoolClosed) {
+		t.Errorf("Ping after Close: %v", err)
+	}
+}

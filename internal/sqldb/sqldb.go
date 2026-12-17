@@ -85,6 +85,9 @@ type DB struct {
 	noReadTx bool
 }
 
+// maxOpenConns bounds the sessions DataCraft holds per SQL connection.
+const maxOpenConns = 10
+
 // Options controls how a connection is opened.
 type Options struct {
 	// ReadOnly makes the connection refuse writes where the engine allows it.
@@ -142,6 +145,10 @@ func Open(ctx context.Context, kind, target string, opts Options) (*DB, error) {
 		return nil, err
 	}
 	db.sql.SetConnMaxLifetime(30 * time.Minute)
+	// A page makes a handful of queries; an unbounded pool lets one busy
+	// connection open as many sessions as the server allows.
+	db.sql.SetMaxOpenConns(maxOpenConns)
+	db.sql.SetMaxIdleConns(maxOpenConns / 2)
 	ping, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := db.sql.PingContext(ping); err != nil {

@@ -13,26 +13,17 @@ import (
 var ErrCQLNotFound = errors.New("keyspace or table not found")
 
 func (p *Pool) cqlClient(ctx context.Context, id string) (*cql.Client, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if c, ok := p.cqls[id]; ok {
-		return c, nil
-	}
-	for _, c := range p.connections {
-		if c.ID != id {
-			continue
-		}
-		if !config.IsCQL(c.Kind) {
-			return nil, fmt.Errorf("%w: %q is not a Cassandra connection", ErrWrongKind, c.Name)
-		}
-		client, err := cql.Connect(ctx, c.URI, p.dialer(c))
-		if err != nil {
-			return nil, fmt.Errorf("connection %q: %w", c.Name, err)
-		}
-		p.cqls[id] = client
-		return client, nil
-	}
-	return nil, fmt.Errorf("%w: %q", ErrUnknownConnection, id)
+	return openCached(ctx, p, id, p.cqls,
+		func(c config.Connection) error {
+			if !config.IsCQL(c.Kind) {
+				return fmt.Errorf("%w: %q is not a Cassandra connection", ErrWrongKind, c.Name)
+			}
+			return nil
+		},
+		func(ctx context.Context, c config.Connection, dial dialFunc) (*cql.Client, error) {
+			return cql.Connect(ctx, c.URI, dial)
+		},
+		func(c *cql.Client) { c.Close() })
 }
 
 func cqlErr(err error) error {

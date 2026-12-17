@@ -56,3 +56,22 @@ func TestRegistryLifecycle(t *testing.T) {
 		t.Fatal("onUpdate was never called")
 	}
 }
+
+func TestFinishedTasksArePruned(t *testing.T) {
+	r := NewRegistry(nil)
+	for i := 0; i < 3*maxFinished; i++ {
+		id, _ := r.Start("job")
+		r.Finish(id, nil)
+	}
+	running, _ := r.Start("still going")
+	if got := len(r.Snapshot()); got > maxFinished+2 {
+		t.Errorf("registry keeps %d tasks", got)
+	}
+	found := false
+	for _, task := range r.Snapshot() {
+		found = found || (task.ID == running && task.State == Running)
+	}
+	if !found {
+		t.Error("a running task was pruned")
+	}
+}

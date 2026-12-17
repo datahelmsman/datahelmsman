@@ -72,11 +72,19 @@ func (p *Pool) StartCopy(ctx context.Context, request CopyRequest) (int, error) 
 	if request.Collection != "" {
 		description = fmt.Sprintf("Copy %s.%s.%s to %s.%s", from, request.SourceDB, request.Collection, to, request.DestDB)
 	}
+	// Counted under the lock Close takes, so a worker cannot start after
+	// Close began waiting for them.
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		return 0, ErrPoolClosed
+	}
+	p.workers.Add(1)
+	p.mu.Unlock()
 	id, progress := p.tasks.Start(description)
 	p.tasks.SetOwner(id, request.Owner)
 	taskCtx, cancel := context.WithCancel(p.background)
 	p.tasks.RegisterCancel(id, cancel)
-	p.workers.Add(1)
 	go func() {
 		defer p.workers.Done()
 		defer cancel()

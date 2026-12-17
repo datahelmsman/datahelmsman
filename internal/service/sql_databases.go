@@ -67,7 +67,7 @@ func (p *Pool) DeleteSQLiteDatabase(pr Principal, id string) error {
 			return fmt.Errorf("%w: connection %q uses the same file", ErrAlreadyExists, other.Name)
 		}
 	}
-	p.dropClient(id) // close the handle first so the file is not in use
+	p.dropClientNow(id) // close the handle first so the file is not in use
 	if err := sqldb.DeleteSQLiteFile(p.sqliteDir, c.URI); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

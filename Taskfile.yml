@@ -74,7 +74,7 @@ tasks:
       - CGO_ENABLED=1 go build -tags desktop,production,webkit2_41 -o bin/datacraft-desktop ./cmd/datacraft-desktop
 
   demo:desktop:
-    desc: Start the desktop window with a throw-away config holding the dev stack's connections (start it twice: the first start creates the user, the second imports the connections)
+    desc: "Start the desktop window with a throw-away config holding the dev stack's connections (start twice: the first start creates the user, the second imports the connections)"
     deps: [build:desktop]
     cmds:
       - mkdir -p /tmp/datacraft-demo

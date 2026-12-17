@@ -115,6 +115,32 @@ func (r *Registry) Cancel(id int) bool {
 	return runnable
 }
 
+// Finished tasks are kept for a while so their result can be read, but not
+// forever: keep at most maxFinished, none older than keepFinished.
+const (
+	maxFinished  = 100
+	keepFinished = time.Hour
+)
+
+// prune drops old finished tasks. The caller holds r.mu.
+func (r *Registry) prune(now time.Time) {
+	finished := 0
+	for _, t := range r.entries {
+		if t.State != Running {
+			finished++
+		}
+	}
+	kept := r.entries[:0]
+	for _, t := range r.entries {
+		if t.State != Running && (finished > maxFinished || now.Sub(t.FinishedAt) > keepFinished) {
+			finished--
+			continue
+		}
+		kept = append(kept, t)
+	}
+	r.entries = kept
+}
+
 // Start registers a running task and returns its identifier and a progress
 // callback. The description is the short summary, the detail the current
 // sub-step shown beneath it.
@@ -122,6 +148,7 @@ func (r *Registry) Start(description string) (int, Progress) {
 	r.mu.Lock()
 	r.nextID++
 	id := r.nextID
+	r.prune(time.Now())
 	r.entries = append(r.entries, Task{
 		ID:          id,
 		Description: description,

@@ -326,6 +326,16 @@ func (p *Pool) persist(c config.Connection) error {
 	})
 }
 
+// dropClientNow is dropClient for a SQL handle that must be closed before
+// the caller goes on (a SQLite file about to be deleted). The caller holds p.mu.
+func (p *Pool) dropClientNow(id string) {
+	if db, ok := p.sqlDBs[id]; ok {
+		delete(p.sqlDBs, id)
+		_ = db.Close()
+	}
+	p.dropClient(id)
+}
+
 // dropClient forgets the cached client so the next use reconnects with the
 // current settings. The caller holds p.mu.
 func (p *Pool) dropClient(id string) {

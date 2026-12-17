@@ -3,6 +3,7 @@ package mongo
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -53,6 +54,9 @@ func (c *Client) Stream(ctx context.Context, database, collection string, filter
 		next, current = func() bool { return cursor.Next(ctx) }, func() bson.Raw { return cursor.Current }
 		closeFn = func() { cursorErr = cursor.Err(); _ = cursor.Close(ctx) }
 	}
+	closeOnce := closeFn
+	var once sync.Once
+	closeFn = func() { once.Do(closeOnce) }
 	defer closeFn()
 
 	for next() {

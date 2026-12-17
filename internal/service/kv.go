@@ -16,26 +16,17 @@ var ErrKeyNotFound = errors.New("key not found")
 // kvClient returns the open key-value client of a connection, opening it on
 // first use.
 func (p *Pool) kvClient(ctx context.Context, id string) (*kv.Client, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if c, ok := p.kvs[id]; ok {
-		return c, nil
-	}
-	for _, c := range p.connections {
-		if c.ID != id {
-			continue
-		}
-		if !config.IsKV(c.Kind) {
-			return nil, fmt.Errorf("%w: %q is not a key-value connection", ErrWrongKind, c.Name)
-		}
-		client, err := kv.Connect(ctx, c.URI, p.dialer(c))
-		if err != nil {
-			return nil, fmt.Errorf("connection %q: %w", c.Name, err)
-		}
-		p.kvs[id] = client
-		return client, nil
-	}
-	return nil, fmt.Errorf("%w: %q", ErrUnknownConnection, id)
+	return openCached(ctx, p, id, p.kvs,
+		func(c config.Connection) error {
+			if !config.IsKV(c.Kind) {
+				return fmt.Errorf("%w: %q is not a key-value connection", ErrWrongKind, c.Name)
+			}
+			return nil
+		},
+		func(ctx context.Context, c config.Connection, dial dialFunc) (*kv.Client, error) {
+			return kv.Connect(ctx, c.URI, dial)
+		},
+		func(c *kv.Client) { _ = c.Close() })
 }
 
 // kvWrite returns the client of a connection that may be written to.

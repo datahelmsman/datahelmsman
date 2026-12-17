@@ -88,16 +88,32 @@ func (p *Pool) lockCollection(name, database, collection string) func() {
 	key := name + "\x00" + database + "\x00" + collection
 	p.mu.Lock()
 	if p.collectionLocks == nil {
-		p.collectionLocks = make(map[string]*sync.Mutex)
+		p.collectionLocks = make(map[string]*collectionLock)
 	}
 	lock, ok := p.collectionLocks[key]
 	if !ok {
-		lock = &sync.Mutex{}
+		lock = &collectionLock{}
 		p.collectionLocks[key] = lock
 	}
+	lock.users++
 	p.mu.Unlock()
-	lock.Lock()
-	return lock.Unlock
+	lock.mu.Lock()
+	return func() {
+		lock.mu.Unlock()
+		p.mu.Lock()
+		// Forget the lock when nobody holds or waits for it, so the table
+		// does not grow with every collection ever edited.
+		if lock.users--; lock.users == 0 && p.collectionLocks[key] == lock {
+			delete(p.collectionLocks, key)
+		}
+		p.mu.Unlock()
+	}
+}
+
+// collectionLock is a mutex with a count of those holding or waiting for it.
+type collectionLock struct {
+	mu    sync.Mutex
+	users int
 }
 
 // UpdateDocument replaces the stored document with the edited text. The _id
