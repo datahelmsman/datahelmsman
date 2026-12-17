@@ -19,7 +19,7 @@ func (s *Server) shellFor(r *http.Request, conn string) ui.Shell {
 	shell := ui.Shell{Active: conn}
 	for _, view := range s.backend.VisibleConnections(s.principal(r)) {
 		kind := view.EffectiveKind()
-		item := ui.ShellConn{ID: view.ID, Name: view.Name, Kind: kind, ReadOnly: view.ReadOnly || s.opts.ReadOnly, Mongo: kind == config.KindMongo, Storage: config.IsStorage(kind)}
+		item := ui.ShellConn{ID: view.ID, Home: s.connURL(view.ID), Name: view.Name, Kind: kind, ReadOnly: view.ReadOnly || s.opts.ReadOnly, Mongo: kind == config.KindMongo, Storage: config.IsStorage(kind)}
 		shell.Conns = append(shell.Conns, item)
 		if view.ID == conn {
 			shell.Status = statusText(item)

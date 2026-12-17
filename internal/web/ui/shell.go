@@ -11,7 +11,9 @@ import (
 // ShellConn is one connection in the explorer.
 type ShellConn struct {
 	ID, Name, Kind string
-	ReadOnly       bool
+	// Home is the connection's start page.
+	Home     string
+	ReadOnly bool
 	// Mongo is true for document databases, Storage for S3 and SFTP; every
 	// other kind is a SQL engine.
 	Mongo, Storage bool
@@ -135,31 +137,74 @@ func kindIcon(conn ShellConn) string {
 	return "db"
 }
 
-// explorer lists the connections; the active one is open and loads its tree
-// at once, the others when they are opened.
+// treeTitle names what the lower explorer pane lists for a connection.
+func treeTitle(conn ShellConn) string {
+	switch {
+	case conn.Storage:
+		return "Buckets and files"
+	case conn.Mongo:
+		return "Databases and collections"
+	}
+	return "Tables, views"
+}
+
+// explorer has two panes like a database IDE: the connections on top and,
+// below, what the selected connection contains. shell.js loads the tree of
+// another connection into #explorer-tree when one is selected.
 func explorer(baseURL string, shell Shell) elem.Node {
-	nodes := make([]elem.Node, 0, len(shell.Conns))
-	for _, conn := range shell.Conns {
-		props := attrs.Props{attrs.Class: "tree-conn"}
-		trigger := "toggle from:closest details once"
+	items := make([]elem.Node, 0, len(shell.Conns))
+	var active *ShellConn
+	for i, conn := range shell.Conns {
+		class := "ex-conn"
 		if conn.ID == shell.Active {
-			props["open"] = "true"
-			trigger = "load"
+			class += " active"
+			active = &shell.Conns[i]
 		}
 		label := []elem.Node{Icon(kindIcon(conn)), elem.Text(" " + conn.Name)}
 		if conn.ReadOnly {
 			label = append(label, elem.Span(attrs.Props{attrs.Class: "badge"}, elem.Text("read-only")))
 		}
-		nodes = append(nodes, elem.Details(props,
-			elem.Summary(attrs.Props{attrs.Title: conn.Kind}, label...),
-			elem.Div(attrs.Props{htmx.HXGet: baseURL + "c/" + url.PathEscape(conn.ID) + "/tree", htmx.HXTrigger: trigger, htmx.HXSwap: "innerHTML"},
-				elem.Text("loading…")),
-		))
+		label = append(label, elem.Span(attrs.Props{attrs.Class: "ex-kind"}, elem.Text(conn.Kind)))
+		items = append(items, elem.Li(nil, elem.A(attrs.Props{
+			attrs.Href: conn.Home, attrs.Class: class, attrs.Title: "Click to select, double-click to open",
+			"data-conn": conn.ID, "data-tree": baseURL + "c/" + url.PathEscape(conn.ID) + "/tree", "data-tree-title": treeTitle(conn),
+		}, label...)))
 	}
-	if len(nodes) == 0 {
-		nodes = append(nodes, elem.Em(nil, elem.Text("no connections")))
+	var top elem.Node = elem.Ul(attrs.Props{attrs.ID: "ex-conn-list", attrs.Class: "ex-list"}, items...)
+	if len(items) == 0 {
+		top = elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("No connections yet. "),
+			elem.A(attrs.Props{attrs.Href: baseURL}, elem.Text("New connection")))
 	}
-	return elem.Aside(attrs.Props{attrs.ID: "explorer", attrs.Class: "ide-explorer"}, nodes...)
+	tree := elem.Div(attrs.Props{attrs.ID: "explorer-tree", attrs.Class: "ex-tree-body"},
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Select a connection.")))
+	title := "Tables, views"
+	if active != nil {
+		title = treeTitle(*active)
+		tree = elem.Div(attrs.Props{attrs.ID: "explorer-tree", attrs.Class: "ex-tree-body", "data-conn": active.ID,
+			htmx.HXGet: baseURL + "c/" + url.PathEscape(active.ID) + "/tree", htmx.HXTrigger: "load", htmx.HXSwap: "innerHTML"},
+			elem.Text("loading…"))
+	}
+	return elem.Aside(attrs.Props{attrs.ID: "explorer", attrs.Class: "ide-explorer"},
+		elem.Section(attrs.Props{attrs.Class: "ex-pane ex-conns", "aria-label": "Connections"},
+			elem.Div(attrs.Props{attrs.Class: "ex-head"},
+				elem.Strong(nil, elem.Text("Connections")), elem.Span(attrs.Props{attrs.Class: "spacer"}),
+				elem.A(attrs.Props{attrs.Href: baseURL, attrs.Class: "ex-btn", attrs.Title: "New connection", "aria-label": "New connection"}, elem.Text("+")),
+				elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "ex-btn", "data-ex-reload": "conns", attrs.Title: "Reload", "aria-label": "Reload"}, elem.Text("\u21bb"))),
+			exFilter("Search connection", "#ex-conn-list"),
+			elem.Div(attrs.Props{attrs.Class: "ex-scroll"}, top)),
+		elem.Div(attrs.Props{attrs.Class: "ex-grip", attrs.Title: "Drag to resize", "data-ex-grip": "true"}),
+		elem.Section(attrs.Props{attrs.Class: "ex-pane ex-objects", "aria-label": "Objects"},
+			elem.Div(attrs.Props{attrs.Class: "ex-head"},
+				elem.Strong(attrs.Props{attrs.ID: "ex-tree-title"}, elem.Text(title)), elem.Span(attrs.Props{attrs.Class: "spacer"}),
+				elem.Button(attrs.Props{attrs.Type: "button", attrs.Class: "ex-btn", "data-ex-reload": "tree", attrs.Title: "Reload", "aria-label": "Reload"}, elem.Text("\u21bb"))),
+			exFilter("Filter tree", "#explorer-tree"),
+			elem.Div(attrs.Props{attrs.Class: "ex-scroll"}, tree)))
+}
+
+// filterInput narrows the entries of the element it points at; shell.js does
+// the filtering in the browser.
+func exFilter(placeholder, target string) elem.Node {
+	return elem.Input(attrs.Props{attrs.Type: "search", attrs.Class: "ex-filter", attrs.Placeholder: placeholder, "aria-label": placeholder, "data-filter": target, attrs.Autocomplete: "off"})
 }
 
 // queryPanel is the area below the content for SQL and MongoDB queries. Its

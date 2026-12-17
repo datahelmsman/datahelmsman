@@ -100,3 +100,13 @@ func TestCollectionSearchFormLivesInThePanel(t *testing.T) {
 		t.Errorf("the form is a fragment")
 	}
 }
+
+func TestExplorerHasConnectionsOnTopAndTheTreeBelow(t *testing.T) {
+	c := newClient(t, fakeBackend{databases: []string{"app"}, connections: []config.Connection{{Name: "dev", URI: "mongodb://x"}, {Name: "other", URI: "mongodb://y"}}}, web.Options{})
+	_, body := c.get("/c/dev/db/app")
+	for _, want := range []string{`aria-label="Connections"`, `aria-label="Objects"`, `id="explorer-tree"`, `data-tree="/c/dev/tree"`, `data-tree="/c/other/tree"`, `data-ex-grip`, `data-filter="#explorer-tree"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("explorer lacks %q", want)
+		}
+	}
+}
