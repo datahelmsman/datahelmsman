@@ -106,7 +106,7 @@ func FromEnv() (Config, error) {
 		Debug:             os.Getenv(envDebug) == "1",
 		ReadOnly:          os.Getenv(envRO) == "1",
 		NoDelete:          os.Getenv(envNoDel) == "1",
-		AllowRegistration: os.Getenv(envReg) != "0",
+		AllowRegistration: os.Getenv(envReg) == "1",
 		SecretKey:         os.Getenv(envKey),
 		SQLiteDir:         os.Getenv(envSQLite),
 		PublicURL:         strings.TrimRight(os.Getenv(envPublic), "/"),

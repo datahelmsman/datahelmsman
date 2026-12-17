@@ -31,6 +31,8 @@ type Session struct {
 	webauthnUntil time.Time
 	Flash         string
 	expires       time.Time
+	// lastSeen orders the sessions for eviction: the ones nobody uses go first.
+	lastSeen time.Time
 }
 
 // sessionStore is an in-memory session map bounded by maxSessions so an
@@ -77,6 +79,7 @@ func (s *sessionStore) load(r *http.Request) *Session {
 		delete(s.sessions, session.ID)
 		return nil
 	}
+	session.lastSeen = s.now()
 	return session
 }
 
@@ -88,7 +91,7 @@ func (s *sessionStore) start(w http.ResponseWriter, r *http.Request) *Session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.evictLocked()
-	session := &Session{ID: randomToken(), CSRF: randomToken(), expires: s.now().Add(sessionTTL)}
+	session := &Session{ID: randomToken(), CSRF: randomToken(), expires: s.now().Add(sessionTTL), lastSeen: s.now()}
 	s.sessions[session.ID] = session
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
@@ -138,15 +141,41 @@ func (s *sessionStore) evictLocked() {
 			delete(s.sessions, id)
 		}
 	}
+	// Still full: drop the session nobody has used for longest, anonymous
+	// ones first, so a flood of anonymous requests cannot sign users out.
 	for len(s.sessions) >= maxSessions {
-		var oldest *Session
+		var victim *Session
 		for _, session := range s.sessions {
-			if oldest == nil || session.expires.Before(oldest.expires) {
-				oldest = session
+			switch {
+			case victim == nil:
+				victim = session
+			case victim.Authenticated != session.Authenticated:
+				if !session.Authenticated {
+					victim = session
+				}
+			case session.lastSeen.Before(victim.lastSeen):
+				victim = session
 			}
 		}
-		delete(s.sessions, oldest.ID)
+		delete(s.sessions, victim.ID)
 	}
+}
+
+// dropUser ends every session of a user except keep, after a password change
+// or reset, so a stolen cookie stops working.
+func (s *sessionStore) dropUser(userID string, keep *Session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, session := range s.sessions {
+		if session != keep && session.Authenticated && session.UserID == userID {
+			delete(s.sessions, id)
+		}
+	}
+}
+
+// forget tells the browser to delete the session cookie.
+func (s *sessionStore) forget(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: s.path, MaxAge: -1, HttpOnly: true, Secure: s.secure || r.TLS != nil, SameSite: http.SameSiteLaxMode})
 }
 
 // takeFlash returns and clears the pending flash message.

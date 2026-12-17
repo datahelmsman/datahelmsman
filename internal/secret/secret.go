@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 )
@@ -88,6 +89,10 @@ func LoadKey(configured, path string) ([]byte, error) {
 	}
 	data, err := os.ReadFile(path)
 	if err == nil {
+		if info, statErr := os.Stat(path); statErr == nil && info.Mode().Perm()&0o077 != 0 {
+			// Not an error: mounted secrets are often 0444. But it is worth knowing.
+			slog.Warn("the key file is readable by other users; restrict it with chmod 600", "path", path)
+		}
 		return parseKey(string(data))
 	}
 	if !errors.Is(err, os.ErrNotExist) {

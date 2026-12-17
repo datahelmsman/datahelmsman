@@ -176,10 +176,12 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.sessions.signIn(fresh, user.ID)
 		s.sessions.setFlash(fresh, "Welcome! You are the first user, so you are the admin.")
 		http.Redirect(w, r, s.url("/"), http.StatusFound)
-	case err == nil:
+	case err == nil, errors.Is(err, auth.ErrEmailTaken):
+		// An address that is taken gets the same answer, so the form does not
+		// tell strangers who has an account.
 		s.sessions.setFlash(session, "Account created. An admin has to approve it before you can sign in.")
 		http.Redirect(w, r, s.url("login"), http.StatusFound)
-	case errors.Is(err, auth.ErrInvalidEmail), errors.Is(err, auth.ErrWeakPassword), errors.Is(err, auth.ErrEmailTaken), errors.Is(err, auth.ErrRegistrationClosed):
+	case errors.Is(err, auth.ErrInvalidEmail), errors.Is(err, auth.ErrWeakPassword), errors.Is(err, auth.ErrRegistrationClosed):
 		s.sessions.setFlash(session, err.Error())
 		http.Redirect(w, r, s.url("register"), http.StatusFound)
 	default:
@@ -190,6 +192,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	s.sessions.destroy(r)
+	s.sessions.forget(w, r)
 	http.Redirect(w, r, s.url("login"), http.StatusFound)
 }
 
@@ -215,6 +218,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	err := s.opts.Accounts.ChangePassword(user.ID, r.PostFormValue("current"), r.PostFormValue("next"))
 	switch {
 	case err == nil:
+		s.sessions.dropUser(user.ID, s.sessions.load(r)) // other devices sign in again
 		s.redirectWithFlash(w, r, s.url("/"), "Password changed.")
 	case errors.Is(err, auth.ErrInvalidCredentials), errors.Is(err, auth.ErrWeakPassword):
 		s.redirectWithFlash(w, r, s.url("account"), err.Error())
@@ -275,6 +279,9 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 	case "reset-password":
 		var temporary string
 		temporary, err = s.opts.Accounts.ResetPassword(actor, id)
+		if err == nil {
+			s.sessions.dropUser(id, nil)
+		}
 		message = "Temporary password (shown once, the user must change it at the next sign-in): " + temporary
 	default:
 		http.NotFound(w, r)
@@ -285,7 +292,15 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 	actor, _ := currentUser(r)
-	s.finishUser(w, r, s.opts.Accounts.Delete(actor, r.PathValue("id")), s.url("admin/users"), "Account deleted.")
+	id := r.PathValue("id")
+	err := s.opts.Accounts.Delete(actor, id)
+	if err == nil {
+		s.sessions.dropUser(id, nil)
+		if cleanup := s.backend.RemoveConnectionsOf(id); cleanup != nil {
+			slog.Error("remove connections of a deleted user", "user", id, "error", cleanup)
+		}
+	}
+	s.finishUser(w, r, err, s.url("admin/users"), "Account deleted.")
 }
 
 func (s *Server) finishUser(w http.ResponseWriter, r *http.Request, err error, back, message string) {

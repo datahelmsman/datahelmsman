@@ -137,6 +137,7 @@ type Backend interface {
 	AddConnection(pr service.Principal, connection config.Connection) error
 	UpdateConnectionTunnel(pr service.Principal, id, uri string, readOnly, shared bool, change *service.TunnelChange) error
 	RemoveConnection(pr service.Principal, id string) error
+	RemoveConnectionsOf(owner string) error
 	Tasks(pr service.Principal) []tasks.Task
 	CancelTask(pr service.Principal, id int) bool
 }

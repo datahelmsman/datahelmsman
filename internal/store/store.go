@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -87,6 +89,12 @@ func Open(path string) (*Store, error) {
 	db, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: 5 * time.Second})
 	if err != nil {
 		return nil, fmt.Errorf("open database %q: %w", path, err)
+	}
+	// The file is created 0600, but one that already existed keeps its mode.
+	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o077 != 0 {
+		if err := os.Chmod(path, 0o600); err != nil {
+			slog.Warn("database file is readable by others and could not be restricted", "path", path, "error", err)
+		}
 	}
 	err = db.Update(func(tx *bolt.Tx) error {
 		for _, name := range [][]byte{usersBucket, emailsBucket, connsBucket, scriptsBucket} {

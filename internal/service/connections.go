@@ -306,6 +306,32 @@ func (p *Pool) RemoveConnection(pr Principal, id string) error {
 	return nil
 }
 
+// RemoveConnectionsOf deletes every connection a removed user owned, from
+// the store and from memory, so nothing of theirs stays shared or orphaned.
+func (p *Pool) RemoveConnectionsOf(owner string) error {
+	if owner == "" {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var firstErr error
+	kept := p.connections[:0]
+	for _, c := range p.connections {
+		if c.Owner != owner {
+			kept = append(kept, c)
+			continue
+		}
+		if p.store != nil {
+			if err := p.store.DeleteConnection(c.ID); err != nil && firstErr == nil {
+				firstErr = fmt.Errorf("delete connection: %w", err)
+			}
+		}
+		p.dropClient(c.ID)
+	}
+	p.connections = kept
+	return firstErr
+}
+
 // persist writes one connection to the store. The caller holds p.mu.
 func (p *Pool) persist(c config.Connection) error {
 	if p.store == nil || p.box == nil {

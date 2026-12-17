@@ -73,7 +73,7 @@ start page (or set `DATACRAFT_URI` to offer one connection to everybody).
 | `DATACRAFT_PUBLIC_URL` | the address users open, e.g. `https://mongo.example.org`; needed for passkeys, `https` also makes the session cookie `Secure` |
 | `DATACRAFT_URI` | a MongoDB connection named `default`, shared with all users and not editable |
 | `DATACRAFT_SQLITE_DIR` | the only directory SQLite databases may live in; unset disables SQLite connections. A SQLite connection is a file name relative to it |
-| `DATACRAFT_ALLOW_REGISTRATION` | `0` closes registration once an admin exists |
+| `DATACRAFT_ALLOW_REGISTRATION` | `1` lets visitors register accounts that an admin approves; default off (the first account, the admin, can always register) |
 | `DATACRAFT_BASE_URL` | path prefix when served behind a proxy, e.g. `/mongo/` |
 | `DATACRAFT_HEALTH_PATH` | unauthenticated health check, default `/status`; a plain path, answers are cached for 10 s and carry no details |
 | `DATACRAFT_ALLOW_PRIVATE=1` | the multi-user server refuses connections to loopback, private, link-local and carrier-grade addresses (so users cannot probe the server's network); this allows them. The desktop edition is not restricted |

@@ -69,3 +69,29 @@ func TestNothingOpensAfterClose(t *testing.T) {
 		t.Errorf("Ping after Close: %v", err)
 	}
 }
+
+func TestRemovingAUserRemovesTheirConnections(t *testing.T) {
+	pool, db, _ := managed(t)
+	for _, name := range []string{"one", "two"} {
+		if err := pool.AddConnection(alice, config.Connection{Kind: "postgres", Name: name, URI: "postgres://u:p@93.184.216.34/x", Shared: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bob := service.Principal{ID: "bob"}
+	if err := pool.AddConnection(bob, config.Connection{Kind: "postgres", Name: "bobs", URI: "postgres://u:p@93.184.216.34/x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.RemoveConnectionsOf("alice"); err != nil {
+		t.Fatal(err)
+	}
+	// Bob sees his own and the operator's "default"; nothing of Alice's.
+	for _, view := range pool.VisibleConnections(bob) {
+		if view.Owner == "alice" {
+			t.Errorf("a connection of the removed user is still visible: %q", view.Name)
+		}
+	}
+	stored, err := db.Connections()
+	if err != nil || len(stored) != 1 {
+		t.Errorf("store holds %d connections (%v), want 1", len(stored), err)
+	}
+}

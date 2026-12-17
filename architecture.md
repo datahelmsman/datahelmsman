@@ -177,7 +177,7 @@ single-password mode any more.
   created as active admin (decided inside the creating transaction, so two
   simultaneous first registrations cannot both become admin). Every other
   account starts `pending` and cannot sign in until an admin approves it.
-  `DATACRAFT_ALLOW_REGISTRATION=0` closes registration after the first admin.
+  `DATACRAFT_ALLOW_REGISTRATION=1` opens registration after the first admin (default: closed).
   The last active admin cannot be disabled, demoted or deleted.
 - **Admin pages** (`/admin/users`, `/admin/connections`): approve, disable,
   change role, delete, reset password (random temporary password shown once;

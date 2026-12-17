@@ -865,3 +865,8 @@ func roSuffix(readOnly bool) string {
 	}
 	return ""
 }
+
+func (f fakeBackend) RemoveConnectionsOf(owner string) error {
+	f.record("removeconnectionsof:" + owner)
+	return f.err
+}

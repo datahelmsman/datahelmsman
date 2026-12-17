@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -447,5 +448,59 @@ func TestSignInBodiesAreCapped(t *testing.T) {
 	response, _ := c.do(http.MethodPost, "/login", nil, url.Values{"email": {"a@b.c"}, "password": {huge}, "_csrf": {csrfFrom(t, page)}})
 	if response.StatusCode == http.StatusFound || response.StatusCode == http.StatusOK {
 		t.Errorf("a 2 MiB sign-in body was accepted: %d", response.StatusCode)
+	}
+}
+
+// anotherDevice is a second browser talking to the same server.
+func anotherDevice(c *client) *client {
+	jar, _ := cookiejar.New(nil)
+	return &client{t: c.t, server: c.server, http: &http.Client{
+		Jar:           jar,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+func TestPasswordChangeEndsTheOtherSessions(t *testing.T) {
+	first, _, _ := signedInAdmin(t)
+	second := anotherDevice(first)
+	expectStatus(t, second.signInAs(adminEmail, goodPass), http.StatusFound)
+	if response, _ := second.get("/"); response.StatusCode != http.StatusOK {
+		t.Fatalf("second device is not signed in: %d", response.StatusCode)
+	}
+	_, form := first.get("/account")
+	response, _ := first.do(http.MethodPost, "/account/password", nil, url.Values{"current": {goodPass}, "next": {"a much better password"}, "_csrf": {csrfFrom(t, form)}})
+	expectStatus(t, response, http.StatusFound)
+	if response, _ := first.get("/"); response.StatusCode != http.StatusOK {
+		t.Errorf("the device that changed the password was signed out: %d", response.StatusCode)
+	}
+	if response, _ := second.get("/"); response.StatusCode != http.StatusFound || location(t, response) != "/login" {
+		t.Errorf("the other device is still signed in: %d %s", response.StatusCode, location(t, response))
+	}
+}
+
+func TestRegisteringATakenAddressLooksLikeSuccess(t *testing.T) {
+	c, _, _ := signedInAdmin(t)
+	stranger := anotherDevice(c)
+	taken := stranger.register(adminEmail, goodPass)
+	fresh := anotherDevice(c).register("new@example.org", goodPass)
+	if taken.StatusCode != fresh.StatusCode || location(t, taken) != location(t, fresh) {
+		t.Errorf("taken: %d %s, fresh: %d %s", taken.StatusCode, location(t, taken), fresh.StatusCode, location(t, fresh))
+	}
+	_, page := stranger.get("/login")
+	if strings.Contains(strings.ToLower(page), "already") {
+		t.Errorf("the answer reveals the account: %s", page)
+	}
+}
+
+func TestLogoutDeletesTheCookie(t *testing.T) {
+	c, _, _ := signedInAdmin(t)
+	_, page := c.get("/account")
+	response, _ := c.do(http.MethodPost, "/logout", nil, url.Values{"_csrf": {csrfFrom(t, page)}})
+	cleared := false
+	for _, cookie := range response.Cookies() {
+		cleared = cleared || (cookie.Name == "datacraft.sid" && cookie.MaxAge < 0)
+	}
+	if !cleared {
+		t.Errorf("no cookie-deleting header: %v", response.Header["Set-Cookie"])
 	}
 }
