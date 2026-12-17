@@ -5,7 +5,7 @@ with users, roles and per-user or shared connections. MongoDB gets a document
 view; PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse, Oracle, Firebird, Exasol, libSQL, QuestDB, H2 and SQLite get a table view with
 SQL console, structure editor, dump, export, foreign key navigation and relation
 diagrams. Both get code snippets (Go, Java, Python, PHP, TypeScript, JavaScript);
-MongoDB also gets an aggregation pipeline designer. Redis and Valkey get a key view, Cassandra and ScyllaDB a keyspace view, and S3 and SFTP
+MongoDB also gets an aggregation pipeline designer. Redis and Valkey get a key view, Cassandra/ScyllaDB and Couchbase views of their own, and S3 and SFTP
 a file browser. See `architecture.md`.
 
     task dev:stack:up   # development servers: MongoDB x3, PostgreSQL, MySQL, MariaDB, SQL Server
@@ -124,6 +124,14 @@ view of its own: the explorer lists keyspaces and their tables and materialized 
 the cursor, nothing scans a whole table). Rows are not edited by key; the query panel runs CQL. Read-only connections
 only allow `SELECT`/`LIST`; "no delete" refuses `DELETE`, `DROP`, `TRUNCATE`; `USE`, `GRANT`, `REVOKE` and role
 statements are never available. SSH tunnels work like for databases.
+
+## Couchbase
+
+Kind *Couchbase (self-hosted)* (`couchbase://user:password@host:8093?tls=true&skip_verify=true`, the query service; 18093 with
+TLS) talks SQL++ over HTTP, no SDK. The explorer lists buckets and their `scope.collection`, a collection page shows
+documents (id and JSON, 50 per page, in key order), the query panel runs SQL++. Read-only connections send the server's
+own `readonly` flag; "no delete" refuses `DELETE`, `DROP` and `MERGE`; `GRANT`/`REVOKE` are never available. Documents
+are not edited by form; use the console. SSH tunnels work. Cloud (Capella) is not covered.
 
 ## Oracle, Firebird, Exasol and libSQL
 

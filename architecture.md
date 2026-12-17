@@ -612,6 +612,14 @@ are never allowed, read-only connections allow `SELECT`/`LIST`, no-delete refuse
 that delete. Kind `cassandra` is `config.IsCQL`, excluded from `IsSQL`. `Pool.CQL*` caches a client per connection. Web:
 `/c/{conn}/cqltable`, `cqltree`, `cqlconsole`; tables are tabs keyed by keyspace and table.
 
+## Couchbase
+
+`internal/cb` is plain `net/http` against `/query/service` (the SSH dialer becomes the transport's `DialContext`), so there is
+no SDK. Collections come from `system:keyspaces` (a row without bucket is the default collection of that bucket), pages are
+`ORDER BY META().id LIMIT n+1 OFFSET`, the cursor is the offset. `Policy.Check` scans the words of a statement outside
+literals and comments; read-only additionally sets `readonly: true` in the request so the server itself refuses writes.
+Kind `couchbase` is `config.IsCB`, excluded from `IsSQL`. Web: `/c/{conn}/cbcollection`, `cbtree`, `cbconsole`.
+
 ## Oracle, Firebird, Exasol, libSQL, QuestDB, H2
 
 Each has a dialect in `internal/sqldb` (`oracle.go`, `firebird.go`, `libsql.go`, `questdb.go`) behind the same `Dialect`

@@ -16,6 +16,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/datahelmsman/datahelmsman/internal/cb"
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/cql"
 	"github.com/datahelmsman/datahelmsman/internal/kv"
@@ -69,6 +70,7 @@ type fakeBackend struct {
 	kvOut     string
 	cqlPage   cql.Page
 	cqlTabs   []cql.Table
+	cbPage    cb.Page
 	file      service.GridFSFile
 }
 
@@ -823,4 +825,19 @@ func (f fakeBackend) CQLRead(_ context.Context, conn, keyspace, table, cursor st
 func (f fakeBackend) CQLExec(_ context.Context, conn, text string, noDelete bool) (cql.Page, error) {
 	f.record(fmt.Sprintf("cqlexec:%s:%s:%v", conn, text, noDelete))
 	return f.cqlPage, f.err
+}
+
+func (f fakeBackend) CBKeyspaces(_ context.Context, conn string) ([]cb.Keyspace, error) {
+	f.record("cbks:" + conn)
+	return []cb.Keyspace{{Bucket: "demo", Scope: "shop", Collection: "orders"}}, f.err
+}
+
+func (f fakeBackend) CBRead(_ context.Context, conn, bucket, scope, collection, cursor string) (cb.Page, error) {
+	f.record("cbread:" + conn + ":" + bucket + "." + scope + "." + collection + ":" + cursor)
+	return f.cbPage, f.err
+}
+
+func (f fakeBackend) CBExec(_ context.Context, conn, text string, noDelete bool) (cb.Page, error) {
+	f.record(fmt.Sprintf("cbexec:%s:%s:%v", conn, text, noDelete))
+	return f.cbPage, f.err
 }

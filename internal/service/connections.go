@@ -299,6 +299,10 @@ func (p *Pool) persist(c config.Connection) error {
 // dropClient forgets the cached client so the next use reconnects with the
 // current settings. The caller holds p.mu.
 func (p *Pool) dropClient(id string) {
+	if c, ok := p.cbs[id]; ok {
+		delete(p.cbs, id)
+		go c.Close()
+	}
 	if c, ok := p.cqls[id]; ok {
 		delete(p.cqls, id)
 		go c.Close()

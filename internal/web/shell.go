@@ -19,7 +19,7 @@ func (s *Server) shellFor(r *http.Request, conn string) ui.Shell {
 	shell := ui.Shell{Active: conn}
 	for _, view := range s.backend.VisibleConnections(s.principal(r)) {
 		kind := view.EffectiveKind()
-		item := ui.ShellConn{ID: view.ID, Home: s.connURL(view.ID), Name: view.Name, Kind: kind, ReadOnly: view.ReadOnly || s.opts.ReadOnly, Mongo: kind == config.KindMongo, Storage: config.IsStorage(kind), KV: config.IsKV(kind), CQL: config.IsCQL(kind)}
+		item := ui.ShellConn{ID: view.ID, Home: s.connURL(view.ID), Name: view.Name, Kind: kind, ReadOnly: view.ReadOnly || s.opts.ReadOnly, Mongo: kind == config.KindMongo, Storage: config.IsStorage(kind), KV: config.IsKV(kind), CQL: config.IsCQL(kind), CB: config.IsCB(kind)}
 		if view.SSH != nil && kind != config.KindSFTP {
 			item.Via = view.SSH.User + "@" + view.SSH.Host
 		}
@@ -85,6 +85,10 @@ func (s *Server) connTree(w http.ResponseWriter, r *http.Request) {
 	}
 	if config.IsCQL(s.backend.ConnectionKind(conn)) {
 		s.cqlTree(w, r)
+		return
+	}
+	if config.IsCB(s.backend.ConnectionKind(conn)) {
+		s.cbTree(w, r)
 		return
 	}
 	if config.IsSQL(s.backend.ConnectionKind(conn)) {
@@ -154,6 +158,12 @@ func (s *Server) contextFor(r *http.Request, conn string) ui.Context {
 		ctx.ConnIcon = "key"
 		ctx.PanelURL, ctx.PanelTitle = s.connURL(conn)+"kvconsole", "Console"
 		if tab, ok := s.kvTab(r, conn); ok {
+			ctx.Tab = &tab
+		}
+		return ctx
+	case config.IsCB(kind):
+		ctx.PanelURL, ctx.PanelTitle = s.connURL(conn)+"cbconsole", "Console"
+		if tab, ok := s.cbTab(r, conn); ok {
 			ctx.Tab = &tab
 		}
 		return ctx

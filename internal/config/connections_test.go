@@ -47,6 +47,7 @@ func TestConnectionKinds(t *testing.T) {
 		{Name: "ex", Kind: KindExasol, URI: "exasol://u:pw@h:8563/S"},
 		{Name: "h2", Kind: KindH2, URI: "postgres://sa@h:5435/test"},
 		{Name: "cass", Kind: KindCassandra, URI: "cassandra://h:9042"},
+		{Name: "cb", Kind: KindCouchbase, URI: "couchbase://u:pw@h:8093"},
 		{Name: "lite", Kind: KindSQLite, URI: "app.db"},
 		{Name: "lite2", Kind: KindSQLite, URI: "team/app.db"},
 	}

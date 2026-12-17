@@ -31,6 +31,10 @@ func (s *Server) connectionHome(w http.ResponseWriter, r *http.Request) {
 		s.kvKeys(w, r)
 		return
 	}
+	if config.IsCB(s.backend.ConnectionKind(r.PathValue("conn"))) {
+		s.cbHome(w, r)
+		return
+	}
 	if config.IsCQL(s.backend.ConnectionKind(r.PathValue("conn"))) {
 		s.cqlHome(w, r)
 		return

@@ -18,6 +18,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/datahelmsman/datahelmsman/internal/auth"
+	"github.com/datahelmsman/datahelmsman/internal/cb"
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/cql"
 	"github.com/datahelmsman/datahelmsman/internal/kv"
@@ -111,6 +112,9 @@ type Backend interface {
 	KVSetTTL(ctx context.Context, conn, name string, ttl time.Duration) error
 	KVDelete(ctx context.Context, conn, name string) error
 	KVDeletePrefix(ctx context.Context, conn, prefix string) (int, error)
+	CBKeyspaces(ctx context.Context, conn string) ([]cb.Keyspace, error)
+	CBRead(ctx context.Context, conn, bucket, scope, collection, cursor string) (cb.Page, error)
+	CBExec(ctx context.Context, conn, text string, noDelete bool) (cb.Page, error)
 	CQLKeyspaces(ctx context.Context, conn string) ([]string, error)
 	CQLTables(ctx context.Context, conn, keyspace string) ([]cql.Table, error)
 	CQLDescribe(ctx context.Context, conn, keyspace, table string) (cql.Structure, error)
@@ -251,6 +255,10 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/key", server.kvKey)
 	route("GET /c/{conn}/kvinfo", server.kvInfoPage)
 	route("GET /c/{conn}/kvtree", server.kvTree)
+	route("GET /c/{conn}/cbtree", server.cbTree)
+	route("GET /c/{conn}/cbcollection", server.cbCollection)
+	route("GET /c/{conn}/cbconsole", server.cbConsolePanel)
+	route("POST /c/{conn}/cbconsole", server.cbConsole)
 	route("GET /c/{conn}/cqltree", server.cqlTree)
 	route("GET /c/{conn}/cqltable", server.cqlTable)
 	route("GET /c/{conn}/cqlconsole", server.cqlConsolePanel)

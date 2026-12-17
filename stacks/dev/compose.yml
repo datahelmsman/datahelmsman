@@ -227,6 +227,14 @@ services:
     ports:
       - "127.0.0.1:28066:8563"
 
+  # Run stacks/dev/couchbase-init.sh once after the first start.
+  couchbase-dev:
+    image: couchbase:community
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:28067:8091"
+      - "127.0.0.1:28068:8093"
+
   cassandra-dev:
     image: cassandra:5
     restart: unless-stopped

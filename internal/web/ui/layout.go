@@ -258,6 +258,7 @@ var kindHints = []struct{ Kind, Label, Placeholder string }{
 	{"h2", "H2 (PostgreSQL server mode)", "postgres://sa:password@host:5435/dbname?sslmode=disable (start H2 with -pg)"},
 	{"questdb", "QuestDB", "postgres://user:quest@host:8812/qdb?sslmode=disable"},
 	{"clickhouse", "ClickHouse", "clickhouse://user:password@host:9000/database?secure=true"},
+	{"couchbase", "Couchbase (self-hosted)", "couchbase://user:password@host:8093 (query service; tls=true uses 18093)"},
 	{"cassandra", "Cassandra / ScyllaDB", "cassandra://user:password@host:9042/keyspace?tls=true"},
 	{"redis", "Redis / Valkey", "redis://:password@host:6379/0 (rediss:// for TLS)"},
 	{"sqlite", "SQLite", "file name inside the SQLite directory, e.g. app.db"},

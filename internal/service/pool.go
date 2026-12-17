@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/datahelmsman/datahelmsman/internal/cb"
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/cql"
 	"github.com/datahelmsman/datahelmsman/internal/kv"
@@ -37,6 +38,7 @@ type Pool struct {
 	storages    map[string]storage.FS
 	kvs         map[string]*kv.Client
 	cqls        map[string]*cql.Client
+	cbs         map[string]*cb.Client
 	sqliteDir   string
 	pageSize    int64
 	store       *store.Store
@@ -70,6 +72,7 @@ func NewPool(connections []config.Connection, pageSize int64) *Pool {
 		storages:    make(map[string]storage.FS),
 		kvs:         make(map[string]*kv.Client),
 		cqls:        make(map[string]*cql.Client),
+		cbs:         make(map[string]*cb.Client),
 		pageSize:    pageSize,
 		tasks:       tasks.NewRegistry(nil),
 		background:  background,
@@ -123,6 +126,10 @@ func (p *Pool) anySQLitePath() bool {
 func (p *Pool) Ping(ctx context.Context, name string) error {
 	if config.IsStorage(p.connection(name).Kind) {
 		_, err := p.storageFS(ctx, name)
+		return err
+	}
+	if config.IsCB(p.connection(name).Kind) {
+		_, err := p.cbClient(ctx, name)
 		return err
 	}
 	if config.IsCQL(p.connection(name).Kind) {
@@ -195,7 +202,7 @@ func (p *Pool) client(ctx context.Context, name string) (*mongo.Client, error) {
 		if connection.ID != name {
 			continue
 		}
-		if config.IsSQL(connection.Kind) || config.IsStorage(connection.Kind) || config.IsKV(connection.Kind) || config.IsCQL(connection.Kind) {
+		if config.IsSQL(connection.Kind) || config.IsStorage(connection.Kind) || config.IsKV(connection.Kind) || config.IsCQL(connection.Kind) || config.IsCB(connection.Kind) {
 			return nil, fmt.Errorf("%w: %q is not a MongoDB connection", ErrWrongKind, connection.Name)
 		}
 		client, err := mongo.ConnectVia(ctx, connection.URI, p.dialer(connection))
@@ -253,6 +260,10 @@ func (p *Pool) Close(ctx context.Context) error {
 	for id, c := range p.cqls {
 		c.Close()
 		delete(p.cqls, id)
+	}
+	for id, c := range p.cbs {
+		c.Close()
+		delete(p.cbs, id)
 	}
 	for id, t := range p.tunnels {
 		_ = t.Close()
