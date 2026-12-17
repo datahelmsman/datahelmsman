@@ -1,0 +1,15 @@
+[
+  {"name": "MongoDB", "kind": "mongo", "uri": "mongodb://mymongo:mymongo@localhost:28017/?authSource=admin"},
+  {"name": "PostgreSQL", "kind": "postgres", "uri": "postgres://datacraft:datacraft@localhost:28030/datacraft_dev?sslmode=disable"},
+  {"name": "MySQL", "kind": "mysql", "uri": "mysql://datacraft:datacraft@localhost:28031/datacraft_dev"},
+  {"name": "MariaDB", "kind": "mariadb", "uri": "mariadb://datacraft:datacraft@localhost:28032/datacraft_dev"},
+  {"name": "SQL Server", "kind": "mssql", "uri": "sqlserver://datacraft:DataCraft%23Dev1@localhost:28033?database=datacraft_dev&encrypt=disable"},
+  {"name": "ClickHouse", "kind": "clickhouse", "uri": "clickhouse://datacraft:datacraft@localhost:28060/demo"},
+  {"name": "Oracle", "kind": "oracle", "uri": "oracle://datacraft:datacraft@localhost:28061/FREEPDB1"},
+  {"name": "Firebird", "kind": "firebird", "uri": "firebird://datacraft:datacraft@localhost:28062//firebird/data/datacraft.fdb"},
+  {"name": "libSQL", "kind": "libsql", "uri": "libsql://localhost:28063?tls=false"},
+  {"name": "Cassandra", "kind": "cassandra", "uri": "cassandra://localhost:28064"},
+  {"name": "Redis", "kind": "redis", "uri": "redis://:datacraft@localhost:28042/0"},
+  {"name": "Valkey", "kind": "redis", "uri": "redis://:datacraft@localhost:28043/0"},
+  {"name": "S3", "kind": "s3", "uri": "s3://k:s@localhost:28041?secure=false"}
+]

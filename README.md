@@ -102,8 +102,8 @@ in the middle, and a status bar. Open tabs and panes are remembered in the brows
 These need no kind of their own and are tested (`task compat:up`, `task test:compat`): **CockroachDB**,
 **YugabyteDB** and **TimescaleDB** (kind PostgreSQL), **TiDB** and **Percona Server** (kind MySQL), **FerretDB** (kind
 MongoDB; the explain plan looks different). **QuestDB** has its own kind because it has no PostgreSQL catalogs; it
-has no keys, indexes or dump. Neon, Supabase and Aurora are plain PostgreSQL or MySQL. Greenplum should work like
-PostgreSQL but is untested, as there is no public image. **H2** (started with `-pg`) has its own kind, `h2`:
+has no keys, indexes or dump. Neon, Supabase and Aurora are plain PostgreSQL or MySQL. **Greenplum** (kind PostgreSQL) is *experimental*:
+it should work like PostgreSQL but is untested, as there is no public image. Vertica is not supported. **H2** (started with `-pg`) has its own kind, `h2`:
 its pg_catalog is too thin, so structure is read from INFORMATION_SCHEMA; no foreign keys, extra indexes or dump.
 
 ## Redis and Valkey
