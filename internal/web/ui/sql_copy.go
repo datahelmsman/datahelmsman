@@ -16,6 +16,8 @@ type SQLCopyForm struct {
 	Targets       []Choice
 	Schemas       []string
 	Schema, Table string
+	// Rename offers another database name in the target.
+	Rename bool
 }
 
 // SQLCopy renders the form; its preview appears below.
@@ -36,19 +38,26 @@ func SQLCopy(form SQLCopyForm) elem.Node {
 	for _, choice := range form.Targets {
 		targets = append(targets, elem.Option(attrs.Props{attrs.Value: choice.Value}, elem.Text(choice.Label)))
 	}
+	rename := elem.Node(elem.Span(nil))
+	if form.Rename {
+		rename = elem.Label(nil, elem.Text(" database there "),
+			elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "dest_schema", attrs.Placeholder: "empty: the same name"}))
+	}
 	return elem.Div(nil,
 		title,
-		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Structure and rows keep their schema name. The preview tries the copy on the target without changing it.")),
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("Structure and rows are copied. The preview tries the copy on the target without changing it.")),
 		actionForm("post", form.Action,
 			elem.Label(nil, elem.Text("schema "), elem.Select(attrs.Props{attrs.Name: "schema"}, schemas...)),
 			elem.Label(nil, elem.Text(" table "), elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "table", attrs.Value: form.Table, attrs.Placeholder: "empty: the whole schema"})),
 			elem.Label(nil, elem.Text(" to "), elem.Select(attrs.Props{attrs.Name: "dest_conn"}, targets...)),
+			rename,
 			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Preview"))),
 		ErrorSlot())
 }
 
 // SQLCopyPlan shows the preview and, if nothing blocks it, the start button.
-func SQLCopyPlan(action, target, schema, table string, plan sqldb.CopyPlan) elem.Node {
+// request holds the form values the preview was made for.
+func SQLCopyPlan(action string, request map[string]string, plan sqldb.CopyPlan) elem.Node {
 	list := func(heading string, items []string) elem.Node {
 		if len(items) == 0 {
 			return elem.Span(nil)
@@ -78,7 +87,8 @@ func SQLCopyPlan(action, target, schema, table string, plan sqldb.CopyPlan) elem
 	}
 	if len(plan.Blockers) == 0 {
 		fields := []elem.Node{}
-		for name, value := range map[string]string{"dest_conn": target, "schema": schema, "table": table, "start": "1"} {
+		request["start"] = "1"
+		for name, value := range request {
 			fields = append(fields, elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: name, attrs.Value: value}))
 		}
 		if len(plan.Replace) > 0 {

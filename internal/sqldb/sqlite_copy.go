@@ -40,7 +40,7 @@ func (sqliteDialect) target(ctx context.Context, conn *sql.Conn) (*sql.Tx, error
 }
 
 // blockers finds triggers only the target has; those of the source are copied.
-func (sqliteDialect) blockers(ctx context.Context, source, target Querier, replaced []Table) ([]string, error) {
+func (sqliteDialect) blockers(ctx context.Context, source, target Querier, _ copySet, _ string, replaced []Table) ([]string, error) {
 	const query = `SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY name`
 	var blockers []string
 	for _, table := range replaced {

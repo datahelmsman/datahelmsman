@@ -13,6 +13,9 @@ import (
 type SQLCopyRequest struct {
 	SourceConn, Schema, Table string
 	DestConn                  string
+	// DestSchema names the target database where it may differ (MySQL,
+	// MariaDB); empty keeps the name.
+	DestSchema string
 	// Replace allows replacing tables and views of the target.
 	Replace bool
 	// Owner is the user id the task is recorded for.
@@ -21,7 +24,15 @@ type SQLCopyRequest struct {
 
 // CanCopySQL reports whether tables of this kind of connection can be copied.
 func CanCopySQL(kind string) bool {
-	return kind == config.KindPostgres || kind == config.KindSQLite || kind == config.KindMSSQL
+	switch kind {
+	case config.KindPostgres, config.KindSQLite, config.KindMSSQL, config.KindMySQL, config.KindMariaDB:
+		return true
+	}
+	return false
+}
+
+func (r SQLCopyRequest) scope() sqldb.CopyScope {
+	return sqldb.CopyScope{Schema: r.Schema, Table: r.Table, Target: r.DestSchema}
 }
 
 func (p *Pool) sqlCopyEnds(ctx context.Context, request SQLCopyRequest) (source, target *sqldb.DB, err error) {
@@ -41,11 +52,16 @@ func (p *Pool) sqlCopyEnds(ctx context.Context, request SQLCopyRequest) (source,
 
 // PlanSQLCopy rehearses a copy and says what it would do. Nothing changes.
 func (p *Pool) PlanSQLCopy(ctx context.Context, request SQLCopyRequest) (sqldb.CopyPlan, error) {
+	if request.DestSchema != "" {
+		if err := ValidateDatabaseName(request.DestSchema); err != nil {
+			return sqldb.CopyPlan{}, err
+		}
+	}
 	source, target, err := p.sqlCopyEnds(ctx, request)
 	if err != nil {
 		return sqldb.CopyPlan{}, err
 	}
-	plan, err := sqldb.Copy(ctx, source, target, sqldb.CopyScope{Schema: request.Schema, Table: request.Table}, sqldb.CopyOptions{DryRun: true})
+	plan, err := sqldb.Copy(ctx, source, target, request.scope(), sqldb.CopyOptions{DryRun: true})
 	if err == nil && len(plan.Replace) > 0 && p.noDeletes.Load() {
 		plan.Blockers = append(plan.Blockers, "the target would be replaced, which no-delete mode does not permit")
 	}
@@ -55,6 +71,11 @@ func (p *Pool) PlanSQLCopy(ctx context.Context, request SQLCopyRequest) (sqldb.C
 // StartSQLCopy copies in the background. The returned id identifies the task
 // in Tasks, which counts tables.
 func (p *Pool) StartSQLCopy(ctx context.Context, request SQLCopyRequest) (int, error) {
+	if request.DestSchema != "" {
+		if err := ValidateDatabaseName(request.DestSchema); err != nil {
+			return 0, err
+		}
+	}
 	source, target, err := p.sqlCopyEnds(ctx, request)
 	if err != nil {
 		return 0, err
@@ -79,7 +100,7 @@ func (p *Pool) StartSQLCopy(ctx context.Context, request SQLCopyRequest) (int, e
 	go func() {
 		defer p.workers.Done()
 		defer cancel()
-		_, err := sqldb.Copy(taskCtx, source, target, sqldb.CopyScope{Schema: request.Schema, Table: request.Table}, sqldb.CopyOptions{
+		_, err := sqldb.Copy(taskCtx, source, target, request.scope(), sqldb.CopyOptions{
 			Replace: replace,
 			Progress: func(done, tables int, table string, rows int64) {
 				detail := ""

@@ -37,7 +37,7 @@ func (postgresDialect) target(ctx context.Context, conn *sql.Conn) (*sql.Tx, err
 	return tx, nil
 }
 
-func (postgresDialect) blockers(ctx context.Context, _, target Querier, replaced []Table) ([]string, error) {
+func (postgresDialect) blockers(ctx context.Context, _, target Querier, _ copySet, _ string, replaced []Table) ([]string, error) {
 	var blockers []string
 	for _, table := range replaced {
 		switch table.Kind {

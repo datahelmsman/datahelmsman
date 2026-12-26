@@ -113,12 +113,22 @@ its pg_catalog is too thin, so structure is read from INFORMATION_SCHEMA; no for
 ## Copying SQL tables
 
 **Copy to…** on a table or a SQL connection copies a table or a whole schema to
-another PostgreSQL connection (or SQLite file to SQLite file), in one
-transaction: after an error or a cancel the target is as before. A preview tries
-the copy on the target first, rolls it back and lists what is new, what would be
-replaced and what stands in the way. Nothing is dropped with `CASCADE`.
-Procedures, functions, grants and comments are not copied; own PostgreSQL types
-and extensions must already exist in the target.
+another connection of the same kind: PostgreSQL, SQL Server, SQLite, MySQL or
+MariaDB. A preview lists what is new, what would be replaced and what stands in
+the way. Nothing is replaced without your consent, and nothing with `CASCADE`.
+
+- PostgreSQL, SQL Server, SQLite: one transaction, so after an error or a cancel
+  the target is as before.
+- MySQL, MariaDB: the data is loaded into a `dhm_staging_…` database first,
+  then exchanged with one `RENAME TABLE`; if keys or views fail afterwards it is
+  exchanged back. The target database may have another name. Needs `CREATE` and
+  `DROP`, and all privileges on `dhm\_%`.*. Should the program be killed in
+  between, the previous tables are in a `dhm_old_…` database.
+
+Procedures, functions, grants and comments are not copied, nor are triggers
+(except SQLite). Own PostgreSQL types and extensions must already exist in the
+target. On SQL Server, views of the target that are not copied stay and read
+the new table.
 
 ## Redis and Valkey
 

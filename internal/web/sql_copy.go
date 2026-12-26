@@ -4,7 +4,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 
+	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/web/ui"
@@ -44,9 +46,10 @@ func (s *Server) sqlCopyPage(w http.ResponseWriter, r *http.Request) {
 		s.sqlFail(w, r, err, conn)
 		return
 	}
+	kind := s.backend.ConnectionKind(conn)
 	s.sqlPage(w, r, "Copy", ui.SQLCopy(ui.SQLCopyForm{
 		Action: s.url("c/" + url.PathEscape(conn) + "/sql-copy"), Targets: s.sqlCopyTargets(r, conn),
-		Schemas: schemas, Schema: r.URL.Query().Get("schema"), Table: r.URL.Query().Get("table"),
+		Schemas: schemas, Rename: kind == config.KindMySQL || kind == config.KindMariaDB, Schema: r.URL.Query().Get("schema"), Table: r.URL.Query().Get("table"),
 	}))
 }
 
@@ -56,7 +59,7 @@ func (s *Server) sqlCopy(w http.ResponseWriter, r *http.Request) {
 	action := s.url("c/" + url.PathEscape(conn) + "/sql-copy")
 	request := service.SQLCopyRequest{
 		SourceConn: conn, Schema: r.PostFormValue("schema"), Table: r.PostFormValue("table"),
-		DestConn: r.PostFormValue("dest_conn"), Replace: r.PostFormValue("replace") != "", Owner: s.principal(r).ID,
+		DestConn: r.PostFormValue("dest_conn"), DestSchema: strings.TrimSpace(r.PostFormValue("dest_schema")), Replace: r.PostFormValue("replace") != "", Owner: s.principal(r).ID,
 	}
 	back := withQuery(action, url.Values{"schema": {request.Schema}, "table": {request.Table}})
 	if s.opts.Accounts != nil && !s.backend.CanUse(s.principal(r), request.DestConn) {
@@ -71,11 +74,13 @@ func (s *Server) sqlCopy(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if plan, err = s.backend.PlanSQLCopy(r.Context(), request); err == nil {
-		render(w, http.StatusOK, ui.SQLCopyPlan(action, request.DestConn, request.Schema, request.Table, plan).Render())
+		render(w, http.StatusOK, ui.SQLCopyPlan(action, map[string]string{
+			"dest_conn": request.DestConn, "dest_schema": request.DestSchema, "schema": request.Schema, "table": request.Table,
+		}, plan).Render())
 		return
 	}
 	switch {
-	case errors.Is(err, sqldb.ErrCopyBlocked), errors.Is(err, sqldb.ErrNotFound), errors.Is(err, sqldb.ErrUnsupported), errors.Is(err, service.ErrWrongKind):
+	case errors.Is(err, sqldb.ErrCopyBlocked), errors.Is(err, sqldb.ErrNotFound), errors.Is(err, sqldb.ErrUnsupported), errors.Is(err, service.ErrWrongKind), errors.Is(err, service.ErrBadName):
 		s.formError(w, r, http.StatusBadRequest, err.Error(), back)
 	case errors.Is(err, service.ErrReadOnlyConnection):
 		s.formError(w, r, http.StatusForbidden, err.Error(), back)

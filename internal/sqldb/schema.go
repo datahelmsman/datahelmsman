@@ -47,6 +47,8 @@ type TableInfo struct {
 	ForeignKeys []ForeignKey
 	// DDL recreates the table (and its indexes) as SQL text.
 	DDL string
+	// into is the schema a copy inserts the rows into, when another.
+	into string
 }
 
 // PrimaryKey returns the primary key columns in key order.

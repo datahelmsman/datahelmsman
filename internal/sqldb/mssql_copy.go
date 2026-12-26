@@ -50,7 +50,7 @@ func (d mssqlDialect) notes(set copySet) []string {
 	return notes
 }
 
-func (d mssqlDialect) blockers(ctx context.Context, _, target Querier, replaced []Table) ([]string, error) {
+func (d mssqlDialect) blockers(ctx context.Context, _, target Querier, _ copySet, _ string, replaced []Table) ([]string, error) {
 	var blockers []string
 	for _, table := range replaced {
 		triggers, err := textColumn(ctx, target, `SELECT name FROM sys.triggers WHERE parent_id = OBJECT_ID(@p1) ORDER BY name`, d.object(table))

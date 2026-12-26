@@ -636,9 +636,13 @@ from the export's `Content-Disposition` unless the user typed one.
 
 `sqldb.Copy` reuses the dump building blocks and runs the statements on the
 target one by one, in one transaction on a connection that is discarded
-afterwards. An engine implements `copier` (PostgreSQL, SQLite so far). The
-preview is the same code path with `DryRun`: drops and structure are executed
-and rolled back, so missing types and dependants are reported by the server.
+afterwards. An engine implements `copier` and either `txCopier` (PostgreSQL, SQL Server,
+SQLite) or `swapper` (MySQL, MariaDB, whose DDL commits by itself: staging
+database, `RENAME TABLE`, keys and views, exchange back on failure; once the
+exchange starts a cancel is not followed). The preview is the same code path
+with `DryRun`: for a `txCopier` drops and structure are executed and rolled
+back, so missing types and dependants are reported by the server; a `swapper`
+only builds the tables in staging and checks references from the catalog.
 The same database on both sides is refused after asking the servers.
 
 ## Key-value servers (Redis, Valkey)

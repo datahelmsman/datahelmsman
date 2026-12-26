@@ -3,6 +3,8 @@
 CREATE DATABASE shop;
 GRANT ALL PRIVILEGES ON shop.* TO 'datahelmsman'@'%';
 GRANT ALL PRIVILEGES ON `datahelmsman\_%`.* TO 'datahelmsman'@'%';
+-- Staging and set-aside databases of a table copy.
+GRANT ALL PRIVILEGES ON `dhm\_%`.* TO 'datahelmsman'@'%';
 GRANT CREATE, DROP ON *.* TO 'datahelmsman'@'%';
 
 USE shop;

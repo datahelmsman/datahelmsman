@@ -66,11 +66,11 @@ func (d *DB) Dump(ctx context.Context, w io.Writer, request DumpRequest) error {
 	if d.dialect.Kind() == "sqlite" {
 		options.ReadOnly = false
 	}
-	tx, err := handle.BeginTx(ctx, options)
+	tx, done, err := ownTx(ctx, handle, options)
 	if err != nil {
 		return fmt.Errorf("begin dump: %w", err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer done()
 
 	// First, as it fixes how names and values are printed from here on.
 	opening, err := dump.begin(ctx, tx)
@@ -207,7 +207,11 @@ func (d *DB) dumpRows(ctx context.Context, tx *sql.Tx, dump dumper, info TableIn
 	}
 	defer func() { _ = rows.Close() }()
 
-	head := dump.insertHead(info, columns)
+	into := info
+	if info.into != "" {
+		into.Table.Schema = info.into
+	}
+	head := dump.insertHead(into, columns)
 	values := make([]sql.NullString, len(columns))
 	pointers := make([]any, len(columns))
 	for index := range values {

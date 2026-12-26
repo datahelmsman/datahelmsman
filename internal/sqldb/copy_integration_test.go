@@ -242,3 +242,120 @@ func TestMSSQLCopy(t *testing.T) {
 		}
 	}
 }
+
+func TestMySQLCopy(t *testing.T) {
+	eachMySQL(t, func(t *testing.T, kind, uri string) {
+		ctx := context.Background()
+		// Creating databases and granting on them needs the administrator.
+		root := openMy(t, kind, strings.Replace(uri, "datahelmsman:datahelmsman@", "root:datahelmsman@", 1), false)
+		exec := func(statements ...string) {
+			t.Helper()
+			for _, statement := range statements {
+				if _, err := root.sql.ExecContext(ctx, statement); err != nil {
+					t.Fatalf("%s: %v", statement, err)
+				}
+			}
+		}
+		drop := func() {
+			exec(`SET foreign_key_checks = 0`, `DROP DATABASE IF EXISTS copy_from`, `DROP DATABASE IF EXISTS copy_to`, `SET foreign_key_checks = 1`)
+		}
+		drop()
+		t.Cleanup(drop)
+		exec(`CREATE DATABASE copy_from`,
+			`CREATE TABLE copy_from.users (id int AUTO_INCREMENT PRIMARY KEY, name varchar(50) NOT NULL, born timestamp NULL, data blob) DEFAULT CHARSET=utf8mb4`,
+			`CREATE TABLE copy_from.posts (id int PRIMARY KEY, author int, CONSTRAINT posts_author FOREIGN KEY (author) REFERENCES copy_from.users (id))`,
+			`CREATE VIEW copy_from.names AS SELECT name FROM copy_from.users`,
+			`CREATE VIEW copy_from.a_over AS SELECT * FROM copy_from.names`,
+			`INSERT INTO copy_from.users (name, born, data) VALUES ('ann ü', '2000-01-02 03:04:05', 0x00ff), ('bob ''b''\\', NULL, NULL)`,
+			`INSERT INTO copy_from.posts VALUES (1, 2)`)
+		// Another database name in the target, as stages often have.
+		scope := CopyScope{Schema: "copy_from", Target: "copy_to"}
+		read := func() string {
+			t.Helper()
+			var s string
+			if err := root.sql.QueryRowContext(ctx, `SELECT CONCAT(
+				(SELECT GROUP_CONCAT(CONCAT_WS(',', id, name, born, HEX(data)) ORDER BY id) FROM copy_to.users), '|',
+				(SELECT GROUP_CONCAT(CONCAT_WS(',', id, author) ORDER BY id) FROM copy_to.posts))`).Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		leftovers := func() {
+			t.Helper()
+			var n int
+			if err := root.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name LIKE 'dhm\_%'`).Scan(&n); err != nil || n != 0 {
+				t.Errorf("%d staging or old databases left, %v", n, err)
+			}
+		}
+		keys := func() {
+			t.Helper()
+			var referenced string
+			err := root.sql.QueryRowContext(ctx, `SELECT referenced_table_schema FROM information_schema.key_column_usage
+				WHERE table_schema = 'copy_to' AND constraint_name = 'posts_author'`).Scan(&referenced)
+			if err != nil || referenced != "copy_to" {
+				t.Errorf("foreign key references %q, %v", referenced, err)
+			}
+		}
+
+		plan, err := Copy(ctx, root, root, scope, CopyOptions{DryRun: true})
+		if err != nil || len(plan.Blockers) != 0 || len(plan.Create) != 4 {
+			t.Fatalf("plan: %+v %v", plan, err)
+		}
+		if found, _ := root.Schemas(ctx); contains(found, "copy_to") {
+			t.Fatal("a dry run left something behind")
+		}
+		leftovers()
+		if _, err := Copy(ctx, root, root, scope, CopyOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		copied := read()
+		if !strings.Contains(copied, "ann ü,2000-01-02 03:04:05,00FF") || !strings.HasSuffix(copied, "|1,2") {
+			t.Errorf("copied: %s", copied)
+		}
+		keys()
+		if _, err := Copy(ctx, root, root, scope, CopyOptions{}); !errors.Is(err, ErrCopyExists) {
+			t.Errorf("without consent: %v", err)
+		}
+		if _, err := Copy(ctx, root, root, scope, CopyOptions{Replace: true}); err != nil {
+			t.Fatal(err)
+		}
+		keys()
+		leftovers()
+
+		// A key of a table that is not copied blocks.
+		exec(`UPDATE copy_to.users SET name = 'mine' WHERE id = 1`,
+			`CREATE TABLE copy_to.kept (u int, FOREIGN KEY (u) REFERENCES copy_to.users (id))`)
+		before := read()
+		if _, err := Copy(ctx, root, root, scope, CopyOptions{Replace: true}); !errors.Is(err, ErrCopyBlocked) {
+			t.Errorf("dependency: %v", err)
+		}
+		exec(`DROP TABLE copy_to.kept`)
+
+		// A key that fails after the tables were exchanged: they come back.
+		exec(`SET foreign_key_checks = 0`, `INSERT INTO copy_from.posts VALUES (2, 99)`, `SET foreign_key_checks = 1`)
+		if _, err := Copy(ctx, root, root, scope, CopyOptions{Replace: true}); err == nil {
+			t.Error("a broken reference was accepted")
+		}
+		if got := read(); got != before {
+			t.Errorf("the target changed: %s, want %s", got, before)
+		}
+		keys()
+		leftovers()
+		var n int
+		if err := root.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM copy_to.a_over`).Scan(&n); err != nil || n != 2 {
+			t.Errorf("views after restoring: %d %v", n, err)
+		}
+		exec(`DELETE FROM copy_from.posts WHERE id = 2`)
+
+		// One table that references one already there.
+		if _, err := Copy(ctx, root, root, CopyScope{Schema: "copy_from", Table: "posts", Target: "copy_to"}, CopyOptions{Replace: true}); err != nil {
+			t.Fatal(err)
+		}
+		keys()
+
+		if _, err := Copy(ctx, root, root, CopyScope{Schema: "copy_from"}, CopyOptions{Replace: true}); !errors.Is(err, ErrCopyBlocked) {
+			t.Errorf("itself: %v", err)
+		}
+		leftovers()
+	})
+}
