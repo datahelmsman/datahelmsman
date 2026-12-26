@@ -293,6 +293,11 @@ func (s *Server) storageFinish(w http.ResponseWriter, r *http.Request, err error
 	s.finish(w, r, err, conn, "", "", here, here, message)
 }
 
+// existsMessage tells how to overwrite a file on purpose.
+func existsMessage(name string) string {
+	return name + " already exists. Tick “replace an existing file” to overwrite it."
+}
+
 func (s *Server) fileUpload(w http.ResponseWriter, r *http.Request) {
 	conn := r.PathValue("conn")
 	dir, ok := storagePathParam(r.PostFormValue("path"))
@@ -311,7 +316,11 @@ func (s *Server) fileUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = file.Close() }()
-	err = s.backend.StoragePut(r.Context(), conn, dir, header.Filename, file, header.Size)
+	err = s.backend.StoragePut(r.Context(), conn, dir, header.Filename, file, header.Size, r.PostFormValue("replace") != "")
+	if errors.Is(err, service.ErrAlreadyExists) {
+		s.formError(w, r, http.StatusBadRequest, existsMessage(header.Filename), s.filesURL(conn, dir))
+		return
+	}
 	s.storageFinish(w, r, err, conn, dir, "File uploaded!")
 }
 

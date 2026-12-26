@@ -95,7 +95,7 @@ func TestKeyWritesAndPolicy(t *testing.T) {
 		response, _ := c.do(step.method, step.path, headers, step.form)
 		expectStatus(t, response, http.StatusOK)
 	}
-	want := []string{"kvset:cache:n:v:false", "kvttl:cache:n:1m0s", "kvset:cache:n:w:true", "kvhset:cache:h:f:1", "kvhdel:cache:h:f", "kvdel:cache:n", "kvdelprefix:cache:user:"}
+	want := []string{"kvcreate:cache:n:v:1m0s", "kvset:cache:n:w:true", "kvhset:cache:h:f:1", "kvhdel:cache:h:f", "kvdel:cache:n", "kvdelprefix:cache:user:"}
 	var got []string
 	for _, w := range writes {
 		if strings.HasPrefix(w, "kv") && !strings.HasPrefix(w, "kvscan") && !strings.HasPrefix(w, "kvinfo") && !strings.HasPrefix(w, "kvget") {

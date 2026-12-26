@@ -742,7 +742,7 @@ func (f fakeBackend) StorageOpen(_ context.Context, conn, file string) (io.ReadC
 	return io.NopCloser(strings.NewReader(f.fileBody)), int64(len(f.fileBody)), nil
 }
 
-func (f fakeBackend) StoragePut(_ context.Context, conn, dir, name string, r io.Reader, _ int64) error {
+func (f fakeBackend) StoragePut(_ context.Context, conn, dir, name string, r io.Reader, _ int64, replace bool) error {
 	body, _ := io.ReadAll(r)
 	f.record(fmt.Sprintf("storput:%s:%s:%s:%s", conn, dir, name, body))
 	return f.err
@@ -800,6 +800,11 @@ func (f fakeBackend) KVHashDelete(_ context.Context, conn, name, field string) e
 
 func (f fakeBackend) KVSetTTL(_ context.Context, conn, name string, ttl time.Duration) error {
 	f.record(fmt.Sprintf("kvttl:%s:%s:%s", conn, name, ttl))
+	return f.err
+}
+
+func (f fakeBackend) KVCreate(_ context.Context, conn, name, value string, ttl time.Duration) error {
+	f.record(fmt.Sprintf("kvcreate:%s:%s:%s:%s", conn, name, value, ttl))
 	return f.err
 }
 

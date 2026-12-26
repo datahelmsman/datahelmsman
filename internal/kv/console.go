@@ -36,7 +36,9 @@ var reads = setOf("GET", "MGET", "STRLEN", "GETRANGE", "SUBSTR", "EXISTS", "TTL"
 
 var removes = setOf("DEL", "UNLINK", "FLUSHDB", "FLUSHALL", "HDEL", "LPOP", "RPOP", "LREM", "LTRIM", "SREM", "SPOP", "ZREM", "ZREMRANGEBYRANK",
 	"ZREMRANGEBYSCORE", "ZREMRANGEBYLEX", "ZPOPMIN", "ZPOPMAX", "XDEL", "XTRIM", "GETDEL", "GETEX", "LMPOP", "LMOVE", "RPOPLPUSH", "SMOVE",
-	"RENAME", "RENAMENX", "MOVE", "RESTORE", "SETRANGE", "JSON.DEL", "JSON.FORGET")
+	"RENAME", "RENAMENX", "MOVE", "RESTORE", "SETRANGE", "JSON.DEL", "JSON.FORGET",
+	// an expiry removes the key later
+	"EXPIRE", "PEXPIRE", "EXPIREAT", "PEXPIREAT", "SETEX", "PSETEX")
 
 func setOf(names ...string) map[string]bool {
 	set := make(map[string]bool, len(names))
@@ -44,6 +46,17 @@ func setOf(names ...string) map[string]bool {
 		set[name] = true
 	}
 	return set
+}
+
+// expires reports whether a SET command gives the key an expiry.
+func expires(args []string) bool {
+	for _, option := range args[min(len(args), 3):] {
+		switch strings.ToUpper(option) {
+		case "EX", "PX", "EXAT", "PXAT":
+			return true
+		}
+	}
+	return false
 }
 
 // Check applies the policy to a command.
@@ -59,7 +72,7 @@ func (p Policy) Check(args []string) error {
 		return fmt.Errorf("%w: scripts cannot be checked, so they are refused on this connection", ErrForbidden)
 	case p.ReadOnly && !reads[name]:
 		return fmt.Errorf("%w: %s changes data, but this connection is read-only", ErrForbidden, name)
-	case p.NoDelete && removes[name]:
+	case p.NoDelete && (removes[name] || name == "SET" && expires(args)):
 		return fmt.Errorf("%w: %s removes data, which is disabled", ErrForbidden, name)
 	}
 	return nil

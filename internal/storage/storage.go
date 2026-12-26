@@ -39,8 +39,10 @@ type FS interface {
 	List(ctx context.Context, dir string) ([]Entry, error)
 	// Open streams a file and reports its size; the caller closes it.
 	Open(ctx context.Context, file string) (io.ReadCloser, int64, error)
-	// Put writes a file, replacing an existing one. size is -1 when unknown.
-	Put(ctx context.Context, file string, r io.Reader, size int64) error
+	// Put writes a file; size is -1 when unknown. Without replace an existing
+	// file is left as it is and the result is ErrExists, also when it appeared
+	// while the data was on its way.
+	Put(ctx context.Context, file string, r io.Reader, size int64, replace bool) error
 	// Mkdir creates a directory (S3: a bucket at the root, else a prefix).
 	Mkdir(ctx context.Context, dir string) error
 	// Remove deletes a file, or a directory with everything below it.

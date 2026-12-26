@@ -107,6 +107,7 @@ type Backend interface {
 	KVTree(ctx context.Context, conn, prefix string) ([]kv.Node, bool, error)
 	KVScan(ctx context.Context, conn, pattern string, cursor uint64) ([]kv.KeyInfo, uint64, error)
 	KVGet(ctx context.Context, conn, name string) (kv.Value, error)
+	KVCreate(ctx context.Context, conn, name, value string, ttl time.Duration) error
 	KVSetString(ctx context.Context, conn, name, value string, keepTTL bool) error
 	KVHashSet(ctx context.Context, conn, name, field, value string) error
 	KVHashDelete(ctx context.Context, conn, name, field string) error
@@ -124,7 +125,7 @@ type Backend interface {
 	KVExec(ctx context.Context, conn, line string) (string, error)
 	StorageList(ctx context.Context, conn, dir string) ([]storage.Entry, error)
 	StorageOpen(ctx context.Context, conn, file string) (io.ReadCloser, int64, error)
-	StoragePut(ctx context.Context, conn, dir, name string, r io.Reader, size int64) error
+	StoragePut(ctx context.Context, conn, dir, name string, r io.Reader, size int64, replace bool) error
 	StorageMkdir(ctx context.Context, conn, dir, name string) error
 	StorageRemove(ctx context.Context, conn, target string) error
 	StorageRename(ctx context.Context, conn, target, name string) error

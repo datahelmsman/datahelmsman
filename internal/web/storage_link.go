@@ -16,6 +16,7 @@ import (
 
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/safeurl"
+	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/storage"
 	"github.com/datahelmsman/datahelmsman/internal/web/ui"
 )
@@ -169,8 +170,12 @@ func (s *Server) saveToStorage(w http.ResponseWriter, r *http.Request) {
 		s.formError(w, r, http.StatusBadRequest, "Enter a file name.", back)
 		return
 	}
-	err = s.backend.StoragePut(r.Context(), target, dir, name, capture.reader, -1)
+	err = s.backend.StoragePut(r.Context(), target, dir, name, capture.reader, -1, r.PostFormValue("replace") != "")
 	_ = capture.reader.Close()
+	if errors.Is(err, service.ErrAlreadyExists) {
+		s.formError(w, r, http.StatusBadRequest, existsMessage(name), back)
+		return
+	}
 	if err != nil {
 		s.storageFinish(w, r, err, target, dir, "")
 		return

@@ -116,7 +116,7 @@ Kind *Redis / Valkey* (`redis://[:password@]host:6379/0`, `rediss://` for TLS; a
 has its own view next to tables and documents: the explorer folds keys at `:`, the key list searches with a glob
 pattern (SCAN, paged), a key page shows strings, hashes, lists, sets, sorted sets and streams (long ones are cut) and
 edits strings, hash fields and expiry. The query panel is a command console. Read-only connections only allow
-commands that read; "no delete" mode refuses commands that remove data; connection-changing commands (`CONFIG`,
+commands that read; "no delete" mode refuses commands that remove data, including setting an expiry; connection-changing commands (`CONFIG`,
 `SELECT`, `SUBSCRIBE`, scripts, …) are never available, and `FLUSHALL`/`FLUSHDB` need a trailing `CONFIRM`. SSH
 tunnels work like for databases.
 
@@ -183,7 +183,9 @@ export straight into a storage** without keeping it on the server.
 
 Both list folders lazily in the explorer, preview text and images, download,
 upload, create folders, rename and delete (read-only connections and
-`DATAHELMSMAN_NO_DELETE` are respected). An S3 connection can also use an SSH
+`DATAHELMSMAN_NO_DELETE` are respected). An upload or "Save to storage" only
+overwrites an existing file when you tick **replace an existing file**, and never
+under no-delete. An S3 connection can also use an SSH
 tunnel. HTML and SVG files are never shown inline, only downloaded.
 
 The desktop editions also offer **local folders** (give the full path). Nothing

@@ -179,13 +179,16 @@ func (l *Local) Open(_ context.Context, file string) (io.ReadCloser, int64, erro
 
 // Put implements FS. The data goes to a temporary file that then replaces the
 // target in one step, so a failure leaves the old file as it was.
-func (l *Local) Put(ctx context.Context, file string, r io.Reader, _ int64) (err error) {
+func (l *Local) Put(ctx context.Context, file string, r io.Reader, _ int64, replace bool) (err error) {
 	if file == "" {
 		return ErrBadPath
 	}
 	target, err := l.name(file)
 	if err != nil {
 		return err
+	}
+	if _, statErr := l.root.Lstat(target); statErr == nil && !replace {
+		return ErrExists
 	}
 	mode, existing := fs.FileMode(0o644), false
 	switch info, statErr := l.root.Stat(target); {
@@ -218,6 +221,20 @@ func (l *Local) Put(ctx context.Context, file string, r io.Reader, _ int64) (err
 	}
 	if err = handle.Close(); err != nil {
 		return fmt.Errorf("write %q: %w", file, err)
+	}
+	if replace {
+		return mapErr(l.root.Rename(temp, target))
+	}
+	// A hard link fails when the target exists, which a rename does not.
+	switch linkErr := l.root.Link(temp, target); {
+	case linkErr == nil:
+		return mapErr(l.root.Remove(temp))
+	case errors.Is(linkErr, fs.ErrExist):
+		return ErrExists
+	}
+	// No hard links on this file system: look once more, then rename.
+	if _, statErr := l.root.Lstat(target); statErr == nil {
+		return ErrExists
 	}
 	return mapErr(l.root.Rename(temp, target))
 }

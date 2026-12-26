@@ -28,7 +28,7 @@ func TestLocalFoldersOnlyOnTheDesktop(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := idOf(t, pool, alice, "data")
-	if err := pool.StoragePut(ctx, id, "", "a.txt", strings.NewReader("x"), 1); err != nil {
+	if err := pool.StoragePut(ctx, id, "", "a.txt", strings.NewReader("x"), 1, false); err != nil {
 		t.Fatal(err)
 	}
 	if entries, err := pool.StorageList(ctx, id, ""); err != nil || len(entries) != 1 {

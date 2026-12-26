@@ -1,8 +1,10 @@
 package web_test
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -90,6 +92,29 @@ func TestDesktopBrowsesALocalFolder(t *testing.T) {
 	do(http.MethodPost, base+"/mkdir", "application/x-www-form-urlencoded", strings.NewReader(mkdir.Encode()))
 	if info, err := os.Stat(filepath.Join(folder, "sub")); err != nil || !info.IsDir() {
 		t.Fatalf("mkdir: %v", err)
+	}
+	upload := func(replace bool) string {
+		var buffer bytes.Buffer
+		writer := multipart.NewWriter(&buffer)
+		_ = writer.WriteField("path", "")
+		if replace {
+			_ = writer.WriteField("replace", "on")
+		}
+		part, _ := writer.CreateFormFile("filefield", "notes.txt")
+		_, _ = part.Write([]byte("uploaded"))
+		_ = writer.Close()
+		_, body := do(http.MethodPost, base+"/upload", writer.FormDataContentType(), &buffer)
+		return body
+	}
+	if body := upload(false); !strings.Contains(body, "already exists") {
+		t.Errorf("upload over a file: %s", body)
+	}
+	if data, _ := os.ReadFile(filepath.Join(folder, "notes.txt")); string(data) != "hello from disk" {
+		t.Fatalf("overwritten unasked: %q", data)
+	}
+	upload(true)
+	if data, _ := os.ReadFile(filepath.Join(folder, "notes.txt")); string(data) != "uploaded" {
+		t.Fatalf("replace: %q", data)
 	}
 	do(http.MethodDelete, base+"?path=notes.txt", "", nil)
 	if _, err := os.Stat(filepath.Join(folder, "notes.txt")); !os.IsNotExist(err) {

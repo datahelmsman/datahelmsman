@@ -22,6 +22,8 @@ import (
 var (
 	// ErrNotFound reports a key that does not exist.
 	ErrNotFound = errors.New("key not found")
+	// ErrExists reports that a key to be created is there already.
+	ErrExists = errors.New("key already exists")
 	// ErrForbidden reports a command the console refuses.
 	ErrForbidden = errors.New("command not allowed")
 	// ErrBadInput reports unusable user input.
@@ -346,6 +348,19 @@ func (c *Client) Get(ctx context.Context, name string) (Value, error) {
 func validUTF8(s string) bool { return strings.ToValidUTF8(s, "\x00") == s }
 
 // SetString stores a string value. keepTTL leaves an existing expiry alone.
+// Create writes a new string key and leaves an existing one alone; ttl zero
+// means no expiry.
+func (c *Client) Create(ctx context.Context, name, value string, ttl time.Duration) error {
+	if name == "" {
+		return fmt.Errorf("%w: key name is required", ErrBadInput)
+	}
+	err := c.rdb.SetArgs(ctx, name, value, redis.SetArgs{Mode: "NX", TTL: max(ttl, 0)}).Err()
+	if errors.Is(err, redis.Nil) {
+		return ErrExists
+	}
+	return err
+}
+
 func (c *Client) SetString(ctx context.Context, name, value string, keepTTL bool) error {
 	if name == "" {
 		return fmt.Errorf("%w: key name is required", ErrBadInput)

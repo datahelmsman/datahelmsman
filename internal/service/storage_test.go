@@ -39,7 +39,7 @@ func TestSFTPConnectionBrowsesFilesAndHonoursReadOnly(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name != "a.txt" {
 		t.Fatalf("StorageList = %+v, %v", entries, err)
 	}
-	if err := pool.StoragePut(ctx, id, "", "b.txt", strings.NewReader("beta"), 4); err != nil {
+	if err := pool.StoragePut(ctx, id, "", "b.txt", strings.NewReader("beta"), 4, false); err != nil {
 		t.Fatal(err)
 	}
 	r, _, err := pool.StorageOpen(ctx, id, "b.txt")
@@ -53,7 +53,7 @@ func TestSFTPConnectionBrowsesFilesAndHonoursReadOnly(t *testing.T) {
 	}
 
 	// Names and paths cannot leave the directory.
-	if err := pool.StoragePut(ctx, id, "", "../evil", strings.NewReader("x"), 1); !errors.Is(err, service.ErrBadName) {
+	if err := pool.StoragePut(ctx, id, "", "../evil", strings.NewReader("x"), 1, false); !errors.Is(err, service.ErrBadName) {
 		t.Errorf("upload with .. = %v", err)
 	}
 	if _, err := pool.StorageList(ctx, id, "../.."); !errors.Is(err, service.ErrBadName) {
@@ -110,7 +110,7 @@ func TestS3ConnectionThroughAnSSHTunnel(t *testing.T) {
 	if err := pool.StorageMkdir(ctx, id, "", "bucket"); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.StoragePut(ctx, id, "bucket", "k.txt", strings.NewReader("v"), 1); err != nil {
+	if err := pool.StoragePut(ctx, id, "bucket", "k.txt", strings.NewReader("v"), 1, false); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := pool.StorageList(ctx, id, "bucket")

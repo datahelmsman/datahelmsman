@@ -89,6 +89,7 @@ func StorageBrowser(page StoragePage) elem.Node {
 			elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "path", attrs.Value: page.Path}),
 			elem.Label(attrs.Props{attrs.For: "filefield"}, elem.Text("Upload file ")),
 			elem.Input(attrs.Props{attrs.Type: "file", attrs.Name: "filefield", attrs.ID: "filefield", attrs.Required: "true"}),
+			replaceBox(),
 			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Upload"))))
 	}
 	return elem.Div(nil, children...)
@@ -204,12 +205,20 @@ func SaveToStorage(action, source, defaultName string, targets []Choice) elem.No
 	}
 	return elem.Div(nil,
 		elem.H1(nil, Icon("storage"), elem.Text(" Save to storage")),
-		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("The export is written straight into the storage, nothing is kept on this server. An existing file of that name is replaced.")),
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("The export is written straight into the storage, nothing is kept on this server. An existing file of that name is only replaced if you say so.")),
 		ErrorSlot(),
 		actionForm("post", action,
 			elem.Input(attrs.Props{attrs.Type: "hidden", attrs.Name: "source", attrs.Value: source}),
 			elem.Select(attrs.Props{attrs.Name: "storage_conn", "aria-label": "storage connection"}, options...),
 			elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "path", attrs.Placeholder: "folder (empty: top level)", "autocomplete": "off", attrs.Size: "30"}),
 			elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "file name (empty: " + defaultName + ")", "autocomplete": "off", attrs.Size: "40"}),
+			replaceBox(),
 			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save"))))
+}
+
+// replaceBox is the consent to overwrite an existing file.
+func replaceBox() elem.Node {
+	return elem.Label(nil,
+		elem.Input(attrs.Props{attrs.Type: "checkbox", attrs.Name: "replace", attrs.Value: "on"}),
+		elem.Text(" replace an existing file "))
 }

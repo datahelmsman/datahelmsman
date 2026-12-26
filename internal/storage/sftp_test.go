@@ -59,13 +59,13 @@ func TestSFTPBrowsesAndChangesFiles(t *testing.T) {
 		t.Fatalf("Open = %q, %d", data, size)
 	}
 
-	if err := fs.Put(ctx, "docs/new.txt", bytes.NewReader([]byte("fresh")), 5); err != nil {
+	if err := fs.Put(ctx, "docs/new.txt", bytes.NewReader([]byte("fresh")), 5, true); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(base, "docs", "new.txt")); string(got) != "fresh" {
 		t.Fatalf("uploaded file = %q", got)
 	}
-	if err := fs.Put(ctx, "docs/new.txt", bytes.NewReader([]byte("again")), 5); err != nil { // replaces
+	if err := fs.Put(ctx, "docs/new.txt", bytes.NewReader([]byte("again")), 5, true); err != nil { // replaces
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(base, "docs", "new.txt")); string(got) != "again" {

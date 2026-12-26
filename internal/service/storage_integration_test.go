@@ -30,7 +30,7 @@ func storageRoundTrip(t *testing.T, kind, uri string, ssh *tunnel.Config, dir st
 	renamed := "renamed-" + name
 	_ = pool.StorageRemove(ctx, id, joinPath(dir, name))
 	_ = pool.StorageRemove(ctx, id, joinPath(dir, renamed))
-	if err := pool.StoragePut(ctx, id, dir, name, strings.NewReader("integration"), 11); err != nil {
+	if err := pool.StoragePut(ctx, id, dir, name, strings.NewReader("integration"), 11, false); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := pool.StorageList(ctx, id, dir)

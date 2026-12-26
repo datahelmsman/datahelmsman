@@ -130,8 +130,9 @@ func (p *Pool) StorageOpen(ctx context.Context, conn, file string) (io.ReadClose
 	return r, size, storageErr(err)
 }
 
-// StoragePut writes a file into dir.
-func (p *Pool) StoragePut(ctx context.Context, conn, dir, name string, r io.Reader, size int64) error {
+// StoragePut writes a file into dir. An existing file is only replaced on
+// request, and never under no-delete.
+func (p *Pool) StoragePut(ctx context.Context, conn, dir, name string, r io.Reader, size int64, replace bool) error {
 	dir, err := storagePath(dir)
 	if err != nil {
 		return err
@@ -143,7 +144,12 @@ func (p *Pool) StoragePut(ctx context.Context, conn, dir, name string, r io.Read
 	if err != nil {
 		return err
 	}
-	return storageErr(fs.Put(ctx, storage.Join(dir, name), r, size))
+	allowed := replace && !p.noDeletes.Load()
+	err = fs.Put(ctx, storage.Join(dir, name), r, size, allowed)
+	if replace && !allowed && errors.Is(err, storage.ErrExists) {
+		return fmt.Errorf("%w: %q would be replaced", ErrNoDelete, name)
+	}
+	return storageErr(err)
 }
 
 // StorageMkdir creates a directory called name inside dir.

@@ -181,10 +181,7 @@ func (s *Server) kvCreate(w http.ResponseWriter, r *http.Request) {
 		s.formError(w, r, http.StatusBadRequest, "The expiry must be a number of seconds.", s.keysURL(conn, ""))
 		return
 	}
-	err := s.backend.KVSetString(r.Context(), conn, name, r.PostFormValue("value"), false)
-	if err == nil && ttl > 0 {
-		err = s.backend.KVSetTTL(r.Context(), conn, name, ttl)
-	}
+	err := s.backend.KVCreate(r.Context(), conn, name, r.PostFormValue("value"), ttl)
 	s.kvFinish(w, r, err, conn, s.keyURL(conn, name), "Key saved!")
 }
 

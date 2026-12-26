@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -188,14 +190,97 @@ func (s *S3) Open(ctx context.Context, file string) (io.ReadCloser, int64, error
 	return object, info.Size, nil
 }
 
+// s3PartSize is the size of one upload part; with minio's limit of 10000 parts
+// it allows objects of about 156 GiB.
+const s3PartSize = 16 << 20
+
 // Put implements FS.
-func (s *S3) Put(ctx context.Context, file string, r io.Reader, size int64) error {
+func (s *S3) Put(ctx context.Context, file string, r io.Reader, size int64, replace bool) error {
 	bucket, key := s.split(file)
 	if key == "" {
 		return ErrBadPath
 	}
-	_, err := s.client.PutObject(ctx, bucket, key, r, size, minio.PutObjectOptions{PartSize: 16 << 20})
+	if replace {
+		_, err := s.client.PutObject(ctx, bucket, key, r, size, minio.PutObjectOptions{PartSize: s3PartSize})
+		return s3Err(err)
+	}
+	switch _, err := s.client.StatObject(ctx, bucket, key, minio.StatObjectOptions{}); {
+	case err == nil:
+		return ErrExists
+	case minio.ToErrorResponse(err).Code != "NoSuchKey":
+		return s3Err(err)
+	}
+	err := s.putNew(ctx, bucket, key, r, size)
+	if err != nil && minio.ToErrorResponse(err).Code == "PreconditionFailed" {
+		return ErrExists
+	}
 	return s3Err(err)
+}
+
+// putNew uploads with "If-None-Match: *", so that the server refuses the write
+// if the object appeared meanwhile. minio's PutObject drops that condition when
+// it completes a multipart upload, so large uploads are assembled here.
+func (s *S3) putNew(ctx context.Context, bucket, key string, r io.Reader, size int64) (err error) {
+	condition := minio.PutObjectOptions{PartSize: s3PartSize}
+	condition.SetMatchETagExcept("*")
+
+	var part bytes.Buffer
+	var total int64
+	// next reads one part and reports whether it was the last one.
+	next := func() (bool, error) {
+		part.Reset()
+		n, err := io.CopyN(&part, r, s3PartSize)
+		total += n
+		if !errors.Is(err, io.EOF) {
+			return false, err
+		}
+		if size >= 0 && total != size {
+			return true, io.ErrUnexpectedEOF // never store a truncated file
+		}
+		return true, nil
+	}
+
+	last, err := next()
+	if err != nil {
+		return err
+	}
+	if last {
+		_, err = s.client.PutObject(ctx, bucket, key, bytes.NewReader(part.Bytes()), total, condition)
+		return err
+	}
+
+	core := minio.Core{Client: s.client}
+	id, err := core.NewMultipartUpload(ctx, bucket, key, minio.PutObjectOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			// Also after a cancelled request: the parts would stay billed.
+			abort, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			_ = core.AbortMultipartUpload(abort, bucket, key, id)
+		}
+	}()
+	var parts []minio.CompletePart
+	for number := 1; ; number++ {
+		if part.Len() > 0 {
+			uploaded, err := core.PutObjectPart(ctx, bucket, key, id, number,
+				bytes.NewReader(part.Bytes()), int64(part.Len()), minio.PutObjectPartOptions{})
+			if err != nil {
+				return err
+			}
+			parts = append(parts, minio.CompletePart{PartNumber: number, ETag: uploaded.ETag})
+		}
+		if last {
+			break
+		}
+		if last, err = next(); err != nil {
+			return err
+		}
+	}
+	_, err = core.CompleteMultipartUpload(ctx, bucket, key, id, parts, condition)
+	return err
 }
 
 // Mkdir implements FS: a bucket at the root, otherwise a zero-byte

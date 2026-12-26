@@ -66,7 +66,7 @@ func TestLocalReadsAndWrites(t *testing.T) {
 	if err := l.Mkdir(ctx, "sub"); !errors.Is(err, ErrExists) {
 		t.Errorf("mkdir twice: %v", err)
 	}
-	if err := l.Put(ctx, "sub/a.txt", strings.NewReader("one"), 3); err != nil {
+	if err := l.Put(ctx, "sub/a.txt", strings.NewReader("one"), 3, true); err != nil {
 		t.Fatal(err)
 	}
 	r, size, err := l.Open(ctx, "sub/a.txt")
@@ -83,12 +83,12 @@ func TestLocalReadsAndWrites(t *testing.T) {
 	}
 
 	// A failed write leaves the old file and no leftovers.
-	if err := l.Put(ctx, "sub/a.txt", io.MultiReader(strings.NewReader("tw"), failing{}), -1); err == nil {
+	if err := l.Put(ctx, "sub/a.txt", io.MultiReader(strings.NewReader("tw"), failing{}), -1, true); err == nil {
 		t.Fatal("broken upload accepted")
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := l.Put(cancelled, "sub/a.txt", strings.NewReader("three"), 5); !errors.Is(err, context.Canceled) {
+	if err := l.Put(cancelled, "sub/a.txt", strings.NewReader("three"), 5, true); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v", err)
 	}
 	if got := read(t, filepath.Join(base, "sub", "a.txt")); got != "one" || names(t, l, "sub") != "a.txt" {
@@ -134,7 +134,7 @@ func TestLocalStaysInItsFolder(t *testing.T) {
 		if _, err := l.List(ctx, link); err == nil {
 			t.Errorf("%s: listed outside", link)
 		}
-		if err := l.Put(ctx, link+"/secret", strings.NewReader("x"), 1); err == nil {
+		if err := l.Put(ctx, link+"/secret", strings.NewReader("x"), 1, true); err == nil {
 			t.Errorf("%s: wrote outside", link)
 		}
 		if err := l.Remove(ctx, link+"/secret"); err == nil {
@@ -171,10 +171,10 @@ func TestLocalKeepsOwnDataOutOfReach(t *testing.T) {
 		if _, _, err := l.Open(ctx, dir+"/secret.key"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: read: %v", dir, err)
 		}
-		if err := l.Put(ctx, dir+"/secret.key", strings.NewReader("x"), 1); !errors.Is(err, ErrNotFound) {
+		if err := l.Put(ctx, dir+"/secret.key", strings.NewReader("x"), 1, true); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: write: %v", dir, err)
 		}
-		if err := l.Put(ctx, dir+"/new", strings.NewReader("x"), 1); !errors.Is(err, ErrNotFound) {
+		if err := l.Put(ctx, dir+"/new", strings.NewReader("x"), 1, true); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: create: %v", dir, err)
 		}
 	}

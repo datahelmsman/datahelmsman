@@ -74,7 +74,7 @@ func TestLimitsRefuseEveryWriteBeforeDialing(t *testing.T) {
 		"KVHashSet":   func() error { return pool.KVHashSet(ctx, keys, "k", "f", "v") },
 		"KVSetTTL":    func() error { return pool.KVSetTTL(ctx, keys, "k", 0) },
 		"StoragePut": func() error {
-			return pool.StoragePut(ctx, files, "b", "f", strings.NewReader("x"), 1)
+			return pool.StoragePut(ctx, files, "b", "f", strings.NewReader("x"), 1, false)
 		},
 		"StorageMkdir":  func() error { return pool.StorageMkdir(ctx, files, "b", "d") },
 		"StorageRename": func() error { return pool.StorageRename(ctx, files, "b/f", "g") },

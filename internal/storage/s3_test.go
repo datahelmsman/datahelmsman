@@ -40,7 +40,7 @@ func TestS3BrowsesBucketsAndPrefixes(t *testing.T) {
 		t.Fatal("second bucket with the same name accepted")
 	}
 	for name, body := range map[string]string{"photos/a.txt": "alpha", "photos/2024/b.txt": "bravo", "photos/2024/c.txt": "charlie"} {
-		if err := fs.Put(ctx, name, strings.NewReader(body), int64(len(body))); err != nil {
+		if err := fs.Put(ctx, name, strings.NewReader(body), int64(len(body)), true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,7 +121,7 @@ func TestS3FixedToOneBucket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := fs.Put(t.Context(), "x/y.txt", bytes.NewReader([]byte("1")), 1); err != nil {
+	if err := fs.Put(t.Context(), "x/y.txt", bytes.NewReader([]byte("1")), 1, false); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := fs.List(t.Context(), "")

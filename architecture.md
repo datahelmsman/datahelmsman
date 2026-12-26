@@ -97,7 +97,8 @@ enforced in `service` (`Pool.SetLimits`, `service/limits.go`) before anything is
 dialled, so every caller of the pool is bound by them. The web layer refuses the
 write routes early as well (`Server.writable`) and hides the buttons; managing
 connections is refused in read-only mode only there. Under no-delete a copy never
-replaces an existing collection.
+replaces an existing collection, an upload never replaces a file and no key gets
+an expiry.
 
 ## Administration and copying
 
@@ -597,6 +598,14 @@ Kind `local` (`storage.Local`) is a folder of this machine and exists only where
 goes through an `os.Root`; `ownDir` (database and key) is refused and hidden even
 when it lies inside the chosen folder. `Put` writes a temporary file and renames
 it over the target, keeping its permissions.
+
+`FS.Put` overwrites only with `replace`; without it the result is `ErrExists`,
+also when the file appeared during the upload. Local and SFTP link the temporary
+file into place (falling back to check-then-rename where hard links do not
+exist, which leaves a small window). S3 sends `If-None-Match: *`; files above one
+part (16 MiB) are assembled through `minio.Core`, because `PutObject` drops the
+condition when completing a multipart upload. A server without conditional writes
+is not covered by the integration test.
 
 `Pool.Storage*` clean every path (`storage.Clean` rejects `..`), refuse changes on
 read-only connections and map backend errors. The web layer (`web/storage.go`,

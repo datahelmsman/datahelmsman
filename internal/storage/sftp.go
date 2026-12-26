@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -99,10 +100,13 @@ func (s *SFTP) Open(_ context.Context, file string) (io.ReadCloser, int64, error
 
 // Put implements FS. The data goes to a temporary name first, so a failed
 // upload never leaves a truncated file under the real name.
-func (s *SFTP) Put(_ context.Context, file string, r io.Reader, _ int64) (err error) {
+func (s *SFTP) Put(_ context.Context, file string, r io.Reader, _ int64, replace bool) (err error) {
 	target := s.abs(file)
-	temp := target + ".datahelmsman-part"
-	handle, err := s.client.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
+	if _, statErr := s.client.Lstat(target); statErr == nil && !replace {
+		return ErrExists
+	}
+	temp := target + "." + rand.Text() + ".datahelmsman-part"
+	handle, err := s.client.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -118,12 +122,50 @@ func (s *SFTP) Put(_ context.Context, file string, r io.Reader, _ int64) (err er
 	if err = handle.Close(); err != nil {
 		return fmt.Errorf("write %q: %w", file, err)
 	}
-	if err = s.client.PosixRename(temp, target); err != nil {
-		// Servers without the POSIX rename extension: replace by hand.
-		_ = s.client.Remove(target)
-		err = s.client.Rename(temp, target)
+	if !replace {
+		return s.moveNew(temp, target)
 	}
-	return mapErr(err)
+	if s.client.PosixRename(temp, target) == nil {
+		return nil
+	}
+	return s.swap(temp, target)
+}
+
+// moveNew gives temp the name target unless that is taken. A hard link fails
+// then on every server; a plain rename replaces on some.
+func (s *SFTP) moveNew(temp, target string) error {
+	if s.client.Link(temp, target) == nil {
+		return mapErr(s.client.Remove(temp))
+	}
+	// Taken, or a server without hard links.
+	if _, err := s.client.Lstat(target); err == nil {
+		return ErrExists
+	}
+	return mapErr(s.client.Rename(temp, target))
+}
+
+// swap replaces target on servers without the POSIX rename extension. The old
+// file is set aside, not removed, until the new one has its name.
+func (s *SFTP) swap(temp, target string) error {
+	old := ""
+	if _, err := s.client.Lstat(target); err == nil {
+		old = target + "." + rand.Text() + ".datahelmsman-old"
+		if err := s.client.Rename(target, old); err != nil {
+			return mapErr(err)
+		}
+	}
+	if err := s.client.Rename(temp, target); err != nil {
+		if old != "" {
+			if back := s.client.Rename(old, target); back != nil {
+				return fmt.Errorf("replace failed, the previous file is now %q: %w", old, errors.Join(err, back))
+			}
+		}
+		return mapErr(err)
+	}
+	if old != "" {
+		return mapErr(s.client.Remove(old))
+	}
+	return nil
 }
 
 // Mkdir implements FS.

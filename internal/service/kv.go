@@ -39,6 +39,8 @@ func (p *Pool) kvWrite(ctx context.Context, id string) (*kv.Client, error) {
 
 func kvErr(err error) error {
 	switch {
+	case errors.Is(err, kv.ErrExists):
+		return fmt.Errorf("%w: %w", ErrAlreadyExists, err)
 	case errors.Is(err, kv.ErrNotFound):
 		return fmt.Errorf("%w: %w", ErrKeyNotFound, err)
 	case errors.Is(err, kv.ErrBadInput):
@@ -86,6 +88,15 @@ func (p *Pool) KVGet(ctx context.Context, conn, name string) (kv.Value, error) {
 	return v, kvErr(err)
 }
 
+// KVCreate writes a new string key; an existing one is not replaced.
+func (p *Pool) KVCreate(ctx context.Context, conn, name, value string, ttl time.Duration) error {
+	c, err := p.kvWrite(ctx, conn)
+	if err != nil {
+		return err
+	}
+	return kvErr(c.Create(ctx, name, value, ttl))
+}
+
 // KVSetString writes a string key; ttl zero keeps (when keep) or removes the expiry.
 func (p *Pool) KVSetString(ctx context.Context, conn, name, value string, keepTTL bool) error {
 	c, err := p.kvWrite(ctx, conn)
@@ -116,8 +127,14 @@ func (p *Pool) KVHashDelete(ctx context.Context, conn, name, field string) error
 	return kvErr(c.HashDelete(ctx, name, field))
 }
 
-// KVSetTTL sets the expiry of a key; zero removes it.
+// KVSetTTL sets the expiry of a key; zero removes it. An expiry deletes the
+// key in the end, so no-delete refuses to set one.
 func (p *Pool) KVSetTTL(ctx context.Context, conn, name string, ttl time.Duration) error {
+	if ttl > 0 {
+		if err := p.mayDelete(conn); err != nil {
+			return err
+		}
+	}
 	c, err := p.kvWrite(ctx, conn)
 	if err != nil {
 		return err
