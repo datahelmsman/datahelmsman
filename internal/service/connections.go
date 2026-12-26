@@ -160,6 +160,9 @@ func (p *Pool) AddConnection(pr Principal, c config.Connection) error {
 	if err := sqldb.ValidateTarget(c.Kind, c.URI); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
 	}
+	if err := p.checkLocal(c); err != nil {
+		return fmt.Errorf("%w: %w", ErrBadConnection, err)
+	}
 	warnUnverifiedTLS(c)
 	if err := p.checkTarget(context.Background(), c); err != nil {
 		return err
@@ -237,6 +240,11 @@ func (p *Pool) UpdateConnectionTunnel(pr Principal, id, uri string, readOnly, sh
 		}
 		if next.SSH != nil {
 			target.SSH = next.SSH
+		}
+		if uri != "" {
+			if err := p.checkLocal(target); err != nil {
+				return fmt.Errorf("%w: %w", ErrBadConnection, err)
+			}
 		}
 		if err := p.checkTarget(context.Background(), target); err != nil {
 			return err

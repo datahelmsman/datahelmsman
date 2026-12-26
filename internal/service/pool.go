@@ -47,9 +47,12 @@ type Pool struct {
 	closed      bool
 	gates       map[string]*sync.Mutex
 	sqliteDir   string
-	pageSize    int64
-	store       *store.Store
-	box         *secret.Box
+	// localFiles allows folder connections; ownDir stays out of their reach.
+	localFiles bool
+	ownDir     string
+	pageSize   int64
+	store      *store.Store
+	box        *secret.Box
 
 	collectionLocks map[string]*collectionLock
 

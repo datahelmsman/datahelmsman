@@ -582,7 +582,7 @@ Editing with empty secret fields keeps the stored ones (`Pool.mergeTunnel`).
 Tests use `tunnel/tunneltest`, an in-process SSH server that counts forwarded
 dials; the integration test proves every engine of the dev stack works through it.
 
-## File storage (S3, SFTP)
+## File storage (S3, SFTP, local folders)
 
 `internal/storage` defines `FS` (List, Open, Put, Mkdir, Remove, Rename) with two
 backends: `S3` (minio-go, pure Go; first path part is the bucket unless the URI
@@ -591,6 +591,13 @@ fixes one, directories are key prefixes, renaming prefixes is unsupported) and
 to a temporary name first). Kinds `s3` and `sftp` are `config.IsStorage`; `IsSQL`
 excludes them, so every table-oriented code path stays unreachable. For `sftp`
 the `SSH` settings are the server settings and the URI is the start directory.
+
+Kind `local` (`storage.Local`) is a folder of this machine and exists only where
+`Pool.AllowLocalFiles` was called, which the two desktop editions do. All access
+goes through an `os.Root`; `ownDir` (database and key) is refused and hidden even
+when it lies inside the chosen folder. `Put` writes a temporary file and renames
+it over the target, keeping its permissions.
+
 `Pool.Storage*` clean every path (`storage.Clean` rejects `..`), refuse changes on
 read-only connections and map backend errors. The web layer (`web/storage.go`,
 `ui/storage.go`) is the third view next to documents and tables: directory

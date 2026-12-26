@@ -1,0 +1,98 @@
+package web_test
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/datahelmsman/datahelmsman/internal/bootstrap"
+	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/web"
+)
+
+// The desktop edition with a real pool: add a folder and work in it.
+func TestDesktopBrowsesALocalFolder(t *testing.T) {
+	folder, own := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "notes.txt"), []byte("hello from disk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app, err := bootstrap.Open(config.Config{Dir: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Close(context.Background()) })
+	app.Pool.AllowLocalFiles(own)
+	user, err := app.LocalUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(web.New(app.Pool, web.Options{
+		Accounts: app.Accounts, BaseURL: "/", MaxBodyBytes: 1 << 20,
+		Desktop: &web.Desktop{UserID: user, Embedded: true},
+	}))
+	t.Cleanup(server.Close)
+
+	var headers http.Header
+	do := func(method, path, contentType string, body io.Reader) (int, string) {
+		t.Helper()
+		request, err := http.NewRequestWithContext(t.Context(), method, server.URL+path, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header = headers.Clone()
+		if contentType != "" {
+			request.Header.Set("Content-Type", contentType)
+		}
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		page, _ := io.ReadAll(response.Body)
+		return response.StatusCode, string(page)
+	}
+
+	headers = http.Header{}
+	_, page := do(http.MethodGet, "/", "", nil)
+	if !strings.Contains(page, `value="local"`) {
+		t.Fatal("the desktop form does not offer folders")
+	}
+	token := headerToken.FindStringSubmatch(page)
+	if token == nil {
+		t.Fatal("no CSRF token")
+	}
+	headers = http.Header{"X-Csrf-Token": {token[1]}, "Hx-Request": {"true"}}
+	form := url.Values{"kind": {"local"}, "name": {"stuff"}, "uri": {folder}}
+	if status, body := do(http.MethodPost, "/connections", "application/x-www-form-urlencoded", strings.NewReader(form.Encode())); status != http.StatusOK {
+		t.Fatalf("add: %d %s", status, body)
+	}
+	_, page = do(http.MethodGet, "/", "", nil)
+	id := regexp.MustCompile(`/c/([^/"]+)/edit`).FindStringSubmatch(page)
+	if id == nil {
+		t.Fatalf("no connection listed: %s", page)
+	}
+	base := "/c/" + id[1] + "/files"
+
+	if status, body := do(http.MethodGet, base, "", nil); status != http.StatusOK || !strings.Contains(body, "notes.txt") {
+		t.Fatalf("list: %d %s", status, body)
+	}
+	if status, body := do(http.MethodGet, base+"/raw?path=notes.txt", "", nil); status != http.StatusOK || body != "hello from disk" {
+		t.Fatalf("download: %d %q", status, body)
+	}
+	mkdir := url.Values{"path": {""}, "name": {"sub"}}
+	do(http.MethodPost, base+"/mkdir", "application/x-www-form-urlencoded", strings.NewReader(mkdir.Encode()))
+	if info, err := os.Stat(filepath.Join(folder, "sub")); err != nil || !info.IsDir() {
+		t.Fatalf("mkdir: %v", err)
+	}
+	do(http.MethodDelete, base+"?path=notes.txt", "", nil)
+	if _, err := os.Stat(filepath.Join(folder, "notes.txt")); !os.IsNotExist(err) {
+		t.Fatalf("delete: %v", err)
+	}
+}

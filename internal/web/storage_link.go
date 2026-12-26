@@ -110,7 +110,7 @@ func (s *Server) saveToStoragePage(w http.ResponseWriter, r *http.Request) {
 	}
 	targets := s.storageChoices(r, true)
 	if len(targets) == 0 {
-		s.workspace(w, r, http.StatusOK, "Save to storage", elem.P(nil, elem.Text("There is no writable S3 or SFTP connection. Add one on the connections page.")))
+		s.workspace(w, r, http.StatusOK, "Save to storage", elem.P(nil, elem.Text("There is no writable S3, SFTP or folder connection. Add one on the connections page.")))
 		return
 	}
 	s.workspace(w, r, http.StatusOK, "Save to storage", ui.SaveToStorage(s.connURL(conn)+"save-to-storage", source, "the name of the download", targets))

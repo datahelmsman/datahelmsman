@@ -122,7 +122,7 @@ func (s *Server) editConnectionPage(w http.ResponseWriter, r *http.Request) {
 			elem.H1(nil, elem.Text("Edit connection "+view.Name)),
 			elem.P(nil, elem.Text("Current server: "+view.Redacted())),
 			ui.ErrorSlot(),
-			ui.ConnectionForm("put", action, view.Name, view.EffectiveKind(), view.ReadOnly, view.Shared, sshForm(view.SSH)),
+			ui.ConnectionForm("put", action, view.Name, view.EffectiveKind(), view.ReadOnly, view.Shared, sshForm(view.SSH), s.opts.Desktop != nil),
 		))
 		return
 	}

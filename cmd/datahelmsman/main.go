@@ -89,6 +89,7 @@ func run() error {
 			return err
 		}
 		options.Desktop = &web.Desktop{Token: token, UserID: userID}
+		pool.AllowLocalFiles(cfg.Dir)
 		options.AllowRegistration = false
 		options.Passkeys = false
 	}

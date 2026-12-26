@@ -63,6 +63,7 @@ func run() error {
 			slog.Warn("close", "error", err)
 		}
 	}()
+	app.Pool.AllowLocalFiles(cfg.Dir)
 	userID, err := app.LocalUser()
 	if err != nil {
 		return err

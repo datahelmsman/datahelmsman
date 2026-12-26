@@ -432,5 +432,5 @@ func saveLink(link Link) []elem.Node {
 	if link.SaveURL == "" {
 		return nil
 	}
-	return []elem.Node{elem.Text(" "), swapLink(link.SaveURL, elem.Span(attrs.Props{attrs.Title: "Save to S3 or SFTP storage…", attrs.Class: "save-link"}, elem.Text("⇪")))}
+	return []elem.Node{elem.Text(" "), swapLink(link.SaveURL, elem.Span(attrs.Props{attrs.Title: "Save to a storage…", attrs.Class: "save-link"}, elem.Text("⇪")))}
 }

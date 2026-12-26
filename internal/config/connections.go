@@ -38,6 +38,9 @@ const (
 	// KindS3 and KindSFTP are file storages, browsed in their own view.
 	KindS3   = "s3"
 	KindSFTP = "sftp"
+	// KindLocal is a folder of this machine, browsed like a storage. Only the
+	// desktop editions offer it.
+	KindLocal = "local"
 	// KindRedis is a key-value server speaking the Redis protocol (Redis,
 	// Valkey, KeyDB, Dragonfly), browsed in its own view.
 	KindRedis = "redis"
@@ -46,7 +49,7 @@ const (
 )
 
 // Kinds lists the supported kinds in the order the form offers them.
-var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindClickHouse, KindOracle, KindFirebird, KindLibSQL, KindQuestDB, KindH2, KindExasol, KindSQLite, KindRedis, KindCassandra, KindCouchbase, KindS3, KindSFTP}
+var Kinds = []string{KindMongo, KindPostgres, KindMySQL, KindMariaDB, KindMSSQL, KindClickHouse, KindOracle, KindFirebird, KindLibSQL, KindQuestDB, KindH2, KindExasol, KindSQLite, KindRedis, KindCassandra, KindCouchbase, KindS3, KindSFTP, KindLocal}
 
 // IsSQL reports whether kind is a table-oriented engine; those get their own
 // UI, separate from the document-oriented one.
@@ -63,9 +66,9 @@ func IsCB(kind string) bool { return kind == KindCouchbase }
 // IsKV reports whether kind is a key-value server, the fourth UI.
 func IsKV(kind string) bool { return kind == KindRedis }
 
-// IsStorage reports whether kind is file storage (S3, SFTP), which has a
+// IsStorage reports whether kind is file storage (S3, SFTP, folder), which has a
 // third UI next to the table and the document one.
-func IsStorage(kind string) bool { return kind == KindS3 || kind == KindSFTP }
+func IsStorage(kind string) bool { return kind == KindS3 || kind == KindSFTP || kind == KindLocal }
 
 // Connection is a saved database server. URI may contain credentials and must
 // never be rendered; use Redacted for display.
@@ -102,6 +105,9 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 		return errors.New("name must not contain / ? # %")
 	}
 	if c.SSH != nil {
+		if c.EffectiveKind() == KindLocal {
+			return errors.New("an SSH tunnel does not apply to a local folder")
+		}
 		if c.EffectiveKind() == KindSQLite {
 			return errors.New("an SSH tunnel does not apply to a SQLite file")
 		}
@@ -119,6 +125,11 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 		return errors.New("sftp needs the SSH settings (host, user, password or key)")
 	}
 	switch c.EffectiveKind() {
+	case KindLocal:
+		if !filepath.IsAbs(c.URI) || strings.ContainsRune(c.URI, 0) {
+			return errors.New("the folder must be given with its full path")
+		}
+		return nil
 	case KindSFTP:
 		if strings.ContainsRune(c.URI, 0) || slices.Contains(strings.Split(c.URI, "/"), "..") {
 			return errors.New("start directory must not contain .. parts")
@@ -205,9 +216,15 @@ func validateSQLiteName(name string) error {
 	return nil
 }
 
+// isPath reports whether the URI is a file path, not a server address.
+func (c Connection) isPath() bool {
+	kind := c.EffectiveKind()
+	return kind == KindSQLite || kind == KindSFTP || kind == KindLocal
+}
+
 // Redacted returns the URI with the password removed, safe for display.
 func (c Connection) Redacted() string {
-	if c.EffectiveKind() == KindSQLite || c.EffectiveKind() == KindSFTP {
+	if c.isPath() {
 		return c.URI
 	}
 	parsed, err := safeurl.Parse(c.URI)
@@ -221,7 +238,7 @@ func (c Connection) Redacted() string {
 // its URI and its SSH server. A SQLite file has none.
 func (c Connection) Hosts() []string {
 	var hosts []string
-	if c.EffectiveKind() != KindSQLite && c.EffectiveKind() != KindSFTP {
+	if !c.isPath() {
 		if parsed, err := safeurl.Parse(c.URI); err == nil {
 			for _, hostport := range strings.Split(parsed.Host, ",") {
 				host := hostport

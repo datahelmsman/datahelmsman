@@ -178,7 +178,8 @@ func connectionItem(baseURL string, row ConnectionRow, withLink bool) elem.Node 
 
 // Connections renders the connection list with an htmx-driven ping button.
 // addAction is the URL that saves a new connection; empty hides the form.
-func Connections(baseURL string, rows []ConnectionRow, addAction string) elem.Node {
+// localFiles offers folders of this machine as a kind.
+func Connections(baseURL string, rows []ConnectionRow, addAction string, localFiles bool) elem.Node {
 	items := make([]elem.Node, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, connectionItem(baseURL, row, true))
@@ -190,7 +191,7 @@ func Connections(baseURL string, rows []ConnectionRow, addAction string) elem.No
 		page = append(page, elem.Ul(nil, items...))
 	}
 	if addAction != "" {
-		page = append(page, elem.H2(nil, elem.Text("Add connection")), ConnectionForm("post", addAction, "", "", false, false, SSHForm{}))
+		page = append(page, elem.H2(nil, elem.Text("Add connection")), ConnectionForm("post", addAction, "", "", false, false, SSHForm{}, localFiles))
 	}
 	return elem.Div(nil, page...)
 }
@@ -207,7 +208,7 @@ func AdminConnections(rows []ConnectionRow) elem.Node {
 
 // ConnectionForm adds (name empty) or edits a connection. When editing, the
 // stored URI is never shown; leaving the field empty keeps it.
-func ConnectionForm(method, action, name, kind string, readOnly, shared bool, ssh SSHForm) elem.Node {
+func ConnectionForm(method, action, name, kind string, readOnly, shared bool, ssh SSHForm, localFiles bool) elem.Node {
 	editing := name != ""
 	nameProps := attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "name", attrs.Required: "true"}
 	uriProps := attrs.Props{attrs.Type: "text", attrs.Name: "uri", attrs.Placeholder: "mongodb://user:password@host:27017/?authSource=admin", attrs.Size: "60", "autocomplete": "off", attrs.ID: "uri"}
@@ -225,7 +226,7 @@ func ConnectionForm(method, action, name, kind string, readOnly, shared bool, ss
 		}
 		return []elem.Node{elem.Input(props), elem.Label(attrs.Props{attrs.For: name}, elem.Text(label))}
 	}
-	children := []elem.Node{kindSelect(editing, kind), elem.Input(nameProps), elem.Input(uriProps), elem.Span(attrs.Props{attrs.Class: "hint", attrs.ID: "uri-hint"})}
+	children := []elem.Node{kindSelect(editing, kind, localFiles), elem.Input(nameProps), elem.Input(uriProps), elem.Span(attrs.Props{attrs.Class: "hint", attrs.ID: "uri-hint"})}
 	children = append(children, checkbox("read_only", "Read-only", readOnly)...)
 	children = append(children, checkbox("shared", "Share with all users", shared)...)
 	if !editing {
@@ -264,17 +265,21 @@ var kindHints = []struct{ Kind, Label, Placeholder string }{
 	{"sqlite", "SQLite", "file name inside the SQLite directory, e.g. app.db"},
 	{"s3", "S3 / MinIO / R2", "s3://ACCESS:SECRET@host:9000/bucket?secure=false (bucket optional)"},
 	{"sftp", "SFTP / SSH files", "start directory, e.g. /srv/files or . (fill in the SSH section below)"},
+	{"local", "Local folder", "full path, e.g. /home/you/data"},
 }
 
 // kindSelect lets the user pick the engine when adding; it is fixed when
 // editing. The option text carries an example of the location format, so no
 // script is needed to switch placeholders.
-func kindSelect(editing bool, kind string) elem.Node {
+func kindSelect(editing bool, kind string, localFiles bool) elem.Node {
 	if kind == "" {
 		kind = "mongo"
 	}
 	options := make([]elem.Node, 0, len(kindHints))
 	for _, hint := range kindHints {
+		if hint.Kind == "local" && !localFiles && kind != "local" {
+			continue
+		}
 		props := attrs.Props{attrs.Value: hint.Kind}
 		if hint.Kind == kind {
 			props[attrs.Selected] = "true"

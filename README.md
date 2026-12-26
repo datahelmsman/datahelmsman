@@ -186,6 +186,11 @@ upload, create folders, rename and delete (read-only connections and
 `DATAHELMSMAN_NO_DELETE` are respected). An S3 connection can also use an SSH
 tunnel. HTML and SVG files are never shown inline, only downloaded.
 
+The desktop editions also offer **local folders** (give the full path). Nothing
+leads out of the chosen folder, not even a symbolic link, and DataHelmsman's own
+configuration directory stays hidden inside it. The multi-user server does not
+offer folders.
+
 ## Desktop (Linux, Windows)
 
 There are two ways to run DataHelmsman on your own machine, next to the multi-user web server:
