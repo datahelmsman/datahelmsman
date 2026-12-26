@@ -129,6 +129,7 @@ type Backend interface {
 	StorageMkdir(ctx context.Context, conn, dir, name string) error
 	StorageRemove(ctx context.Context, conn, target string) error
 	StorageRename(ctx context.Context, conn, target, name string) error
+	StartFileCopy(ctx context.Context, request service.FileCopyRequest) (int, error)
 	GridFSUpload(ctx context.Context, conn, database, bucket, filename, contentType string, source io.Reader) error
 	GridFSDelete(ctx context.Context, conn, database, bucket, id string) error
 	CreateBucket(ctx context.Context, conn, database, bucket string) error
@@ -337,6 +338,8 @@ func New(backend Backend, opts Options) http.Handler {
 	route("POST /c/{conn}/db/{db}/{coll}/delete-matching", server.removes(server.deleteMatching))
 	route("POST /c/{conn}/db/{db}/{coll}/indexes", server.writable(server.createIndex))
 	route("DELETE /c/{conn}/db/{db}/{coll}/indexes/{name}", server.writable(server.dropIndex))
+	route("GET /c/{conn}/files/copy", server.fileCopyPage)
+	route("POST /c/{conn}/files/copy", server.writable(server.fileCopy))
 	route("GET /c/{conn}/save-to-storage", server.saveToStoragePage)
 	route("POST /c/{conn}/save-to-storage", server.writable(server.saveToStorage))
 	route("GET /c/{conn}/files", server.filesPage)

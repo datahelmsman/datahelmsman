@@ -748,6 +748,11 @@ func (f fakeBackend) StoragePut(_ context.Context, conn, dir, name string, r io.
 	return f.err
 }
 
+func (f fakeBackend) StartFileCopy(_ context.Context, request service.FileCopyRequest) (int, error) {
+	f.record(fmt.Sprintf("filecopy:%+v", request))
+	return 1, f.err
+}
+
 func (f fakeBackend) StorageMkdir(_ context.Context, conn, dir, name string) error {
 	f.record("stormkdir:" + conn + ":" + dir + ":" + name)
 	return f.err

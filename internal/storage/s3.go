@@ -154,6 +154,7 @@ func (s *S3) List(ctx context.Context, dir string) ([]Entry, error) {
 		prefix = key + "/"
 	}
 	var entries []Entry
+	folders := map[string]bool{}
 	for object := range s.client.ListObjects(ctx, bucket, minio.ListObjectsOptions{Prefix: prefix}) {
 		if object.Err != nil {
 			return nil, s3Err(object.Err)
@@ -162,8 +163,12 @@ func (s *S3) List(ctx context.Context, dir string) ([]Entry, error) {
 		if name == "" { // the placeholder object of the directory itself
 			continue
 		}
-		if strings.HasSuffix(name, "/") {
-			entries = append(entries, Entry{Name: strings.TrimSuffix(name, "/"), Dir: true})
+		if folder, ok := strings.CutSuffix(name, "/"); ok {
+			// A folder with a placeholder object may be listed twice.
+			if !folders[folder] {
+				folders[folder] = true
+				entries = append(entries, Entry{Name: folder, Dir: true})
+			}
 			continue
 		}
 		entries = append(entries, Entry{Name: name, Size: object.Size, Modified: object.LastModified})

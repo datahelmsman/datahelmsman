@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/chasefleming/elem-go"
+
 	"github.com/datahelmsman/datahelmsman/internal/service"
 	"github.com/datahelmsman/datahelmsman/internal/storage"
 	"github.com/datahelmsman/datahelmsman/internal/web/ui"
@@ -98,6 +100,10 @@ func (s *Server) renderFiles(w http.ResponseWriter, r *http.Request, conn, dir s
 		entries, page.Truncated = entries[:listLimit], true
 	}
 	readOnly := s.connReadOnly(r, conn)
+	canCopy := len(s.storageChoices(r, true)) > 0
+	if canCopy && dir != "" {
+		page.CopyURL = s.fileURL(conn, "copy", dir)
+	}
 	canDelete := !readOnly && !s.opts.NoDelete
 	for _, entry := range entries {
 		full := storage.Join(dir, entry.Name)
@@ -109,6 +115,9 @@ func (s *Server) renderFiles(w http.ResponseWriter, r *http.Request, conn, dir s
 		}
 		if !entry.Modified.IsZero() {
 			row.Modified = entry.Modified.UTC().Format("2006-01-02 15:04")
+		}
+		if canCopy {
+			row.CopyURL = s.fileURL(conn, "copy", full)
 		}
 		target := s.connURL(conn) + "files?path=" + url.QueryEscape(full)
 		if !readOnly && (!entry.Dir || s.backend.ConnectionKind(conn) != "s3") { // S3 cannot rename prefixes or buckets
@@ -158,6 +167,9 @@ func (s *Server) fileView(w http.ResponseWriter, r *http.Request) {
 	page := ui.StorageFilePage{
 		Crumbs: ui.Breadcrumbs(s.storageCrumbs(conn, file)...), Name: name, Size: humanBytes(size),
 		DownloadURL: s.fileURL(conn, "raw", file) + "&dl=1",
+	}
+	if len(s.storageChoices(r, true)) > 0 {
+		page.CopyURL = s.fileURL(conn, "copy", file)
 	}
 	if previewImage(name) {
 		page.ImageURL = s.fileURL(conn, "raw", file)
@@ -281,6 +293,46 @@ func (s *Server) storageTab(r *http.Request, conn string) (ui.Tab, bool) {
 		tab.Icon = "text"
 	}
 	return tab, true
+}
+
+func (s *Server) fileCopyPage(w http.ResponseWriter, r *http.Request) {
+	conn := r.PathValue("conn")
+	source, ok := storagePathParam(r.URL.Query().Get("path"))
+	if !ok {
+		http.Error(w, "bad path", http.StatusBadRequest)
+		return
+	}
+	targets := s.storageChoices(r, true)
+	if len(targets) == 0 {
+		s.workspace(w, r, http.StatusOK, "Copy", elem.P(nil, elem.Text("There is no writable S3, SFTP or folder connection to copy to.")))
+		return
+	}
+	s.workspace(w, r, http.StatusOK, "Copy", ui.CopyFiles(ui.Breadcrumbs(s.storageCrumbs(conn, source)...), s.fileURL(conn, "copy", source), "/"+source, targets))
+}
+
+func (s *Server) fileCopy(w http.ResponseWriter, r *http.Request) {
+	conn := r.PathValue("conn")
+	source, ok := storagePathParam(r.URL.Query().Get("path"))
+	if !ok {
+		http.Error(w, "bad path", http.StatusBadRequest)
+		return
+	}
+	back := s.fileURL(conn, "copy", source)
+	request := service.FileCopyRequest{
+		SourceConn: conn, SourcePath: source,
+		DestConn: r.PostFormValue("dest_conn"), DestDir: strings.TrimSpace(r.PostFormValue("dest_dir")),
+		Overwrite: r.PostFormValue("replace") != "", Owner: s.principal(r).ID,
+	}
+	if err := s.usableStorage(r, request.DestConn); err != nil {
+		s.formError(w, r, http.StatusBadRequest, err.Error(), back)
+		return
+	}
+	_, err := s.backend.StartFileCopy(r.Context(), request)
+	if errors.Is(err, service.ErrStorageNotFound) {
+		s.formError(w, r, http.StatusNotFound, "What you want to copy no longer exists.", back)
+		return
+	}
+	s.finish(w, r, err, conn, "", "", s.url("tasks"), back, "Copy started.")
 }
 
 // storageFinish reports the result of a change; a vanished target goes up.

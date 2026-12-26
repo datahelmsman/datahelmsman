@@ -607,6 +607,13 @@ part (16 MiB) are assembled through `minio.Core`, because `PutObject` drops the
 condition when completing a multipart upload. A server without conditional writes
 is not covered by the integration test.
 
+`storage.Copy` (started as a task by `Pool.StartFileCopy`) lists the whole
+source first, checks names (`ValidName`, so an object key cannot climb out of a
+folder) and clashes against the target, and only then writes. Files are streamed
+one after the other through a pipe; a source that delivers fewer or more bytes
+than announced fails the `Put`, which leaves the old target file. Limits:
+100 000 entries, 64 levels.
+
 `Pool.Storage*` clean every path (`storage.Clean` rejects `..`), refuse changes on
 read-only connections and map backend errors. The web layer (`web/storage.go`,
 `ui/storage.go`) is the third view next to documents and tables: directory

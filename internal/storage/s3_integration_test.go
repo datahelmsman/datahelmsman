@@ -63,6 +63,29 @@ func TestS3ServerDoesNotReplaceUnasked(t *testing.T) {
 		}
 	}
 
+	// A tree into the server and out again, with its real listings.
+	local, back := localFS(t), localFS(t)
+	for _, dir := range []string{"tree", "tree/sub dir", "tree/empty"} {
+		if err := local.Mkdir(t.Context(), dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, local, "tree/a+b ü", "one")
+	write(t, local, "tree/sub dir/big", large)
+	into := bucket + "/run/copied"
+	if err := storage.Copy(t.Context(), local, "tree", fs, into, storage.CopyOptions{ImplicitDirs: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.Copy(t.Context(), fs, into+"/tree", back, "", storage.CopyOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if content(t, back, "tree/a+b ü") != "one" || content(t, back, "tree/sub dir/big") != large {
+		t.Error("the tree came back changed")
+	}
+	if entry, err := storage.Stat(t.Context(), back, "tree/empty"); err != nil || !entry.Dir {
+		t.Errorf("empty folder: %+v %v", entry, err)
+	}
+
 	// A source that ends early must not leave a truncated file.
 	for name, sent := range map[string]string{"small": "abc", "big": large} {
 		file := bucket + "/run/short-" + name

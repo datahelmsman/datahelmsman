@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/datahelmsman/datahelmsman/internal/bootstrap"
 	"github.com/datahelmsman/datahelmsman/internal/config"
@@ -115,6 +116,25 @@ func TestDesktopBrowsesALocalFolder(t *testing.T) {
 	upload(true)
 	if data, _ := os.ReadFile(filepath.Join(folder, "notes.txt")); string(data) != "uploaded" {
 		t.Fatalf("replace: %q", data)
+	}
+	if status, body := do(http.MethodGet, base+"/copy?path=notes.txt", "", nil); status != http.StatusOK || !strings.Contains(body, `name="dest_conn"`) {
+		t.Fatalf("copy form: %d %s", status, body)
+	}
+	copyTo := url.Values{"dest_conn": {id[1]}, "dest_dir": {"sub"}}
+	do(http.MethodPost, base+"/copy?path=notes.txt", "application/x-www-form-urlencoded", strings.NewReader(copyTo.Encode()))
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, body := do(http.MethodGet, "/tasks/list", "", nil); strings.Contains(body, "done") {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("copy did not finish: %s", body)
+		}
+	}
+	if data, _ := os.ReadFile(filepath.Join(folder, "sub", "notes.txt")); string(data) != "uploaded" {
+		t.Fatalf("copy: %q", data)
+	}
+	copyTo.Set("dest_dir", "")
+	if _, body := do(http.MethodPost, base+"/copy?path=notes.txt", "application/x-www-form-urlencoded", strings.NewReader(copyTo.Encode())); !strings.Contains(body, "outside of what is copied") {
+		t.Errorf("copy onto itself: %s", body)
 	}
 	do(http.MethodDelete, base+"?path=notes.txt", "", nil)
 	if _, err := os.Stat(filepath.Join(folder, "notes.txt")); !os.IsNotExist(err) {

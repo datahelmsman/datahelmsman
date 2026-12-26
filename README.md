@@ -185,7 +185,14 @@ Both list folders lazily in the explorer, preview text and images, download,
 upload, create folders, rename and delete (read-only connections and
 `DATAHELMSMAN_NO_DELETE` are respected). An upload or "Save to storage" only
 overwrites an existing file when you tick **replace an existing file**, and never
-under no-delete. An S3 connection can also use an SSH
+under no-delete.
+
+**Copy** on a file or folder copies it to any writable S3, SFTP or folder
+connection, in every direction, as a background task with progress and cancel.
+If a file exists at the target, nothing is copied unless you allow replacing.
+A cancelled or failed copy keeps the files that were already complete.
+
+An S3 connection can also use an SSH
 tunnel. HTML and SVG files are never shown inline, only downloaded.
 
 The desktop editions also offer **local folders** (give the full path). Nothing

@@ -14,6 +14,8 @@ type StorageRow struct {
 	// directories. The actions are empty when the change is not allowed.
 	OpenURL, DownloadURL       string
 	DeleteAction, RenameAction string
+	// CopyURL opens the form that copies the entry to another folder.
+	CopyURL string
 }
 
 // StoragePage is the listing of one directory.
@@ -28,6 +30,8 @@ type StoragePage struct {
 	UploadAction, MkdirAction, Path string
 	// Truncated notes a listing cut off at the display limit.
 	Truncated bool
+	// CopyURL copies the whole directory; empty at the root.
+	CopyURL string
 }
 
 // StorageBrowser renders a directory with upload, new-folder, rename and
@@ -51,6 +55,9 @@ func StorageBrowser(page StoragePage) elem.Node {
 			cells = append(cells, elem.Td(nil))
 		}
 		actions := []elem.Node{}
+		if row.CopyURL != "" {
+			actions = append(actions, swapLink(row.CopyURL, elem.Text("Copy")))
+		}
 		if row.RenameAction != "" {
 			actions = append(actions, actionForm("put", row.RenameAction,
 				elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Value: row.Name, attrs.Size: "16", "aria-label": "new name"}),
@@ -65,6 +72,9 @@ func StorageBrowser(page StoragePage) elem.Node {
 	children := []elem.Node{
 		page.Crumbs,
 		elem.H1(attrs.Props{attrs.ID: "pageTitle"}, Icon("folder"), elem.Text(" "+page.Title)),
+	}
+	if page.CopyURL != "" {
+		children = append(children, elem.P(nil, swapLink(page.CopyURL, elem.Text("Copy this folder…"))))
 	}
 	if len(rows) == 0 {
 		children = append(children, elem.P(nil, elem.Text("This directory is empty.")))
@@ -106,6 +116,7 @@ type StorageFilePage struct {
 	Cut            bool
 	DownloadURL    string
 	DeleteAction   string
+	CopyURL        string
 }
 
 // StorageFile renders the preview of a file.
@@ -114,6 +125,9 @@ func StorageFile(page StorageFilePage) elem.Node {
 		page.Crumbs,
 		elem.H1(attrs.Props{attrs.ID: "pageTitle"}, Icon("text"), elem.Text(" "+page.Name)),
 		elem.P(nil, elem.Text(page.Size+" "), elem.A(attrs.Props{attrs.Href: page.DownloadURL}, elem.Text("Download"))),
+	}
+	if page.CopyURL != "" {
+		children = append(children, elem.P(nil, swapLink(page.CopyURL, elem.Text("Copy to…"))))
 	}
 	switch {
 	case page.ImageURL != "":
@@ -214,6 +228,25 @@ func SaveToStorage(action, source, defaultName string, targets []Choice) elem.No
 			elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "file name (empty: " + defaultName + ")", "autocomplete": "off", attrs.Size: "40"}),
 			replaceBox(),
 			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save"))))
+}
+
+// CopyFiles is the form that copies a file or folder to a storage connection;
+// source names what is copied.
+func CopyFiles(crumbs elem.Node, action, source string, targets []Choice) elem.Node {
+	options := make([]elem.Node, 0, len(targets))
+	for _, choice := range targets {
+		options = append(options, elem.Option(attrs.Props{attrs.Value: choice.Value}, elem.Text(choice.Label)))
+	}
+	return elem.Div(nil,
+		crumbs,
+		elem.H1(attrs.Props{attrs.ID: "pageTitle"}, Icon("storage"), elem.Text(" Copy "+source)),
+		elem.P(attrs.Props{attrs.Class: "hint"}, elem.Text("A folder arrives as a folder of the same name inside the target. If a file exists there already, nothing is copied unless you allow replacing.")),
+		ErrorSlot(),
+		actionForm("post", action,
+			elem.Select(attrs.Props{attrs.Name: "dest_conn", "aria-label": "target connection"}, options...),
+			elem.Input(attrs.Props{attrs.Type: "text", attrs.Name: "dest_dir", attrs.Placeholder: "target folder (S3: bucket/folder)", "autocomplete": "off", attrs.Size: "40"}),
+			replaceBox(),
+			elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Copy"))))
 }
 
 // replaceBox is the consent to overwrite an existing file.
