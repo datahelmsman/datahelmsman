@@ -8,13 +8,17 @@ tags: [architecture, web, htmx]
 # Architecture
 
 DataHelmsman is a server-rendered admin UI for MongoDB and SQL databases shipped
-as one Go binary. Repository layout and conventions follow `../gompass`.
+as one Go binary. It also covers key-value stores, Cassandra, Couchbase and S3/SFTP
+storage. Repository layout and conventions follow `../gompass`.
+
+What it is for: [docs/vision.md](docs/vision.md). Why it is built this way is
+recorded in [docs/adr](docs/adr/README.md).
 
 ## Layering
 
-`web` → `service` → `mongo` / `sqldb` (drivers). Only `internal/mongo` imports
-the MongoDB driver and only `internal/sqldb` imports SQL drivers. `web` depends on a narrow `Backend` interface; `cmd/` wires
-everything by hand. Data stays `bson.Raw` until it is displayed.
+`web` → `service` → driver packages (`mongo`, `sqldb`, `kv`, `cql`, `cb`,
+`storage`). Only the package of an engine imports its library. `web` depends on a
+narrow `Backend` interface; `cmd/` wires everything by hand. Data stays `bson.Raw` until it is displayed.
 
 | Package | Role |
 | --- | --- |
@@ -25,6 +29,11 @@ everything by hand. Data stays `bson.Raw` until it is displayed.
 | `internal/mongo` | Driver wrapper, collection/database copy between servers |
 | `internal/sqldb`, `sqldb/sqlcheck` | `database/sql` access with one `Dialect` per engine; tokenizer, statement splitter and classifier |
 | `internal/query`, `internal/bsonfmt` | Shell-syntax parser and BSON formatting (originally from gompass, which is retired, so they live here) |
+| `internal/kv`, `internal/cql`, `internal/cb` | Redis/Valkey, Cassandra/ScyllaDB and Couchbase clients |
+| `internal/storage`, `internal/tunnel` | S3 and SFTP file access; in-process SSH tunnels |
+| `internal/netguard`, `internal/safeurl` | Refusal of private network targets; redacted URL errors |
+| `internal/erd`, `internal/snippet` | SVG/Mermaid relation diagrams; code snippets |
+| `internal/bootstrap`, `internal/version` | Start-up shared by server and desktop; build identity |
 | `internal/tasks` | Registry for long jobs (copy, import) with progress |
 | `internal/service` | Use-cases and the per-connection client pool |
 | `internal/web`, `web/ui` | `net/http` routes, middleware, elem-go components |
@@ -81,7 +90,7 @@ survives (`{"$numberLong":"5"}`); hand-written ids (`5`, `"abc"`, 24-hex,
 `ObjectId("…")`) also work. An edited `_id` is rejected; a missing one is
 restored. Saving, deleting and adding return to the collection view with the
 same filter/sort/page (`HX-Redirect` for htmx, 302 otherwise) and show a flash.
-Not yet: optimistic concurrency (replace matches on `_id` only).
+Saving checks a revision, see *Optimistic concurrency*.
 
 Read-only and no-delete mode (`DATAHELMSMAN_READ_ONLY=1`, `DATAHELMSMAN_NO_DELETE=1`) are
 enforced per write route via `Server.writable`, not just by hiding buttons.
@@ -98,15 +107,16 @@ Deviations from mongo-express: "delete matching" is its own route and refuses an
 empty query (upstream dropped the whole collection when the query was empty);
 `reIndex`/`compact` are not offered.
 
-A connection may be marked `"read_only": true` in `connections.json`; every
+A connection may be marked read-only; every
 write to it is refused in the service layer, including as a copy destination.
 
 Copy (`POST /c/{conn}/copy`) copies a database or one collection, as raw BSON
 plus indexes, to another database on any connection. It runs as a background
 task (`internal/tasks`, `Pool.StartCopy`) and the browser is sent to `/tasks`,
 which polls itself every second only while something runs and offers Cancel.
-Safety: the copy drops the destination collection first, so same server +
-same database is refused (`ErrSameTarget`, also across two connection names
+Safety: a collection is copied into a staging collection
+(`<name>.datahelmsman_tmp`), indexed and then renamed over the target, so a
+failure keeps the old target. Same server + same database is refused (`ErrSameTarget`, also across two connection names
 with the same URI), and existing destination collections need an explicit
 "replace" tick. `Pool.Close` cancels running copies before disconnecting.
 Without JavaScript only the POST forms work (rename/drop need htmx for PUT/DELETE).
@@ -184,8 +194,9 @@ single-password mode any more.
   the user must replace it at the next sign-in; there is no email), reset
   authenticator and passkeys, and delete any connection.
 - **Sessions** stay in memory (a restart signs everybody out). The account is
-  read on every request, so disabling a user takes effect immediately. Session
-  ids are rotated at sign-in.
+  read on every request, so disabling a user takes effect immediately; changing
+  or resetting a password ends the other sessions. Session ids are rotated at
+  sign-in.
 - **Passwords** are Argon2id (RFC 9106 low-memory profile, parameters stored in
   the hash), 10–128 characters. Unknown emails and wrong passwords give the
   same message and take the same time; a pending/disabled state is only
@@ -198,15 +209,15 @@ single-password mode any more.
   access.
 - **Passkeys** (optional, need `DATAHELMSMAN_PUBLIC_URL`): discoverable credentials
   with user verification required, so a passkey is a complete sign-in on its
-  own. The ceremony state lives in the session and works once. This is the one
-  place that needs JavaScript (`static/passkey.js`, ~80 lines, no build): the
-  browser API takes binary data that htmx cannot send.
+  own. The ceremony state lives in the session and works once. It needs its own
+  script (`static/passkey.js`, no build): the browser API takes binary data
+  that htmx cannot send.
 - **Connections** belong to a user. Names are unique per owner, so URLs use a
   random id. A connection is *private* or *shared* with all active users.
   Owners edit it; owners and admins delete it. Admins do **not** get to use
   other users' private connections (they can only see and delete them in
   `/admin/connections`). The `DATAHELMSMAN_URI` connection is `default`, shared and
-  fixed. Access is checked once per request by `withConnection` before any
+  fixed. Deleting a user removes their connections. Access is checked once per request by `withConnection` before any
   handler runs; an unknown id and someone else's private id both give 404.
   Copy needs both ends usable. Tasks belong to the user who started them
   (admins see all).
@@ -219,12 +230,16 @@ single-password mode any more.
 - An existing `connections.json` is imported once at start, as shared
   connections owned by the first admin, then renamed to `.migrated`. If no
   admin exists yet, restart after creating one.
-- Anyone who may add connections can point this server at any host.
+- Saved connections may not point at loopback, private, link-local, multicast
+  or carrier-grade addresses (`internal/netguard`, checked when saving and on
+  every dial). `DATAHELMSMAN_ALLOW_PRIVATE=1` lifts this; the desktop editions
+  have no guard.
 
 ## SQL databases
 
-Connections have a *kind*: `mongo` (also the value of connections saved before
-SQL existed), `postgres`, `mysql`, `mariadb`, `mssql`, `sqlite`. `/c/{id}/` shows the document view for
+Connections have a *kind*. `mongo` is also the value of connections saved before
+SQL existed. The SQL kinds are `postgres`, `mysql`, `mariadb`, `mssql`, `sqlite`
+and those under *Oracle, Firebird, …* below, plus `clickhouse`. `/c/{id}/` shows the document view for
 Mongo and a separate table workspace for SQL kinds; the two never share a page,
 handler or component. Sharing, ownership, sealed URIs and the read-only flag
 work the same for every kind. Operations on a connection of the wrong kind give
@@ -467,7 +482,7 @@ never uses `ANALYZE`, so the query is not executed. SQL Server needs a session
 setting around the statement and is not supported.
 
 **CSV import.** "Import CSV" on an editable table (primary key, not a view,
-connection not read-only) uploads a file of up to 64 MB. The header row maps to
+connection not read-only) uploads a file of up to `DATAHELMSMAN_MAX_IMPORT_MB` (default 64). The header row maps to
 columns by name (exact, then case-insensitive); the delimiter is `,`, `;` or
 tab; empty fields can become NULL. Everything runs in one transaction with a
 prepared insert, so a bad row rolls the whole file back and the error names the
@@ -618,11 +633,12 @@ that delete. Kind `cassandra` is `config.IsCQL`, excluded from `IsSQL`. `Pool.CQ
 no SDK. Collections come from `system:keyspaces` (a row without bucket is the default collection of that bucket), pages are
 `ORDER BY META().id LIMIT n+1 OFFSET`, the cursor is the offset. `Policy.Check` scans the words of a statement outside
 literals and comments; read-only additionally sets `readonly: true` in the request so the server itself refuses writes.
-Kind `couchbase` is `config.IsCB`, excluded from `IsSQL`. Web: `/c/{conn}/cbcollection`, `cbtree`, `cbconsole`.
+Queries ask for `request_plus` consistency; sequential scans of a collection
+without an index can still miss recent writes. Kind `couchbase` is `config.IsCB`, excluded from `IsSQL`. Web: `/c/{conn}/cbcollection`, `cbtree`, `cbconsole`.
 
 ## Oracle, Firebird, Exasol, libSQL, QuestDB, H2
 
-Each has a dialect in `internal/sqldb` (`oracle.go`, `firebird.go`, `libsql.go`, `questdb.go`) behind the same `Dialect`
+Each has a dialect in `internal/sqldb` (`oracle.go`, `firebird.go`, `exasol.go`, `libsql.go`, `questdb.go`, `h2.go`) behind the same `Dialect`
 interface as the others. Oracle uses the `ALL_*` views, `OFFSET … FETCH NEXT` and `:n` placeholders; Firebird reads
 `RDB$` system tables and rebuilds the definition from the structure; libSQL reuses the SQLite dialect over the Turso
 HTTP driver (no dial hook, so SSH tunnels are refused for it, and read-only transactions are not available, `noReadTx`).
@@ -645,21 +661,34 @@ without transactions. Deleting does not check a revision.
 ## Security (ported from mongo-express specs `signin`, `healthCheck`, `redirect`)
 
 - Authentication is described under *Users, roles and connections*.
-- In-memory sessions (HttpOnly, SameSite=Lax, `Secure` when the public URL is https, bounded count), id rotated on sign-in.
+- In-memory sessions (HttpOnly, SameSite=Lax, `Secure` when the public URL is
+  https, bounded count; anonymous and idle ones are evicted first).
 - CSRF: per-session token, sent by htmx through `hx-headers` on `<body>` and by
   forms as `_csrf`. All non-GET requests require it. mongo-express'
   `_method` override is dropped; htmx sends real PUT/DELETE.
 - Rate limits on sign-in, registration, second factor and passkey requests
-  (10 / 15 min) and the sign-in pages (100 / 15 min) per peer address;
-  forwarded headers are not trusted.
-- Health check (`DATAHELMSMAN_HEALTH_PATH`, default `/status`) is outside the gate;
-  503 when no configured server is reachable.
+  (10 / 15 min) and the sign-in pages (100 / 15 min) per peer address, in a
+  bounded table. `X-Forwarded-For` counts only with
+  `DATAHELMSMAN_TRUSTED_PROXY=1`.
+- Request bodies are capped (1 MiB before sign-in); the server has read, write
+  and idle timeouts, which streaming downloads extend.
+- Every response carries CSP, `nosniff`, `X-Frame-Options: DENY` and
+  `Referrer-Policy`, plus HSTS over https; pages are `no-store`. htmx needs
+  `'unsafe-eval'`.
+- Health check (`DATAHELMSMAN_HEALTH_PATH`, default `/status`) is outside the
+  gate; 503 when no configured server is reachable. The answer is cached and
+  carries no details.
 - Redirect targets are built from `BaseURL` only, never from the request.
 - Static assets are served without authentication (deliberate deviation).
 
-## TODO (not yet implemented)
+## Known limitations
 
-Valkey/Redis as a separate key-browser UI, pending changes in the grid (one transaction), CSV import,
-explain plans, global search, schema diff, a UI for the visual design. OIDC (not planned). Password reset by email (there is no mail sending; an
-admin resets). A UI to move connections between owners. Sessions survive no
-restart.
+- Read-only on engines without a read-only mode rests on the statement
+  classifier alone.
+- Console history and named scripts can be changed in read-only mode; they are
+  application data.
+- `datahelmsman desktop` passes its one-time start token in the URL.
+- `skip_verify=true` and `secure=false` are only warned about in the log.
+- No password reset by email (there is no mail sending; an admin resets), no
+  OIDC, no way to move a connection to another owner, sessions do not survive a
+  restart.

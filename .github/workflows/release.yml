@@ -117,4 +117,4 @@ jobs:
           push: true
           tags: |
             ghcr.io/datahelmsman/datahelmsman:${{ github.ref_name }}
-            ghcr.io/datahelmsman/datahelmsman:latest
+            ${{ !contains(github.ref_name, '-') && 'ghcr.io/datahelmsman/datahelmsman:latest' || '' }}
