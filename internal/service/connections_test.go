@@ -207,7 +207,7 @@ func TestConnectionsSurviveARestart(t *testing.T) {
 func TestImportLegacyConnectionsOnce(t *testing.T) {
 	pool, _, dir := managed(t)
 	legacy := filepath.Join(dir, "connections.json")
-	if err := os.WriteFile(legacy, []byte(`[{"name":"old","uri":"mongodb://old:1","read_only":true}]`), 0o600); err != nil {
+	if err := os.WriteFile(legacy, []byte(`[{"name":"old","uri":"mongodb://old:1","read_only":true,"agent":"write"}]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := pool.ImportLegacy(legacy, "root"); err != nil || n != 1 {
@@ -222,6 +222,9 @@ func TestImportLegacyConnectionsOnce(t *testing.T) {
 	views := pool.VisibleConnections(bob)
 	if got := strings.Join(names(views), ","); got != "default,old" {
 		t.Errorf("bob sees %s (imported connections are shared)", got)
+	}
+	if sources := pool.Agent(root).Sources(); len(sources) != 0 {
+		t.Errorf("the file opened a source to agents: %v", sources)
 	}
 	if n, err := pool.ImportLegacy(legacy, "root"); err != nil || n != 0 {
 		t.Errorf("second import = %d, %v", n, err)

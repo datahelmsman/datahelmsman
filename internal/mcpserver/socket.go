@@ -69,6 +69,16 @@ func Listen(dir string, server *mcp.Server) (stop func(), err error) {
 	}, nil
 }
 
+// Running reports whether an application is listening in dir.
+func Running(dir string) bool {
+	conn, err := net.Dial("unix", SocketPath(dir))
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
 // Serve offers the desktop user's agents the socket. An application that cannot
 // listen still works, so a failure is only logged.
 func Serve(dir string, pool *service.Pool, user string) (stop func()) {

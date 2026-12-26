@@ -448,9 +448,12 @@ func (p *Pool) ImportLegacy(path, owner string) (int, error) {
 	imported := 0
 	for _, c := range legacy {
 		if slices.ContainsFunc(p.connections, func(o config.Connection) bool { return o.Owner == owner && o.Name == c.Name }) {
+			slog.Warn("skip entry in the legacy connections file, the name is taken", "name", c.Name)
 			continue
 		}
-		c.ID, c.Owner, c.Shared = store.NewConnectionID(), owner, true
+		// The file never carried access for agents; that is only ever granted
+		// in the application.
+		c.ID, c.Owner, c.Shared, c.Agent = store.NewConnectionID(), owner, true, config.AgentNone
 		if err := c.ValidateFor(p.sqliteDir == sqldb.AnyDir); err != nil {
 			slog.Warn("skip invalid entry in the legacy connections file", "name", c.Name, "error", err)
 			continue

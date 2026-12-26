@@ -6,7 +6,10 @@ package main
 import (
 	"context"
 	_ "embed"
+	"errors"
+	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -21,6 +24,7 @@ import (
 	"github.com/datahelmsman/datahelmsman/internal/config"
 	"github.com/datahelmsman/datahelmsman/internal/mcpserver"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
+	"github.com/datahelmsman/datahelmsman/internal/store"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
 
@@ -56,7 +60,13 @@ func run() error {
 		// Single user on their own machine: any SQLite file by its full path.
 		cfg.SQLiteDir = sqldb.AnyDir
 	}
+	if mcpserver.Running(cfg.Dir) {
+		return handOver()
+	}
 	app, err := bootstrap.Open(cfg)
+	if errors.Is(err, store.ErrLocked) {
+		return handOver()
+	}
 	if err != nil {
 		return err
 	}
@@ -97,7 +107,7 @@ func run() error {
 		BackgroundColour: &options.RGBA{R: 36, G: 39, B: 58, A: 255}, // Macchiato base, no white flash
 		AssetServer:      &assetserver.Options{Handler: downloads(func() context.Context { return window }, followRedirects(handler))},
 		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "io.github.datahelmsman.desktop",
+			UniqueId: instanceID,
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
 				if window != nil {
 					runtime.WindowUnminimise(window)
@@ -124,5 +134,27 @@ func run() error {
 			saveWindowState(cfg.Dir, windowState{Width: width, Height: height, X: x, Y: y, Placed: true})
 			return false
 		},
+	})
+}
+
+const instanceID = "io.github.datahelmsman.desktop"
+
+// handOver ends a second start, which cannot open the database. The single
+// instance lock brings the running window to the front and ends this process.
+// Where something else holds the database, such as `datahelmsman desktop`, a
+// window says so instead of the start failing without a sign.
+func handOver() error {
+	const page = `<!doctype html><meta charset="utf-8"><title>DataHelmsman</title>` +
+		`<body style="font-family:sans-serif;margin:2em"><p>DataHelmsman is already running. Close that instance first.</p>`
+	return wails.Run(&options.App{
+		Title:  "DataHelmsman",
+		Width:  480,
+		Height: 160,
+		AssetServer: &assetserver.Options{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(w, page)
+		})},
+		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: instanceID},
+		Linux:              &linux.Options{Icon: windowIcon, ProgramName: "datahelmsman"},
 	})
 }

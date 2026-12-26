@@ -3,6 +3,7 @@
 package service_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -28,7 +29,7 @@ func TestIntegrationAgentKeys(t *testing.T) {
 	agent := pool.Agent(alice)
 	key := "agent-test:" + time.Now().Format("150405.000000000")
 	hash := key + ":hash"
-	t.Cleanup(func() { _, _ = pool.KVDeletePrefix(t.Context(), id, key) })
+	t.Cleanup(func() { _, _ = pool.KVDeletePrefix(context.Background(), id, key) })
 	write := service.AgentWriteRequest{Source: "kv", Path: []string{key}, Content: text("one")}
 	if err := agent.Create(ctx, write); err != nil {
 		t.Fatal(err)
@@ -73,7 +74,7 @@ func TestIntegrationAgentDocuments(t *testing.T) {
 	allow(t, pool, config.AgentWrite, id)
 	agent := pool.Agent(alice)
 	database := "dhm_agent_" + time.Now().Format("150405000000")
-	t.Cleanup(func() { _ = pool.DropDatabase(t.Context(), id, database) })
+	t.Cleanup(func() { _ = pool.DropDatabase(context.Background(), id, database) })
 	if err := pool.CreateDatabase(ctx, id, database, "c"); err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	bolt "go.etcd.io/bbolt"
+	bolterrors "go.etcd.io/bbolt/errors"
 )
 
 // Role is what a user may do.
@@ -88,11 +89,17 @@ var (
 // Store is the embedded database.
 type Store struct{ db *bolt.DB }
 
+// ErrLocked reports a database another process has open.
+var ErrLocked = errors.New("DataHelmsman is already running with this configuration")
+
 // Open opens (creating if needed) the database file with owner-only
 // permissions.
 func Open(path string) (*Store, error) {
 	db, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: 5 * time.Second})
 	if err != nil {
+		if errors.Is(err, bolterrors.ErrTimeout) {
+			return nil, fmt.Errorf("%w (%s)", ErrLocked, path)
+		}
 		return nil, fmt.Errorf("open database %q: %w", path, err)
 	}
 	// The file is created 0600, but one that already existed keeps its mode.
