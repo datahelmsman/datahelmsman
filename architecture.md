@@ -93,7 +93,11 @@ same filter/sort/page (`HX-Redirect` for htmx, 302 otherwise) and show a flash.
 Saving checks a revision, see *Optimistic concurrency*.
 
 Read-only and no-delete mode (`DATAHELMSMAN_READ_ONLY=1`, `DATAHELMSMAN_NO_DELETE=1`) are
-enforced per write route via `Server.writable`, not just by hiding buttons.
+enforced in `service` (`Pool.SetLimits`, `service/limits.go`) before anything is
+dialled, so every caller of the pool is bound by them. The web layer refuses the
+write routes early as well (`Server.writable`) and hides the buttons; managing
+connections is refused in read-only mode only there. Under no-delete a copy never
+replaces an existing collection.
 
 ## Administration and copying
 

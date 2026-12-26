@@ -29,6 +29,9 @@ func (p *Pool) StartCopy(ctx context.Context, request CopyRequest) (int, error) 
 	if err := ValidateDatabaseName(request.DestDB); err != nil {
 		return 0, err
 	}
+	if err := p.mayWrite(request.DestConn); err != nil {
+		return 0, err
+	}
 	source, err := p.client(ctx, request.SourceConn)
 	if err != nil {
 		return 0, err
@@ -53,17 +56,24 @@ func (p *Pool) StartCopy(ctx context.Context, request CopyRequest) (int, error) 
 		return 0, err
 	}
 
-	if !request.Overwrite {
-		if existing, err := destination.ListCollections(ctx, request.DestDB); err == nil {
-			var clashes []string
-			for _, name := range names {
-				if slices.Contains(existing, name) {
-					clashes = append(clashes, name)
-				}
+	replace := request.Overwrite && !p.noDeletes.Load()
+	if !replace {
+		existing, err := destination.ListCollections(ctx, request.DestDB)
+		if err != nil {
+			return 0, err
+		}
+		var clashes []string
+		for _, name := range names {
+			if slices.Contains(existing, name) {
+				clashes = append(clashes, name)
 			}
-			if len(clashes) > 0 {
-				return 0, fmt.Errorf("%w: %v in %q (tick overwrite to replace)", ErrAlreadyExists, clashes, request.DestDB)
-			}
+		}
+		switch {
+		case len(clashes) == 0:
+		case request.Overwrite:
+			return 0, fmt.Errorf("%w: %v in %q would be replaced", ErrNoDelete, clashes, request.DestDB)
+		default:
+			return 0, fmt.Errorf("%w: %v in %q (tick overwrite to replace)", ErrAlreadyExists, clashes, request.DestDB)
 		}
 	}
 
@@ -88,15 +98,15 @@ func (p *Pool) StartCopy(ctx context.Context, request CopyRequest) (int, error) 
 	go func() {
 		defer p.workers.Done()
 		defer cancel()
-		p.tasks.Finish(id, runCopy(taskCtx, source, destination, request, names, id, p.tasks, progress))
+		p.tasks.Finish(id, runCopy(taskCtx, source, destination, request, names, replace, id, p.tasks, progress))
 	}()
 	return id, nil
 }
 
-func runCopy(ctx context.Context, source, destination *mongo.Client, request CopyRequest, names []string, id int, registry *tasks.Registry, progress tasks.Progress) error {
+func runCopy(ctx context.Context, source, destination *mongo.Client, request CopyRequest, names []string, replace bool, id int, registry *tasks.Registry, progress tasks.Progress) error {
 	for _, name := range names {
 		registry.Update(id, name, 0, -1)
-		if err := mongo.CopyCollection(ctx, source, destination, request.SourceDB, request.DestDB, name, progress); err != nil {
+		if err := mongo.CopyCollection(ctx, source, destination, request.SourceDB, request.DestDB, name, replace, progress); err != nil {
 			return err
 		}
 	}

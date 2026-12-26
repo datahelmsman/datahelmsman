@@ -36,10 +36,10 @@ func TestCouchbaseHomeAndCollection(t *testing.T) {
 
 func TestCouchbaseConsole(t *testing.T) {
 	var writes []string
-	c := newClient(t, cbBackend(&writes), web.Options{NoDelete: true})
+	c := newClient(t, cbBackend(&writes), web.Options{})
 	response, body := c.do(http.MethodPost, "/c/cbc/cbconsole", hxHeaders(t, c), url.Values{"statement": {"SELECT 1"}})
 	expectStatus(t, response, http.StatusOK)
-	if !strings.Contains(body, "SELECT 1") || !strings.Contains(strings.Join(writes, ","), "cbexec:cbc:SELECT 1:true") {
+	if !strings.Contains(body, "SELECT 1") || !strings.Contains(strings.Join(writes, ","), "cbexec:cbc:SELECT 1") {
 		t.Errorf("body %s calls %v", body, writes)
 	}
 }

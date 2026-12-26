@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"io"
+	"slices"
 
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 )
@@ -81,6 +82,11 @@ func (p *Pool) SQLUpdate(ctx context.Context, conn, schema, table string, key ma
 
 // SQLApplyChanges runs a batch of updates and deletes in one transaction.
 func (p *Pool) SQLApplyChanges(ctx context.Context, conn, schema, table string, changes []sqldb.RowChange) error {
+	if slices.ContainsFunc(changes, func(c sqldb.RowChange) bool { return c.Delete }) {
+		if err := p.mayDelete(conn); err != nil {
+			return err
+		}
+	}
 	db, err := p.sqlDB(ctx, conn)
 	if err != nil {
 		return err
@@ -90,6 +96,9 @@ func (p *Pool) SQLApplyChanges(ctx context.Context, conn, schema, table string, 
 
 // SQLDelete removes a record.
 func (p *Pool) SQLDelete(ctx context.Context, conn, schema, table string, key map[string]string) error {
+	if err := p.mayDelete(conn); err != nil {
+		return err
+	}
 	db, err := p.sqlDB(ctx, conn)
 	if err != nil {
 		return err
@@ -99,6 +108,8 @@ func (p *Pool) SQLDelete(ctx context.Context, conn, schema, table string, key ma
 
 // SQLConsole runs or checks a SQL script.
 func (p *Pool) SQLConsole(ctx context.Context, conn string, request sqldb.ConsoleRequest) (sqldb.ConsoleResult, error) {
+	request.ReadOnly = request.ReadOnly || p.readOnly(conn)
+	request.NoDelete = request.NoDelete || p.noDeletes.Load()
 	db, err := p.sqlDB(ctx, conn)
 	if err != nil {
 		return sqldb.ConsoleResult{}, err
@@ -135,6 +146,9 @@ func (p *Pool) SQLCreateTable(ctx context.Context, conn string, spec sqldb.Table
 
 // SQLDropTable removes a table or view.
 func (p *Pool) SQLDropTable(ctx context.Context, conn, schema, table string) error {
+	if err := p.mayDelete(conn); err != nil {
+		return err
+	}
 	db, err := p.sqlDB(ctx, conn)
 	if err != nil {
 		return err
@@ -162,6 +176,9 @@ func (p *Pool) SQLCreateDatabase(ctx context.Context, conn, name string) error {
 
 // SQLDropDatabase drops a database on the server.
 func (p *Pool) SQLDropDatabase(ctx context.Context, conn, name string) error {
+	if err := p.mayDelete(conn); err != nil {
+		return err
+	}
 	db, err := p.sqlDB(ctx, conn)
 	if err != nil {
 		return err

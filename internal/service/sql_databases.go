@@ -14,6 +14,9 @@ import (
 // CreateSQLiteDatabase creates a new, empty SQLite file inside the SQLite
 // directory and saves a connection to it.
 func (p *Pool) CreateSQLiteDatabase(pr Principal, c config.Connection) error {
+	if p.noWrites.Load() {
+		return ErrReadOnlyConnection
+	}
 	c.Kind = config.KindSQLite
 	if err := c.ValidateFor(p.anySQLitePath()); err != nil {
 		return fmt.Errorf("%w: %w", ErrBadConnection, err)
@@ -55,7 +58,9 @@ func (p *Pool) DeleteSQLiteDatabase(pr Principal, id string) error {
 		return fmt.Errorf("%w: %q", ErrConnectionFixed, c.Name)
 	case c.Owner != pr.ID && !pr.Admin:
 		return ErrNotAllowed
-	case c.ReadOnly:
+	case p.noDeletes.Load():
+		return ErrNoDelete
+	case c.ReadOnly || p.noWrites.Load():
 		return fmt.Errorf("%w: %q", ErrReadOnlyConnection, c.Name)
 	case p.sqliteDir == "":
 		return sqldb.ErrSQLiteDisabled

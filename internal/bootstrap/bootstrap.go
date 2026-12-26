@@ -67,6 +67,7 @@ func build(cfg config.Config, db *store.Store) (*App, error) {
 	}
 	pool := service.NewPool(cfg.EnvConnections(), cfg.PageSize)
 	pool.SetSQLiteDir(cfg.SQLiteDir)
+	pool.SetLimits(cfg.ReadOnly, cfg.NoDelete)
 	if err := pool.UseStore(db, box); err != nil {
 		return nil, err
 	}

@@ -465,6 +465,25 @@ func TestCopyBetweenServers(t *testing.T) {
 			t.Fatalf("task = %+v", task)
 		}
 	})
+	t.Run("no-delete copies only where nothing is replaced", func(t *testing.T) {
+		pool.SetLimits(false, true)
+		defer pool.SetLimits(false, false)
+		request := service.CopyRequest{SourceConn: "one", SourceDB: testDB, Collection: "items", DestConn: "two", DestDB: destination, Overwrite: true}
+		if _, err := pool.StartCopy(ctx, request); !errors.Is(err, service.ErrNoDelete) {
+			t.Fatalf("error = %v, want ErrNoDelete", err)
+		}
+		if err := collection.Database().CreateCollection(ctx, "fresh"); err != nil {
+			t.Fatal(err)
+		}
+		request.Collection = "fresh"
+		id, err := pool.StartCopy(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task := waitForTask(t, pool, id); task.State != tasks.Done {
+			t.Fatalf("task = %+v", task)
+		}
+	})
 	t.Run("unknown source database", func(t *testing.T) {
 		if _, err := pool.StartCopy(ctx, service.CopyRequest{SourceConn: "one", SourceDB: "no_such_db", DestConn: "two", DestDB: destination}); !errors.Is(err, service.ErrDatabaseNotFound) {
 			t.Fatalf("error = %v", err)

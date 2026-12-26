@@ -200,6 +200,9 @@ func (p *Pool) GridFSDownload(ctx context.Context, name, database, bucket, idTex
 
 // GridFSDelete removes a file with its chunks.
 func (p *Pool) GridFSDelete(ctx context.Context, name, database, bucket, idText string) error {
+	if err := p.mayDelete(name); err != nil {
+		return err
+	}
 	client, err := p.bucketClient(ctx, name, database, bucket, true)
 	if err != nil {
 		return err
@@ -249,6 +252,9 @@ func (p *Pool) CreateBucket(ctx context.Context, name, database, bucket string) 
 
 // DropBucket deletes a bucket's files and chunks collections.
 func (p *Pool) DropBucket(ctx context.Context, name, database, bucket string) error {
+	if err := p.mayDelete(name); err != nil {
+		return err
+	}
 	client, err := p.bucketClient(ctx, name, database, bucket, true)
 	if err != nil {
 		return err

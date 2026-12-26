@@ -152,6 +152,9 @@ func (p *Pool) UpdateDocument(ctx context.Context, name, database, collection, i
 
 // DeleteDocument deletes the document identified by idText.
 func (p *Pool) DeleteDocument(ctx context.Context, name, database, collection, idText string) error {
+	if err := p.mayDelete(name); err != nil {
+		return err
+	}
 	client, err := p.writableDocumentClient(ctx, name, database, collection)
 	if err != nil {
 		return err
@@ -165,8 +168,8 @@ func (p *Pool) DeleteDocument(ctx context.Context, name, database, collection, i
 
 // writableDocumentClient is documentClient for operations that change data.
 func (p *Pool) writableDocumentClient(ctx context.Context, name, database, collection string) (*mongo.Client, error) {
-	if p.connection(name).ReadOnly {
-		return nil, fmt.Errorf("%w: %q", ErrReadOnlyConnection, name)
+	if err := p.mayWrite(name); err != nil {
+		return nil, err
 	}
 	return p.documentClient(ctx, name, database, collection)
 }

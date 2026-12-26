@@ -435,7 +435,7 @@ func TestCopyCollectionAndDatabaseWithPrefix(t *testing.T) {
 	_ = destinationCollection(fixture, prefixedDB).Drop(ctx)
 	t.Cleanup(func() { _ = destinationCollection(fixture, prefixedDB).Drop(context.Background()) })
 	var lastCopied, lastTotal int64 = -1, -1
-	err = gomongo.CopyCollection(ctx, source, destination, sourceDB, prefixedDB, "items",
+	err = gomongo.CopyCollection(ctx, source, destination, sourceDB, prefixedDB, "items", true,
 		func(copied, total int64) { lastCopied, lastTotal = copied, total })
 	if err != nil {
 		t.Fatalf("CopyCollection() error = %v", err)
@@ -548,7 +548,7 @@ func TestCopyCollectionKeepsDestinationOnFailure(t *testing.T) {
 	}
 	// Cancel after the first batch has been written.
 	cancelled, stop := context.WithCancel(ctx)
-	err = gomongo.CopyCollection(cancelled, source, destination, db, db, "items", func(int64, int64) { stop() })
+	err = gomongo.CopyCollection(cancelled, source, destination, db, db, "items", true, func(int64, int64) { stop() })
 	if err == nil {
 		t.Fatal("copy succeeded although it was cancelled")
 	}

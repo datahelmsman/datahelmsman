@@ -155,7 +155,7 @@ func (s *Server) finish(w http.ResponseWriter, r *http.Request, err error, conn,
 		s.redirectWithFlash(w, r, success, message)
 	case errors.Is(err, service.ErrConflict):
 		s.formError(w, r, http.StatusConflict, err.Error()+". Reload the page to see the current version; your text is still in the box above.", back)
-	case errors.Is(err, service.ErrReadOnlyConnection), errors.Is(err, service.ErrNotAllowed):
+	case errors.Is(err, service.ErrReadOnlyConnection), errors.Is(err, service.ErrNoDelete), errors.Is(err, service.ErrNotAllowed):
 		s.formError(w, r, http.StatusForbidden, err.Error(), back)
 	case isUserError(err):
 		s.formError(w, r, http.StatusBadRequest, err.Error(), back)

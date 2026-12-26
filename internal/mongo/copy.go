@@ -19,8 +19,9 @@ const copyBatchSize = 500
 // and replace the destination with one rename at the end, so a failure
 // part-way leaves the old destination as it was. progress reports the running
 // number of copied documents and the collection's total document count; it
-// may be nil.
-func CopyCollection(ctx context.Context, source, destination *Client, sourceDB, destinationDB, collection string, progress func(copied, total int64)) error {
+// may be nil. Without replace an existing destination is left alone and the
+// copy fails.
+func CopyCollection(ctx context.Context, source, destination *Client, sourceDB, destinationDB, collection string, replace bool, progress func(copied, total int64)) error {
 	if source == nil || destination == nil {
 		return fmt.Errorf("copy collection %q: missing client", collection)
 	}
@@ -46,6 +47,12 @@ func CopyCollection(ctx context.Context, source, destination *Client, sourceDB, 
 			_ = destinationCollection.Drop(context.WithoutCancel(ctx))
 		}
 	}()
+
+	// Created explicitly: an empty source without secondary indexes would
+	// otherwise leave nothing to rename.
+	if err := destination.client.Database(destinationDB).CreateCollection(ctx, stagingName); err != nil {
+		return fmt.Errorf("create %q.%q: %w", destinationDB, stagingName, err)
+	}
 
 	cursor, err := sourceCollection.Find(ctx, bson.D{})
 	if err != nil {
@@ -103,7 +110,7 @@ func CopyCollection(ctx context.Context, source, destination *Client, sourceDB, 
 	rename := bson.D{
 		{Key: "renameCollection", Value: destinationDB + "." + stagingName},
 		{Key: "to", Value: destinationDB + "." + collection},
-		{Key: "dropTarget", Value: true},
+		{Key: "dropTarget", Value: replace},
 	}
 	if err := destination.client.Database("admin").RunCommand(ctx, rename).Err(); err != nil {
 		return fmt.Errorf("replace %q.%q: %w", destinationDB, collection, err)
@@ -130,7 +137,7 @@ func CopyDatabase(ctx context.Context, source, destination *Client, sourceDB, de
 		if onCollection != nil {
 			onCollection(collection)
 		}
-		if err := CopyCollection(ctx, source, destination, sourceDB, destinationDB, collection, progress); err != nil {
+		if err := CopyCollection(ctx, source, destination, sourceDB, destinationDB, collection, true, progress); err != nil {
 			return err
 		}
 	}

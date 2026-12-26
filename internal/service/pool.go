@@ -7,6 +7,7 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/datahelmsman/datahelmsman/internal/cb"
 	"github.com/datahelmsman/datahelmsman/internal/config"
@@ -41,6 +42,8 @@ type Pool struct {
 	cqls        map[string]*cql.Client
 	cbs         map[string]*cb.Client
 	guard       bool
+	noWrites    atomic.Bool
+	noDeletes   atomic.Bool
 	closed      bool
 	gates       map[string]*sync.Mutex
 	sqliteDir   string
@@ -217,7 +220,7 @@ func (p *Pool) sqlDB(ctx context.Context, id string) (*sqldb.DB, error) {
 					}
 				}
 			}
-			return sqldb.Open(ctx, c.Kind, c.URI, sqldb.Options{ReadOnly: c.ReadOnly, SQLiteDir: sqliteDir, Dial: dial})
+			return sqldb.Open(ctx, c.Kind, c.URI, sqldb.Options{ReadOnly: c.ReadOnly || p.noWrites.Load(), SQLiteDir: sqliteDir, Dial: dial})
 		},
 		func(db *sqldb.DB) { _ = db.Close() })
 }

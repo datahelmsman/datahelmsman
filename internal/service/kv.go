@@ -31,8 +31,8 @@ func (p *Pool) kvClient(ctx context.Context, id string) (*kv.Client, error) {
 
 // kvWrite returns the client of a connection that may be written to.
 func (p *Pool) kvWrite(ctx context.Context, id string) (*kv.Client, error) {
-	if c := p.connection(id); c.ID != "" && c.ReadOnly {
-		return nil, fmt.Errorf("%w: %q", ErrReadOnlyConnection, c.Name)
+	if err := p.mayWrite(id); err != nil {
+		return nil, err
 	}
 	return p.kvClient(ctx, id)
 }
@@ -106,6 +106,9 @@ func (p *Pool) KVHashSet(ctx context.Context, conn, name, field, value string) e
 
 // KVHashDelete removes one field of a hash.
 func (p *Pool) KVHashDelete(ctx context.Context, conn, name, field string) error {
+	if err := p.mayDelete(conn); err != nil {
+		return err
+	}
 	c, err := p.kvWrite(ctx, conn)
 	if err != nil {
 		return err
@@ -124,6 +127,9 @@ func (p *Pool) KVSetTTL(ctx context.Context, conn, name string, ttl time.Duratio
 
 // KVDelete removes a key.
 func (p *Pool) KVDelete(ctx context.Context, conn, name string) error {
+	if err := p.mayDelete(conn); err != nil {
+		return err
+	}
 	c, err := p.kvWrite(ctx, conn)
 	if err != nil {
 		return err
@@ -133,6 +139,9 @@ func (p *Pool) KVDelete(ctx context.Context, conn, name string) error {
 
 // KVDeletePrefix removes every key below a prefix and returns how many.
 func (p *Pool) KVDeletePrefix(ctx context.Context, conn, prefix string) (int, error) {
+	if err := p.mayDelete(conn); err != nil {
+		return 0, err
+	}
 	c, err := p.kvWrite(ctx, conn)
 	if err != nil {
 		return 0, err
@@ -142,12 +151,12 @@ func (p *Pool) KVDeletePrefix(ctx context.Context, conn, prefix string) (int, er
 }
 
 // KVExec runs a console command under the connection's limits.
-func (p *Pool) KVExec(ctx context.Context, conn, line string, readOnly, noDelete bool) (string, error) {
+func (p *Pool) KVExec(ctx context.Context, conn, line string) (string, error) {
 	c, err := p.kvClient(ctx, conn)
 	if err != nil {
 		return "", err
 	}
-	policy := kv.Policy{ReadOnly: readOnly || p.connection(conn).ReadOnly, NoDelete: noDelete}
+	policy := kv.Policy{ReadOnly: p.readOnly(conn), NoDelete: p.noDeletes.Load()}
 	out, err := c.Exec(ctx, line, policy)
 	if errors.Is(err, kv.ErrForbidden) {
 		return "", fmt.Errorf("%w: %w", ErrBadName, err)

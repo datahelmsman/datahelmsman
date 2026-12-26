@@ -57,12 +57,12 @@ func (p *Pool) CBRead(ctx context.Context, conn, bucket, scope, collection, curs
 }
 
 // CBExec runs a console statement under the connection's limits.
-func (p *Pool) CBExec(ctx context.Context, conn, text string, readOnly, noDelete bool) (cb.Page, error) {
+func (p *Pool) CBExec(ctx context.Context, conn, text string) (cb.Page, error) {
 	c, err := p.cbClient(ctx, conn)
 	if err != nil {
 		return cb.Page{}, err
 	}
-	policy := cb.Policy{ReadOnly: readOnly || p.connection(conn).ReadOnly, NoDelete: noDelete}
+	policy := cb.Policy{ReadOnly: p.readOnly(conn), NoDelete: p.noDeletes.Load()}
 	page, err := c.Exec(ctx, text, policy)
 	return page, cbErr(err)
 }

@@ -51,8 +51,8 @@ func ValidateCollectionName(name string) error {
 
 // writeClient returns the client of a connection that accepts writes.
 func (p *Pool) writeClient(ctx context.Context, name string) (*mongo.Client, error) {
-	if p.connection(name).ReadOnly {
-		return nil, fmt.Errorf("%w: %q", ErrReadOnlyConnection, name)
+	if err := p.mayWrite(name); err != nil {
+		return nil, err
 	}
 	return p.client(ctx, name)
 }
@@ -84,6 +84,9 @@ func (p *Pool) CreateDatabase(ctx context.Context, name, database, firstCollecti
 
 // DropDatabase deletes a database.
 func (p *Pool) DropDatabase(ctx context.Context, name, database string) error {
+	if err := p.mayDelete(name); err != nil {
+		return err
+	}
 	client, err := p.writeClient(ctx, name)
 	if err != nil {
 		return err
@@ -115,6 +118,9 @@ func (p *Pool) CreateCollection(ctx context.Context, name, database, collection 
 
 // DropCollection deletes a collection.
 func (p *Pool) DropCollection(ctx context.Context, name, database, collection string) error {
+	if err := p.mayDelete(name); err != nil {
+		return err
+	}
 	client, err := p.writeClient(ctx, name)
 	if err != nil {
 		return err
@@ -150,6 +156,9 @@ func (p *Pool) RenameCollection(ctx context.Context, name, database, from, to st
 // DeleteMatching deletes the documents matching a filter in shell syntax and
 // returns how many were deleted. An empty filter is refused.
 func (p *Pool) DeleteMatching(ctx context.Context, name, database, collection, filterText string) (int64, error) {
+	if err := p.mayDelete(name); err != nil {
+		return 0, err
+	}
 	if strings.TrimSpace(filterText) == "" {
 		return 0, badQuery("enter a query; use drop collection to delete everything")
 	}
@@ -236,6 +245,9 @@ func (p *Pool) CreateIndex(ctx context.Context, name, database, collection, keys
 
 // DropIndex removes an index by name.
 func (p *Pool) DropIndex(ctx context.Context, name, database, collection, index string) error {
+	if err := p.mayDelete(name); err != nil {
+		return err
+	}
 	if index == "" {
 		return fmt.Errorf("%w: missing index name", ErrBadName)
 	}

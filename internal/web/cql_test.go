@@ -49,13 +49,13 @@ func TestCQLTableEscapesRowsAndPages(t *testing.T) {
 
 func TestCQLConsoleRunsStatement(t *testing.T) {
 	var writes []string
-	c := newClient(t, cqlBackend(&writes), web.Options{NoDelete: true})
+	c := newClient(t, cqlBackend(&writes), web.Options{})
 	response, body := c.do(http.MethodPost, "/c/wide/cqlconsole", hxHeaders(t, c), url.Values{"statement": {"SELECT * FROM shop.orders"}})
 	expectStatus(t, response, http.StatusOK)
 	if !strings.Contains(body, "SELECT * FROM shop.orders") || !strings.Contains(body, "more rows exist") {
 		t.Errorf("console output: %s", body)
 	}
-	if got := strings.Join(writes, ","); !strings.Contains(got, "cqlexec:wide:SELECT * FROM shop.orders:true") {
+	if got := strings.Join(writes, ","); !strings.Contains(got, "cqlexec:wide:SELECT * FROM shop.orders") {
 		t.Errorf("calls = %s", got)
 	}
 }

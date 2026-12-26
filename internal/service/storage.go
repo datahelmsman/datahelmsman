@@ -68,9 +68,8 @@ func normalizeBase(base string) string {
 
 // storageWrite returns the storage of a connection that may be written to.
 func (p *Pool) storageWrite(ctx context.Context, id string) (storage.FS, error) {
-	c := p.connection(id)
-	if c.ID != "" && c.ReadOnly {
-		return nil, fmt.Errorf("%w: %q", ErrReadOnlyConnection, c.Name)
+	if err := p.mayWrite(id); err != nil {
+		return nil, err
 	}
 	return p.storageFS(ctx, id)
 }
@@ -157,6 +156,9 @@ func (p *Pool) StorageMkdir(ctx context.Context, conn, dir, name string) error {
 
 // StorageRemove deletes a file or a directory with its contents.
 func (p *Pool) StorageRemove(ctx context.Context, conn, target string) error {
+	if err := p.mayDelete(conn); err != nil {
+		return err
+	}
 	target, err := storagePath(target)
 	if err != nil {
 		return err
