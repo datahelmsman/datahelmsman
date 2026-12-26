@@ -14,6 +14,8 @@ func (postgresDialect) begin(ctx context.Context, tx *sql.Tx) ([]string, error) 
 	for _, setting := range []string{
 		"SET LOCAL DateStyle = 'ISO, MDY'", "SET LOCAL TimeZone = 'UTC'", "SET LOCAL extra_float_digits = 3",
 		"SET LOCAL IntervalStyle = 'iso_8601'", "SET LOCAL bytea_output = 'hex'",
+		// Definitions then name every schema, whoever runs the script.
+		"SET LOCAL search_path = pg_catalog",
 	} {
 		if _, err := tx.ExecContext(ctx, setting); err != nil {
 			return nil, fmt.Errorf("%s: %w", setting, err)

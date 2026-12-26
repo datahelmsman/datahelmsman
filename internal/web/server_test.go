@@ -351,6 +351,16 @@ func (f fakeBackend) SQLDropTable(_ context.Context, _, schema, table string) er
 	return f.err
 }
 
+func (f fakeBackend) PlanSQLCopy(_ context.Context, request service.SQLCopyRequest) (sqldb.CopyPlan, error) {
+	f.record(fmt.Sprintf("sqlplan:%+v", request))
+	return sqldb.CopyPlan{}, f.err
+}
+
+func (f fakeBackend) StartSQLCopy(_ context.Context, request service.SQLCopyRequest) (int, error) {
+	f.record(fmt.Sprintf("sqlcopy:%+v", request))
+	return 1, f.err
+}
+
 func (f fakeBackend) SQLDatabases(context.Context, string) ([]sqldb.DatabaseInfo, error) {
 	return f.sqlDatabases, f.err
 }

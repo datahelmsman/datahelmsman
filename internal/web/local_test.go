@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -17,8 +18,105 @@ import (
 
 	"github.com/datahelmsman/datahelmsman/internal/bootstrap"
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/service"
+	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
+
+// Two SQLite files: preview, then copy one schema into the other.
+func TestDesktopCopiesBetweenSQLiteFiles(t *testing.T) {
+	own := t.TempDir()
+	open := func(name string, statements ...string) (string, *sql.DB) {
+		file := filepath.Join(t.TempDir(), name)
+		db, err := sql.Open("sqlite", file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		for _, statement := range statements {
+			if _, err := db.Exec(statement); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return file, db
+	}
+	from, _ := open("from.db", `CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)`, `INSERT INTO items VALUES (1, 'new')`)
+	to, target := open("to.db", `CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)`, `INSERT INTO items VALUES (9, 'old')`)
+
+	app, err := bootstrap.Open(config.Config{Dir: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Close(context.Background()) })
+	app.Pool.SetSQLiteDir(sqldb.AnyDir)
+	user, err := app.LocalUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal := service.Principal{ID: user, Admin: true}
+	ids := map[string]string{}
+	for name, file := range map[string]string{"from": from, "to": to} {
+		if err := app.Pool.AddConnection(principal, config.Connection{Kind: config.KindSQLite, Name: name, URI: file}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, view := range app.Pool.VisibleConnections(principal) {
+		ids[view.Name] = view.ID
+	}
+	server := httptest.NewServer(web.New(app.Pool, web.Options{
+		Accounts: app.Accounts, BaseURL: "/", MaxBodyBytes: 1 << 20,
+		Desktop: &web.Desktop{UserID: user, Embedded: true},
+	}))
+	t.Cleanup(server.Close)
+
+	headers := http.Header{}
+	do := func(method, path string, form url.Values) string {
+		t.Helper()
+		request, err := http.NewRequestWithContext(t.Context(), method, server.URL+path, strings.NewReader(form.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header = headers.Clone()
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		page, _ := io.ReadAll(response.Body)
+		return string(page)
+	}
+	token := headerToken.FindStringSubmatch(do(http.MethodGet, "/", nil))
+	if token == nil {
+		t.Fatal("no CSRF token")
+	}
+	headers = http.Header{"X-Csrf-Token": {token[1]}, "Hx-Request": {"true"}}
+	base := "/c/" + ids["from"] + "/sql-copy"
+	if body := do(http.MethodGet, base+"?schema=main&table=items", nil); !strings.Contains(body, `name="dest_conn"`) {
+		t.Fatalf("form: %s", body)
+	}
+	form := url.Values{"schema": {"main"}, "table": {""}, "dest_conn": {ids["to"]}}
+	if body := do(http.MethodPost, base, form); !strings.Contains(body, "items (1 rows now)") || !strings.Contains(body, "Start copy") {
+		t.Fatalf("preview: %s", body)
+	}
+	var name string
+	if err := target.QueryRow(`SELECT name FROM items`).Scan(&name); err != nil || name != "old" {
+		t.Fatalf("the preview changed the target: %q %v", name, err)
+	}
+	form.Set("start", "1")
+	form.Set("replace", "on")
+	do(http.MethodPost, base, form)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if body := do(http.MethodGet, "/tasks/list", nil); strings.Contains(body, "done") {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("copy did not finish: %s", body)
+		}
+	}
+	if err := target.QueryRow(`SELECT name FROM items`).Scan(&name); err != nil || name != "new" {
+		t.Fatalf("copy: %q %v", name, err)
+	}
+}
 
 // The desktop edition with a real pool: add a folder and work in it.
 func TestDesktopBrowsesALocalFolder(t *testing.T) {

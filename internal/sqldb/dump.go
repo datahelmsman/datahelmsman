@@ -12,6 +12,9 @@ import (
 // dumpBatchRows is the number of rows per INSERT statement.
 const dumpBatchRows = 500
 
+// dumpBatchBytes ends a statement early when its rows are large.
+const dumpBatchBytes = 1 << 20
+
 // DumpRequest selects what to dump.
 type DumpRequest struct {
 	// Schema limits the dump to one schema; empty dumps all of them.
@@ -69,6 +72,11 @@ func (d *DB) Dump(ctx context.Context, w io.Writer, request DumpRequest) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// First, as it fixes how names and values are printed from here on.
+	opening, err := dump.begin(ctx, tx)
+	if err != nil {
+		return err
+	}
 	schemas, err := d.dialect.Schemas(ctx, tx)
 	if err != nil {
 		return err
@@ -123,10 +131,6 @@ func (d *DB) Dump(ctx context.Context, w io.Writer, request DumpRequest) error {
 		out.line(note)
 	}
 	out.line("")
-	opening, err := dump.begin(ctx, tx)
-	if err != nil {
-		return err
-	}
 	out.statements(opening)
 	if !request.DataOnly {
 		statements, err := dump.pre(ctx, tx, schemas, infos)
@@ -144,7 +148,10 @@ func (d *DB) Dump(ctx context.Context, w io.Writer, request DumpRequest) error {
 			if framed != nil {
 				out.statements(framed.before(info))
 			}
-			if err := d.dumpRows(ctx, tx, dump, out, info); err != nil {
+			if err := d.dumpRows(ctx, tx, dump, info, func(statement string, _ int) error {
+				out.line(statement)
+				return out.err
+			}); err != nil {
 				return err
 			}
 			if framed != nil {
@@ -175,8 +182,9 @@ func dumpIsolation(dialect Dialect) sql.IsolationLevel {
 	return sql.LevelDefault
 }
 
-// dumpRows streams the rows of one table as batched INSERT statements.
-func (d *DB) dumpRows(ctx context.Context, tx *sql.Tx, dump dumper, out *dumpWriter, info TableInfo) error {
+// dumpRows reads the rows of one table and hands them to emit as batched INSERT
+// statements, with the number of rows of each.
+func (d *DB) dumpRows(ctx context.Context, tx *sql.Tx, dump dumper, info TableInfo, emit func(statement string, rows int) error) error {
 	columns := dump.dataColumns(info)
 	if len(columns) == 0 {
 		return nil
@@ -205,7 +213,18 @@ func (d *DB) dumpRows(ctx context.Context, tx *sql.Tx, dump dumper, out *dumpWri
 	for index := range values {
 		pointers[index] = &values[index]
 	}
+	var statement strings.Builder
 	inBatch := 0
+	flush := func() error {
+		if inBatch == 0 {
+			return nil
+		}
+		statement.WriteString(";")
+		err := emit(statement.String(), inBatch)
+		statement.Reset()
+		inBatch = 0
+		return err
+	}
 	for rows.Next() {
 		if err := rows.Scan(pointers...); err != nil {
 			return fmt.Errorf("dump %s: %w", info.Table.Name, err)
@@ -218,27 +237,22 @@ func (d *DB) dumpRows(ctx context.Context, tx *sql.Tx, dump dumper, out *dumpWri
 			}
 		}
 		if inBatch == 0 {
-			out.raw(head + "\n")
+			statement.WriteString(head + "\n")
 		} else {
-			out.raw(",\n")
+			statement.WriteString(",\n")
 		}
-		out.raw("(" + strings.Join(literals, ", ") + ")")
+		statement.WriteString("(" + strings.Join(literals, ", ") + ")")
 		inBatch++
-		if inBatch == dumpBatchRows {
-			out.raw(";\n")
-			inBatch = 0
-		}
-		if out.err != nil {
-			return out.err
+		if inBatch == dumpBatchRows || statement.Len() >= dumpBatchBytes {
+			if err := flush(); err != nil {
+				return err
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("dump %s: %w", info.Table.Name, err)
 	}
-	if inBatch > 0 {
-		out.raw(";\n")
-	}
-	return out.err
+	return flush()
 }
 
 // dumpWriter remembers the first write error, so callers can write freely

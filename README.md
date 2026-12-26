@@ -110,6 +110,16 @@ has no keys, indexes or dump. Neon, Supabase and Aurora are plain PostgreSQL or 
 it should work like PostgreSQL but is untested, as there is no public image. Vertica is not supported. **H2** (started with `-pg`) has its own kind, `h2`:
 its pg_catalog is too thin, so structure is read from INFORMATION_SCHEMA; no foreign keys, extra indexes or dump.
 
+## Copying SQL tables
+
+**Copy to…** on a table or a SQL connection copies a table or a whole schema to
+another PostgreSQL connection (or SQLite file to SQLite file), in one
+transaction: after an error or a cancel the target is as before. A preview tries
+the copy on the target first, rolls it back and lists what is new, what would be
+replaced and what stands in the way. Nothing is dropped with `CASCADE`.
+Procedures, functions, grants and comments are not copied; own PostgreSQL types
+and extensions must already exist in the target.
+
 ## Redis and Valkey
 
 Kind *Redis / Valkey* (`redis://[:password@]host:6379/0`, `rediss://` for TLS; also works with KeyDB and Dragonfly)

@@ -73,6 +73,7 @@ func (s *Server) sqlNav(r *http.Request, conn string, readOnly bool) ui.SQLNav {
 	if len(s.storageChoices(r, true)) > 0 {
 		links.DumpSaveURL = s.saveURL(conn, "/c/"+url.PathEscape(conn)+"/dump")
 	}
+	links.CopyURL = s.sqlCopyURL(r, conn, "", "")
 	if !readOnly {
 		links.NewTableURL = base + "/new-table"
 	}
@@ -251,6 +252,9 @@ func (s *Server) sqlTable(w http.ResponseWriter, r *http.Request) {
 		selection := view.values()
 		selection.Del("page")
 		tools = append(tools, ui.Link{Icon: "code", Label: "Code", URL: withQuery(base+"/snippet", selection)})
+	}
+	if target := s.sqlCopyURL(r, conn, schema, table); target != "" {
+		tools = append(tools, ui.Link{Icon: "db", Label: "Copy to…", URL: target})
 	}
 	tools = append(tools, ui.Link{Icon: "diagram", Label: "Diagram", URL: withQuery(s.diagramURL(conn, schema), url.Values{"table": {table}})})
 	if !isView && view.tab == "data" && !s.sqlConnReadOnly(r, conn) {

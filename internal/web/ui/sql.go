@@ -29,6 +29,8 @@ type SQLNav struct {
 	ConsoleURL, NewTableURL, DatabasesURL string
 	// SearchURL is the name search (a GET form in the explorer).
 	SearchURL string
+	// CopyURL opens the copy into another database.
+	CopyURL string
 	// DiffURL opens the schema comparison.
 	DiffURL string
 	// DumpURL downloads the whole database (a plain link, not an htmx swap);
@@ -48,7 +50,7 @@ func (n SQLNav) render() elem.Node {
 		items = append(items, elem.Div(nil, elem.A(attrs.Props{attrs.Href: n.ConsoleURL, "data-open-panel": n.ConsoleURL + "?panel=1"}, Labeled("console", "Console")...)))
 	}
 	for _, entry := range []struct{ icon, label, url string }{
-		{"compare", "Compare schemas", n.DiffURL}, {"plus", "New table", n.NewTableURL}, {"db", "Databases", n.DatabasesURL},
+		{"compare", "Compare schemas", n.DiffURL}, {"db", "Copy to…", n.CopyURL}, {"plus", "New table", n.NewTableURL}, {"db", "Databases", n.DatabasesURL},
 	} {
 		if entry.url != "" {
 			items = append(items, elem.Div(nil, swapLink(entry.url, Labeled(entry.icon, entry.label)...)))

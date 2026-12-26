@@ -55,6 +55,8 @@ type Backend interface {
 	SQLPreviewTable(ctx context.Context, conn string, spec sqldb.TableSpec) (string, error)
 	SQLCreateTable(ctx context.Context, conn string, spec sqldb.TableSpec) (string, error)
 	SQLDropTable(ctx context.Context, conn, schema, table string) error
+	PlanSQLCopy(ctx context.Context, request service.SQLCopyRequest) (sqldb.CopyPlan, error)
+	StartSQLCopy(ctx context.Context, request service.SQLCopyRequest) (int, error)
 	SQLDatabases(ctx context.Context, conn string) ([]sqldb.DatabaseInfo, error)
 	SQLCreateDatabase(ctx context.Context, conn, name string) error
 	SQLDropDatabase(ctx context.Context, conn, name string) error
@@ -296,6 +298,8 @@ func New(backend Backend, opts Options) http.Handler {
 	route("GET /c/{conn}/console", server.sqlConsolePage)
 	route("GET /c/{conn}/erd/{schema}", server.sqlDiagram)
 	route("GET /c/{conn}/dump", server.sqlDump)
+	route("GET /c/{conn}/sql-copy", server.sqlCopyPage)
+	route("POST /c/{conn}/sql-copy", server.writable(server.sqlCopy))
 	route("GET /c/{conn}/sql/{schema}/{table}/dump", server.sqlDump)
 	route("GET /c/{conn}/sql/{schema}/{table}/export", server.sqlExport)
 	route("GET /c/{conn}/sql/{schema}/{table}/snippet", server.sqlSnippet)

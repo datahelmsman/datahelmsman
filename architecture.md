@@ -632,6 +632,15 @@ through the gated mux (`Server.app`) into a `capture` response writer whose body
 is an `io.Pipe` read by `StoragePut`, so nothing is spooled; the file name comes
 from the export's `Content-Disposition` unless the user typed one.
 
+## Copying between SQL databases
+
+`sqldb.Copy` reuses the dump building blocks and runs the statements on the
+target one by one, in one transaction on a connection that is discarded
+afterwards. An engine implements `copier` (PostgreSQL, SQLite so far). The
+preview is the same code path with `DryRun`: drops and structure are executed
+and rolled back, so missing types and dependants are reported by the server.
+The same database on both sides is refused after asking the servers.
+
 ## Key-value servers (Redis, Valkey)
 
 `internal/kv` wraps go-redis (the only importer, like the Mongo and SQL drivers) and has no UI code. `ParseURI` accepts
