@@ -75,7 +75,7 @@ type copier interface {
 	target(ctx context.Context, conn *sql.Conn) (*sql.Tx, error)
 	// blockers inspects the objects of the target that would be replaced.
 	blockers(ctx context.Context, source, target Querier, replaced []Table) ([]string, error)
-	drops(ctx context.Context, set copySet, replaced []Table) []string
+	drops(ctx context.Context, target Querier, replaced []Table) ([]string, error)
 	// structure is what runs before the rows, finish what runs after them.
 	structure(ctx context.Context, q Querier, set copySet) ([]string, error)
 	finish(ctx context.Context, q Querier, set copySet) ([]string, error)
@@ -122,6 +122,9 @@ func Copy(ctx context.Context, source, target *DB, scope CopyScope, options Copy
 	set, notes, err := source.copySet(ctx, from, engine, scope)
 	if err != nil {
 		return plan, err
+	}
+	if engine, ok := engine.(interface{ notes(copySet) []string }); ok {
+		notes = append(notes, engine.notes(set)...)
 	}
 	plan.Notes = notes
 
@@ -252,10 +255,18 @@ func (d *DB) runCopy(ctx context.Context, from, to *sql.Tx, engine copier, set c
 	if err != nil {
 		return err
 	}
-	if err := run(append(engine.drops(ctx, set, replaced), structure...)); err != nil {
+	drops, err := engine.drops(ctx, to, replaced)
+	if err != nil {
+		return err
+	}
+	if err := run(append(drops, structure...)); err != nil {
 		return err
 	}
 	if !options.DryRun {
+		framed, _ := engine.(interface {
+			before(TableInfo) []string
+			after(TableInfo) []string
+		})
 		for done, info := range set.tables {
 			var written int64
 			report := func() {
@@ -264,6 +275,11 @@ func (d *DB) runCopy(ctx context.Context, from, to *sql.Tx, engine copier, set c
 				}
 			}
 			report()
+			if framed != nil {
+				if err := run(framed.before(info)); err != nil {
+					return err
+				}
+			}
 			err := d.dumpRows(ctx, from, engine, info, func(statement string, rows int) error {
 				if _, err := to.ExecContext(ctx, statement); err != nil {
 					return fmt.Errorf("write %s: %w", info.Table.Name, err)
@@ -274,6 +290,11 @@ func (d *DB) runCopy(ctx context.Context, from, to *sql.Tx, engine copier, set c
 			})
 			if err != nil {
 				return err
+			}
+			if framed != nil {
+				if err := run(framed.after(info)); err != nil {
+					return err
+				}
 			}
 		}
 	}

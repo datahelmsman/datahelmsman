@@ -65,7 +65,7 @@ func (postgresDialect) blockers(ctx context.Context, _, target Querier, replaced
 
 // drops never cascades: whatever else depends on a replaced object makes the
 // statement, and with it the copy, fail.
-func (d postgresDialect) drops(_ context.Context, _ copySet, replaced []Table) []string {
+func (d postgresDialect) drops(_ context.Context, _ Querier, replaced []Table) ([]string, error) {
 	var views, tables []string
 	for _, table := range replaced {
 		if table.Kind == "view" {
@@ -81,7 +81,7 @@ func (d postgresDialect) drops(_ context.Context, _ copySet, replaced []Table) [
 	if len(tables) > 0 {
 		statements = append(statements, "DROP TABLE "+strings.Join(tables, ", "))
 	}
-	return statements
+	return statements, nil
 }
 
 // copySequences are the sequences a copy brings: all of a whole schema,

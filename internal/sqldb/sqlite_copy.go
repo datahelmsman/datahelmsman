@@ -60,7 +60,7 @@ func (sqliteDialect) blockers(ctx context.Context, source, target Querier, repla
 	return blockers, nil
 }
 
-func (d sqliteDialect) drops(_ context.Context, _ copySet, replaced []Table) []string {
+func (d sqliteDialect) drops(_ context.Context, _ Querier, replaced []Table) ([]string, error) {
 	var views, tables []string
 	for _, table := range replaced {
 		if table.View {
@@ -69,7 +69,7 @@ func (d sqliteDialect) drops(_ context.Context, _ copySet, replaced []Table) []s
 			tables = append(tables, "DROP TABLE "+d.QuoteIdent(table.Name))
 		}
 	}
-	return append(views, tables...)
+	return append(views, tables...), nil
 }
 
 func (d sqliteDialect) structure(ctx context.Context, q Querier, set copySet) ([]string, error) {

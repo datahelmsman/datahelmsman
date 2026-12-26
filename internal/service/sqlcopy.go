@@ -21,7 +21,7 @@ type SQLCopyRequest struct {
 
 // CanCopySQL reports whether tables of this kind of connection can be copied.
 func CanCopySQL(kind string) bool {
-	return kind == config.KindPostgres || kind == config.KindSQLite
+	return kind == config.KindPostgres || kind == config.KindSQLite || kind == config.KindMSSQL
 }
 
 func (p *Pool) sqlCopyEnds(ctx context.Context, request SQLCopyRequest) (source, target *sqldb.DB, err error) {
