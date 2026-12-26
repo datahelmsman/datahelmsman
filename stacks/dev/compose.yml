@@ -177,6 +177,42 @@ services:
     ports:
       - "127.0.0.1:28041:9090"
 
+  # S3-compatible server to try things by hand; rustfs-dev-init fills it with
+  # the files below init/s3 (one folder per bucket). Console on port 28045.
+  rustfs-dev:
+    image: rustfs/rustfs:latest
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: datahelmsman
+      RUSTFS_SECRET_KEY: datahelmsman123
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:28044:9000"
+      - "127.0.0.1:28045:9001"
+    volumes:
+      - rustfs-dev-data:/data
+
+  rustfs-dev-init:
+    image: amazon/aws-cli:latest
+    depends_on: [rustfs-dev]
+    restart: "no"
+    environment:
+      AWS_ACCESS_KEY_ID: datahelmsman
+      AWS_SECRET_ACCESS_KEY: datahelmsman123
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ENDPOINT_URL: http://rustfs-dev:9000
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for i in $$(seq 1 60); do aws s3 ls >/dev/null 2>&1 && break; sleep 1; done
+        for dir in /seed/*/; do
+          bucket=$$(basename "$$dir")
+          aws s3api head-bucket --bucket "$$bucket" >/dev/null 2>&1 || aws s3 mb "s3://$$bucket"
+          aws s3 cp --recursive --no-progress "$$dir" "s3://$$bucket"
+        done
+    volumes:
+      - ./init/s3:/seed:ro
+
   clickhouse-dev:
     image: clickhouse/clickhouse-server:latest
     restart: unless-stopped
@@ -250,3 +286,4 @@ volumes:
   mongo-dev-data:
   mongo-test-data:
   mongo-prod-data:
+  rustfs-dev-data:

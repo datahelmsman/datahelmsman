@@ -35,6 +35,8 @@ go.work.sum
 
 # Dev specific
 .dev
+# Working copies of the dev stack's demo files
+stacks/dev/data/
 
 # Local container settings
 /.env

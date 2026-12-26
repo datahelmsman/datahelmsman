@@ -11,5 +11,6 @@
   {"name": "Cassandra", "kind": "cassandra", "uri": "cassandra://localhost:28064"},
   {"name": "Redis", "kind": "redis", "uri": "redis://:datahelmsman@localhost:28042/0"},
   {"name": "Valkey", "kind": "redis", "uri": "redis://:datahelmsman@localhost:28043/0"},
-  {"name": "S3", "kind": "s3", "uri": "s3://k:s@localhost:28041?secure=false"}
+  {"name": "S3", "kind": "s3", "uri": "s3://datahelmsman:datahelmsman123@localhost:28044?secure=false"},
+  {"name": "Demo folder", "kind": "local", "uri": "@DEVSTACK@/data/files"}
 ]
