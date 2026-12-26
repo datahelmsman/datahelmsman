@@ -220,6 +220,7 @@ func (s *Service) ResetPassword(actor store.User, id string) (string, error) {
 	}
 	_, err = s.store.UpdateUser(id, func(u *store.User) error {
 		u.PasswordHash, u.MustChangePassword = hash, true
+		u.AgentTokenHash, u.AgentTokenAt = "", time.Time{}
 		return nil
 	})
 	return string(temporary), err

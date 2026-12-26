@@ -215,6 +215,8 @@ func (f fakeBackend) VisibleConnections(service.Principal) []service.ConnectionV
 	return views
 }
 
+func (f fakeBackend) SetAgentAccess(service.Principal, string, string) error { return nil }
+
 func (f fakeBackend) AllConnections(pr service.Principal) ([]service.ConnectionView, error) {
 	if !pr.Admin {
 		return nil, service.ErrNotAllowed

@@ -16,6 +16,7 @@ import (
 
 	"github.com/datahelmsman/datahelmsman/internal/bootstrap"
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/mcpserver"
 	"github.com/datahelmsman/datahelmsman/internal/version"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
@@ -31,6 +32,13 @@ func run() error {
 	if len(os.Args) > 1 && (os.Args[1] == "-version" || os.Args[1] == "--version" || os.Args[1] == "version") {
 		fmt.Println(version.String())
 		return nil
+	}
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		cfg, err := config.FromEnv()
+		if err != nil {
+			return err
+		}
+		return mcpserver.Bridge(cfg.Dir, os.Stdin, os.Stdout)
 	}
 	desktop := len(os.Args) > 1 && os.Args[1] == "desktop"
 	cfg, err := config.FromEnv()
@@ -82,6 +90,9 @@ func run() error {
 		ReadOnly:          cfg.ReadOnly,
 		NoDelete:          cfg.NoDelete,
 	}
+	if !desktop {
+		options.Agents = mcpserver.HTTP(pool)
+	}
 	token := bootstrap.RandomHex(32)
 	if desktop {
 		userID, err := app.LocalUser()
@@ -92,6 +103,8 @@ func run() error {
 		pool.AllowLocalFiles(cfg.Dir)
 		options.AllowRegistration = false
 		options.Passkeys = false
+		stopAgents := mcpserver.Serve(cfg.Dir, pool, userID)
+		defer stopAgents()
 	}
 	// Streaming handlers extend their own write deadline (web.longWrite).
 	server := &http.Server{

@@ -335,6 +335,18 @@ func (s *S3) Remove(ctx context.Context, p string) error {
 	return s3Err(failed)
 }
 
+// RemoveFile implements FS.
+func (s *S3) RemoveFile(ctx context.Context, file string) error {
+	bucket, key := s.split(file)
+	if bucket == "" || key == "" {
+		return ErrBadPath
+	}
+	if _, err := s.client.StatObject(ctx, bucket, key, minio.StatObjectOptions{}); err != nil {
+		return s3Err(err)
+	}
+	return s3Err(s.client.RemoveObject(ctx, bucket, key, minio.RemoveObjectOptions{}))
+}
+
 // Rename implements FS for single objects (copy, then delete); S3 has no
 // cheap directory rename.
 func (s *S3) Rename(ctx context.Context, from, to string) error {

@@ -115,6 +115,8 @@ type ConnectionRow struct {
 	URI      string // already redacted
 	ReadOnly bool
 	Shared   bool
+	// Agent is the access level of agents, empty for none.
+	Agent string
 	// Fixed connections come from the environment and cannot be changed.
 	Fixed bool
 	// Mine is true for connections the viewer owns; Owner is the owner's
@@ -139,6 +141,9 @@ func connectionItem(baseURL string, row ConnectionRow, withLink bool) elem.Node 
 	}
 	if row.ReadOnly {
 		note += " [read-only]"
+	}
+	if row.Agent != "" {
+		note += " [agents: " + row.Agent + "]"
 	}
 	if row.Shared {
 		note += " [shared]"
@@ -178,8 +183,9 @@ func connectionItem(baseURL string, row ConnectionRow, withLink bool) elem.Node 
 
 // Connections renders the connection list with an htmx-driven ping button.
 // addAction is the URL that saves a new connection; empty hides the form.
-// localFiles offers folders of this machine as a kind.
-func Connections(baseURL string, rows []ConnectionRow, addAction string, localFiles bool) elem.Node {
+// desktop offers folders of this machine as a kind, agents the setting for what
+// agents may do.
+func Connections(baseURL string, rows []ConnectionRow, addAction string, desktop, agents bool) elem.Node {
 	items := make([]elem.Node, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, connectionItem(baseURL, row, true))
@@ -191,7 +197,7 @@ func Connections(baseURL string, rows []ConnectionRow, addAction string, localFi
 		page = append(page, elem.Ul(nil, items...))
 	}
 	if addAction != "" {
-		page = append(page, elem.H2(nil, elem.Text("Add connection")), ConnectionForm("post", addAction, "", "", false, false, SSHForm{}, localFiles))
+		page = append(page, elem.H2(nil, elem.Text("Add connection")), ConnectionForm("post", addAction, "", "", false, false, "", SSHForm{}, desktop, agents))
 	}
 	return elem.Div(nil, page...)
 }
@@ -208,7 +214,7 @@ func AdminConnections(rows []ConnectionRow) elem.Node {
 
 // ConnectionForm adds (name empty) or edits a connection. When editing, the
 // stored URI is never shown; leaving the field empty keeps it.
-func ConnectionForm(method, action, name, kind string, readOnly, shared bool, ssh SSHForm, localFiles bool) elem.Node {
+func ConnectionForm(method, action, name, kind string, readOnly, shared bool, agent string, ssh SSHForm, desktop, agents bool) elem.Node {
 	editing := name != ""
 	nameProps := attrs.Props{attrs.Type: "text", attrs.Name: "name", attrs.Placeholder: "name", attrs.Required: "true"}
 	uriProps := attrs.Props{attrs.Type: "text", attrs.Name: "uri", attrs.Placeholder: "mongodb://user:password@host:27017/?authSource=admin", attrs.Size: "60", "autocomplete": "off", attrs.ID: "uri"}
@@ -226,14 +232,33 @@ func ConnectionForm(method, action, name, kind string, readOnly, shared bool, ss
 		}
 		return []elem.Node{elem.Input(props), elem.Label(attrs.Props{attrs.For: name}, elem.Text(label))}
 	}
-	children := []elem.Node{kindSelect(editing, kind, localFiles), elem.Input(nameProps), elem.Input(uriProps), elem.Span(attrs.Props{attrs.Class: "hint", attrs.ID: "uri-hint"})}
+	children := []elem.Node{kindSelect(editing, kind, desktop), elem.Input(nameProps), elem.Input(uriProps), elem.Span(attrs.Props{attrs.Class: "hint", attrs.ID: "uri-hint"})}
 	children = append(children, checkbox("read_only", "Read-only", readOnly)...)
 	children = append(children, checkbox("shared", "Share with all users", shared)...)
+	if agents {
+		children = append(children, agentSelect(agent)...)
+	}
 	if !editing {
 		children = append(children, checkbox("create", "SQLite: create the file if it does not exist yet", false)...)
 	}
 	children = append(children, sshSection(ssh, editing), elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Save")))
 	return actionForm(method, action, children...)
+}
+
+// agentSelect sets what agents may do with the connection through MCP.
+func agentSelect(level string) []elem.Node {
+	option := func(value, label string) elem.Node {
+		props := attrs.Props{attrs.Value: value}
+		if value == level {
+			props[attrs.Selected] = "true"
+		}
+		return elem.Option(props, elem.Text(label))
+	}
+	return []elem.Node{
+		elem.Label(attrs.Props{attrs.For: "agent"}, elem.Text("Agents (MCP)")),
+		elem.Select(attrs.Props{attrs.Name: "agent", attrs.ID: "agent"},
+			option("", "no access"), option("read", "may read"), option("write", "may read and change")),
+	}
 }
 
 // PingResult renders the fragment returned by the ping action.

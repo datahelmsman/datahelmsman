@@ -179,6 +179,15 @@ func (s *SFTP) Mkdir(_ context.Context, dir string) error {
 	return mapErr(s.client.Mkdir(s.abs(dir)))
 }
 
+// RemoveFile implements FS. The protocol's remove refuses a directory with
+// content.
+func (s *SFTP) RemoveFile(_ context.Context, file string) error {
+	if file == "" {
+		return ErrBadPath
+	}
+	return mapErr(s.client.Remove(s.abs(file)))
+}
+
 // Remove implements FS.
 func (s *SFTP) Remove(_ context.Context, p string) error {
 	if p == "" {

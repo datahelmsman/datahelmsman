@@ -51,6 +51,11 @@ type User struct {
 	RecoveryHashes []string `json:"recovery_hashes,omitempty"`
 
 	Passkeys []Passkey `json:"passkeys,omitempty"`
+
+	// AgentTokenHash is the SHA-256 hash of the token the user's agents sign
+	// in with, made at AgentTokenAt.
+	AgentTokenHash string    `json:"agent_token_hash,omitempty"`
+	AgentTokenAt   time.Time `json:"agent_token_at,omitzero"`
 }
 
 // Passkey is a registered WebAuthn credential. Credential is the library's
@@ -297,6 +302,7 @@ type Connection struct {
 	URI      string `json:"uri"`
 	ReadOnly bool   `json:"read_only,omitempty"`
 	Shared   bool   `json:"shared,omitempty"`
+	Agent    string `json:"agent,omitempty"`
 	// SSH is the sealed JSON of the SSH tunnel settings; empty without one.
 	SSH       string    `json:"ssh,omitempty"`
 	CreatedAt time.Time `json:"created_at"`

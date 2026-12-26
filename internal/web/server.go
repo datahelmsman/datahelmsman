@@ -37,6 +37,7 @@ var staticFiles embed.FS
 type Backend interface {
 	VisibleConnections(pr service.Principal) []service.ConnectionView
 	AllConnections(pr service.Principal) ([]service.ConnectionView, error)
+	SetAgentAccess(pr service.Principal, id, level string) error
 	CanUse(pr service.Principal, id string) bool
 	ConnectionName(id string) string
 	ConnectionKind(id string) string
@@ -177,6 +178,9 @@ type Options struct {
 	MaxPropSize int
 	// Desktop switches on the single-user desktop mode; nil is the server mode.
 	Desktop *Desktop
+	// Agents serves the agents of one user over HTTP, at /mcp with their token.
+	// Nil switches that off; the desktop app uses a local socket instead.
+	Agents func(userID string) http.Handler
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -248,6 +252,10 @@ func New(backend Backend, opts Options) http.Handler {
 		route("POST /account/passkeys/begin", server.passkeyRegisterBegin)
 		route("POST /account/passkeys/finish", server.passkeyRegisterFinish)
 		route("DELETE /account/passkeys/{id}", server.deletePasskey)
+		if opts.Agents != nil {
+			route("POST /account/agent-token", server.newAgentToken)
+			route("POST /account/agent-token/revoke", server.revokeAgentToken)
+		}
 		route("POST /account/2fa/setup", server.setupTOTP)
 		route("POST /account/2fa/enable", server.enableTOTP)
 		route("POST /account/2fa/disable", server.disableTOTP)
@@ -386,6 +394,9 @@ func New(backend Backend, opts Options) http.Handler {
 	if opts.Desktop != nil && !opts.Desktop.Embedded {
 		root.HandleFunc("GET /desktop/start", server.desktopStart(new(atomic.Bool)))
 	}
+	if opts.Accounts != nil && opts.Agents != nil {
+		root.HandleFunc("/mcp", server.agentEndpoint)
+	}
 	root.Handle("/", server.gate(server.csrf(app)))
 
 	handler := limitBody(opts.MaxBodyBytes, root)
@@ -466,7 +477,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	if !s.opts.ReadOnly {
 		add = s.url("connections")
 	}
-	s.workspace(w, r, http.StatusOK, "Connections", ui.Connections(s.opts.BaseURL, rows, add, s.opts.Desktop != nil))
+	s.workspace(w, r, http.StatusOK, "Connections", ui.Connections(s.opts.BaseURL, rows, add, s.opts.Desktop != nil, s.offersAgents()))
 }
 
 func (s *Server) ping(w http.ResponseWriter, r *http.Request) {

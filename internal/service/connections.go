@@ -76,7 +76,7 @@ func (p *Pool) UseStore(db *store.Store, box *secret.Box) error {
 			continue
 		}
 		connection := config.Connection{
-			ID: record.ID, Owner: record.Owner, Kind: record.Kind, Name: record.Name, URI: uri, ReadOnly: record.ReadOnly, Shared: record.Shared,
+			ID: record.ID, Owner: record.Owner, Kind: record.Kind, Name: record.Name, URI: uri, ReadOnly: record.ReadOnly, Shared: record.Shared, Agent: record.Agent,
 		}
 		if record.SSH != "" {
 			ssh, err := openTunnelConfig(box, record.SSH, record.ID)
@@ -286,6 +286,33 @@ func (p *Pool) UpdateConnectionTunnel(pr Principal, id, uri string, readOnly, sh
 	return nil
 }
 
+// SetAgentAccess sets what agents may do with one of the principal's own
+// connections. It applies to the agents of everyone who may use it.
+func (p *Pool) SetAgentAccess(pr Principal, id, level string) error {
+	if level != config.AgentNone && level != config.AgentRead && level != config.AgentWrite {
+		return fmt.Errorf("%w: unknown agent access level %q", ErrBadConnection, level)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	index := slices.IndexFunc(p.connections, func(c config.Connection) bool { return c.ID == id })
+	if index < 0 || !usable(pr, p.connections[index]) {
+		return fmt.Errorf("%w: %q", ErrUnknownConnection, id)
+	}
+	next := p.connections[index]
+	switch {
+	case next.Owner == "":
+		return fmt.Errorf("%w: %q", ErrConnectionFixed, next.Name)
+	case next.Owner != pr.ID:
+		return ErrNotAllowed
+	}
+	next.Agent = level
+	if err := p.persist(next); err != nil {
+		return err
+	}
+	p.connections[index] = next
+	return nil
+}
+
 // RemoveConnection deletes a connection: its owner may, and so may an admin.
 func (p *Pool) RemoveConnection(pr Principal, id string) error {
 	p.mu.Lock()
@@ -357,7 +384,7 @@ func (p *Pool) persist(c config.Connection) error {
 		}
 	}
 	return p.store.PutConnection(store.Connection{
-		ID: c.ID, Owner: c.Owner, Kind: c.Kind, Name: c.Name, URI: sealed, ReadOnly: c.ReadOnly, Shared: c.Shared, SSH: sealedSSH, CreatedAt: time.Now().UTC(),
+		ID: c.ID, Owner: c.Owner, Kind: c.Kind, Name: c.Name, URI: sealed, ReadOnly: c.ReadOnly, Shared: c.Shared, Agent: c.Agent, SSH: sealedSSH, CreatedAt: time.Now().UTC(),
 	})
 }
 

@@ -210,7 +210,11 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request) {
 		}
 		passkeys.Rows = append(passkeys.Rows, row)
 	}
-	s.page(w, r, http.StatusOK, "Account", ui.Account(user.Email, s.url("account/password"), user.MustChangePassword, factor, passkeys))
+	agents := ui.AgentToken{Available: s.opts.Agents != nil, CreateAction: s.url("account/agent-token"), RevokeAction: s.url("account/agent-token/revoke")}
+	if user.AgentTokenHash != "" {
+		agents.Created = user.AgentTokenAt.Format("2006-01-02")
+	}
+	s.page(w, r, http.StatusOK, "Account", ui.Account(user.Email, s.url("account/password"), user.MustChangePassword, factor, passkeys, agents))
 }
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {

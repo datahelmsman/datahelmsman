@@ -264,6 +264,15 @@ func (l *Local) Mkdir(_ context.Context, dir string) error {
 	return mapErr(l.root.Mkdir(name, 0o755))
 }
 
+// RemoveFile implements FS. Root.Remove refuses a directory with content.
+func (l *Local) RemoveFile(_ context.Context, file string) error {
+	name, err := l.entry(file)
+	if err != nil {
+		return err
+	}
+	return mapErr(l.root.Remove(name))
+}
+
 // Remove implements FS. A symbolic link is removed, not what it points to.
 func (l *Local) Remove(_ context.Context, p string) error {
 	name, err := l.entry(p)

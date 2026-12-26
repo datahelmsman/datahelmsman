@@ -46,7 +46,7 @@ func (s *Server) connectionRows(views []service.ConnectionView) []ui.ConnectionR
 	for _, view := range views {
 		row := ui.ConnectionRow{
 			ID: view.ID, Kind: view.EffectiveKind(), Name: view.Name, URI: view.Redacted(), ReadOnly: view.ReadOnly, Shared: view.Shared,
-			Fixed: view.Fixed, Owner: view.OwnerEmail, Mine: view.Mine,
+			Fixed: view.Fixed, Owner: view.OwnerEmail, Mine: view.Mine, Agent: view.Agent,
 		}
 		if view.SSH != nil {
 			row.Via = view.SSH.User + "@" + view.SSH.Host
@@ -74,6 +74,9 @@ func (s *Server) addConnection(w http.ResponseWriter, r *http.Request) {
 		ReadOnly: r.PostFormValue("read_only") != "",
 		Shared:   r.PostFormValue("shared") != "",
 	}
+	if s.offersAgents() {
+		connection.Agent = r.PostFormValue("agent")
+	}
 	if change, ok := tunnelChange(r); ok && change.Enabled {
 		connection.SSH = &change.Config
 	}
@@ -90,6 +93,9 @@ func (s *Server) updateConnection(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("conn")
 	change, _ := tunnelChange(r)
 	err := s.backend.UpdateConnectionTunnel(s.principal(r), id, strings.TrimSpace(r.PostFormValue("uri")), r.PostFormValue("read_only") != "", r.PostFormValue("shared") != "", &change)
+	if _, sent := r.PostForm["agent"]; sent && s.offersAgents() && err == nil {
+		err = s.backend.SetAgentAccess(s.principal(r), id, r.PostFormValue("agent"))
+	}
 	s.finish(w, r, err, id, "", "", s.url("/"), s.connURL(id)+"edit", "Connection saved!")
 }
 
@@ -122,7 +128,7 @@ func (s *Server) editConnectionPage(w http.ResponseWriter, r *http.Request) {
 			elem.H1(nil, elem.Text("Edit connection "+view.Name)),
 			elem.P(nil, elem.Text("Current server: "+view.Redacted())),
 			ui.ErrorSlot(),
-			ui.ConnectionForm("put", action, view.Name, view.EffectiveKind(), view.ReadOnly, view.Shared, sshForm(view.SSH), s.opts.Desktop != nil),
+			ui.ConnectionForm("put", action, view.Name, view.EffectiveKind(), view.ReadOnly, view.Shared, view.Agent, sshForm(view.SSH), s.opts.Desktop != nil, s.offersAgents()),
 		))
 		return
 	}

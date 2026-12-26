@@ -190,7 +190,7 @@ func passkeySection(p Passkeys) []elem.Node {
 }
 
 // Account renders the signed-in user's own settings.
-func Account(email, passwordAction string, forced bool, factor TwoFactor, passkeys Passkeys) elem.Node {
+func Account(email, passwordAction string, forced bool, factor TwoFactor, passkeys Passkeys, agents AgentToken) elem.Node {
 	children := []elem.Node{elem.H1(nil, elem.Text("Account")), elem.P(nil, elem.Text("Signed in as "+email))}
 	if forced {
 		children = append(children, elem.P(attrs.Props{attrs.Role: "alert"}, elem.Text("An admin set a temporary password. Choose your own before you continue.")))
@@ -200,7 +200,9 @@ func Account(email, passwordAction string, forced bool, factor TwoFactor, passke
 	form = append(form, field("New password (10 or more characters)", "next", "next", "password", "new-password")...)
 	form = append(form, elem.Button(attrs.Props{attrs.Type: "submit"}, elem.Text("Change password")))
 	children = append(children, elem.Form(attrs.Props{attrs.Method: "post", attrs.Action: passwordAction}, form...))
-	return elem.Div(attrs.Props{attrs.Class: "narrow"}, append(append(children, passkeySection(passkeys)...), twoFactorSection(factor)...)...)
+	children = append(children, passkeySection(passkeys)...)
+	children = append(children, twoFactorSection(factor)...)
+	return elem.Div(attrs.Props{attrs.Class: "narrow"}, append(children, agentTokenSection(agents)...)...)
 }
 
 // UserRow is one account in the admin list.

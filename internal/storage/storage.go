@@ -47,6 +47,9 @@ type FS interface {
 	Mkdir(ctx context.Context, dir string) error
 	// Remove deletes a file, or a directory with everything below it.
 	Remove(ctx context.Context, p string) error
+	// RemoveFile deletes one file and never the content of a directory, also
+	// when a directory took the file's place in the meantime.
+	RemoveFile(ctx context.Context, file string) error
 	// Rename moves a file or directory.
 	Rename(ctx context.Context, from, to string) error
 	// Close releases the connection.

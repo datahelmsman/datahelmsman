@@ -55,6 +55,8 @@ type Pool struct {
 	box        *secret.Box
 
 	collectionLocks map[string]*collectionLock
+	// agentTasks maps the copies agents started to their user.
+	agentTasks map[int]string
 
 	tasks      *tasks.Registry
 	background context.Context

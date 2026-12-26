@@ -239,3 +239,66 @@ func TestDesktopBrowsesALocalFolder(t *testing.T) {
 		t.Fatalf("delete: %v", err)
 	}
 }
+
+// The desktop form sets what agents may do with a connection.
+func TestDesktopSetsAgentAccess(t *testing.T) {
+	own := t.TempDir()
+	app, err := bootstrap.Open(config.Config{Dir: own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Close(context.Background()) })
+	app.Pool.AllowLocalFiles(own)
+	user, err := app.LocalUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(web.New(app.Pool, web.Options{
+		Accounts: app.Accounts, BaseURL: "/", MaxBodyBytes: 1 << 20,
+		Desktop: &web.Desktop{UserID: user, Embedded: true},
+	}))
+	t.Cleanup(server.Close)
+	headers := http.Header{}
+	do := func(method, path string, form url.Values) string {
+		t.Helper()
+		request, err := http.NewRequestWithContext(t.Context(), method, server.URL+path, strings.NewReader(form.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header = headers.Clone()
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		page, _ := io.ReadAll(response.Body)
+		return string(page)
+	}
+	page := do(http.MethodGet, "/", nil)
+	token := headerToken.FindStringSubmatch(page)
+	if token == nil || !strings.Contains(page, `name="agent"`) {
+		t.Fatal("no CSRF token or agent setting")
+	}
+	headers = http.Header{"X-Csrf-Token": {token[1]}, "Hx-Request": {"true"}}
+	principal := service.Principal{ID: user}
+	level := func() (string, string) {
+		views := app.Pool.VisibleConnections(principal)
+		if len(views) != 1 {
+			t.Fatalf("connections: %v", views)
+		}
+		return views[0].ID, views[0].Agent
+	}
+	do(http.MethodPost, "/connections", url.Values{"kind": {"local"}, "name": {"data"}, "uri": {t.TempDir()}, "agent": {"read"}})
+	id, got := level()
+	if got != config.AgentRead {
+		t.Fatalf("after adding: %q", got)
+	}
+	do(http.MethodPut, "/c/"+id, url.Values{"agent": {"write"}})
+	if _, got = level(); got != config.AgentWrite {
+		t.Fatalf("after editing: %q", got)
+	}
+	if page = do(http.MethodGet, "/", nil); !strings.Contains(page, "[agents: write]") {
+		t.Error("the list does not show the level")
+	}
+}

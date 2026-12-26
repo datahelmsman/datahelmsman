@@ -70,6 +70,13 @@ func IsKV(kind string) bool { return kind == KindRedis }
 // third UI next to the table and the document one.
 func IsStorage(kind string) bool { return kind == KindS3 || kind == KindSFTP || kind == KindLocal }
 
+// Access levels of an agent on a connection.
+const (
+	AgentNone  = ""
+	AgentRead  = "read"
+	AgentWrite = "write"
+)
+
 // Connection is a saved database server. URI may contain credentials and must
 // never be rendered; use Redacted for display.
 type Connection struct {
@@ -86,6 +93,9 @@ type Connection struct {
 	ReadOnly bool   `json:"read_only"`
 	// Shared makes the connection usable by every active user.
 	Shared bool `json:"shared,omitempty"`
+	// Agent is what an agent may do through the MCP server: AgentNone (the
+	// default), AgentRead or AgentWrite.
+	Agent string `json:"agent,omitempty"`
 	// SSH, when set, reaches the server through an SSH jump host. It holds
 	// secrets: never render it.
 	SSH *tunnel.Config `json:"ssh,omitempty"`
@@ -103,6 +113,9 @@ func (c Connection) ValidateFor(anySQLitePath bool) error {
 	}
 	if strings.ContainsAny(c.Name, "/?#%") {
 		return errors.New("name must not contain / ? # %")
+	}
+	if c.Agent != AgentNone && c.Agent != AgentRead && c.Agent != AgentWrite {
+		return errors.New("unknown agent access level")
 	}
 	if c.SSH != nil {
 		if c.EffectiveKind() == KindLocal {

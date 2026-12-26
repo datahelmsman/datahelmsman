@@ -23,7 +23,8 @@ var (
 	// ErrNotFound reports a key that does not exist.
 	ErrNotFound = errors.New("key not found")
 	// ErrExists reports that a key to be created is there already.
-	ErrExists = errors.New("key already exists")
+	ErrExists  = errors.New("key already exists")
+	ErrChanged = errors.New("the key was changed in the meantime")
 	// ErrForbidden reports a command the console refuses.
 	ErrForbidden = errors.New("command not allowed")
 	// ErrBadInput reports unusable user input.
@@ -370,6 +371,26 @@ func (c *Client) SetString(ctx context.Context, name, value string, keepTTL bool
 		args.KeepTTL = true
 	}
 	return c.rdb.SetArgs(ctx, name, value, args).Err()
+}
+
+// ReplaceString changes an existing string key and keeps its expiry. It fails
+// with ErrChanged when the key is no longer a string holding old.
+func (c *Client) ReplaceString(ctx context.Context, name, old, value string) error {
+	err := c.rdb.Watch(ctx, func(tx *redis.Tx) error {
+		current, err := tx.Get(ctx, name).Result()
+		if err != nil || current != old {
+			return ErrChanged
+		}
+		_, err = tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+			pipe.SetArgs(ctx, name, value, redis.SetArgs{KeepTTL: true})
+			return nil
+		})
+		return err
+	}, name)
+	if errors.Is(err, redis.TxFailedErr) {
+		return ErrChanged
+	}
+	return err
 }
 
 // HashSet sets one field of a hash.

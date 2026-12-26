@@ -19,6 +19,7 @@ import (
 
 	"github.com/datahelmsman/datahelmsman/internal/bootstrap"
 	"github.com/datahelmsman/datahelmsman/internal/config"
+	"github.com/datahelmsman/datahelmsman/internal/mcpserver"
 	"github.com/datahelmsman/datahelmsman/internal/sqldb"
 	"github.com/datahelmsman/datahelmsman/internal/web"
 )
@@ -37,6 +38,9 @@ func run() error {
 	cfg, err := config.FromEnv()
 	if err != nil {
 		return err
+	}
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		return mcpserver.Bridge(cfg.Dir, os.Stdin, os.Stdout)
 	}
 	cfg.AllowRegistration = false
 	level := slog.LevelInfo
@@ -68,6 +72,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// Deferred after app.Close, so agents are gone before the pool is.
+	stopAgents := mcpserver.Serve(cfg.Dir, app.Pool, userID)
+	defer stopAgents()
 	handler := web.New(app.Pool, web.Options{
 		Accounts:     app.Accounts,
 		BaseURL:      "/",

@@ -172,6 +172,41 @@ real protection give such a connection a database account that can only read. `s
 switch certificate checks or TLS off; saving such a connection writes a warning to the log. On a Couchbase collection without
 an index, a page read right after a change may still miss it (the server scans sequentially); reload, or create an index.
 
+## Agents (MCP)
+
+An agent can work with your data sources through DataHelmsman without getting
+their credentials. Each connection has a setting **Agents (MCP)**: *no access*
+(the default), *may read*, or *may read and change*. The read-only and
+no-delete modes apply on top.
+
+Agents can list, read, create, change, delete single records and files, and
+copy. They cannot drop or empty databases, schemas, tables or collections,
+delete folders or buckets, or replace anything by creating or copying. Every
+call is written to the log. Cassandra, Couchbase and the console views are not
+offered to agents.
+
+**Desktop.** Start the app, then register the bridge with your agent, for
+example with Claude Code:
+
+```sh
+claude mcp add datahelmsman -- /path/to/datahelmsman mcp
+```
+
+`datahelmsman-desktop mcp` does the same. The bridge talks to the running app
+over a local socket that only your user can open.
+
+**Server.** Create a token on the account page. The endpoint is `/mcp` below the
+base address and takes the header `Authorization: Bearer <token>`. Use HTTPS.
+
+```sh
+claude mcp add --transport http datahelmsman https://dhm.example.org/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+Two things to know: whatever an agent reads is sent to its model provider, and
+the access levels do not restrain an agent that can run commands as your own
+operating system user, since that user can read the key and the database.
+
 ## SSH tunnel
 
 A connection to MongoDB, PostgreSQL, MySQL, MariaDB or SQL Server can reach its
