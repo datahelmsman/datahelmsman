@@ -26,7 +26,8 @@ func ConfigDir() (string, error) {
 }
 
 // Store persists saved connections as JSON in the datahelmsman configuration
-// directory.
+// directory. It does no locking: the app only reads it, once, to import a
+// legacy file.
 type Store struct {
 	path string
 }

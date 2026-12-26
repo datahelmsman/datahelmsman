@@ -149,7 +149,8 @@ Limits worth knowing: on Exasol an edit with more than one change and a CSV impo
 they could not be all-or-nothing). Where the engine or driver has no read-only transaction (libSQL, TiDB, Exasol and a few others), "read-only"
 rests on the statement classifier alone; PostgreSQL, MySQL/MariaDB, SQLite and ClickHouse also enforce it in the session. For
 real protection give such a connection a database account that can only read. `skip_verify=true` and `secure=false`
-switch certificate checks or TLS off; saving such a connection writes a warning to the log.
+switch certificate checks or TLS off; saving such a connection writes a warning to the log. On a Couchbase collection without
+an index, a page read right after a change may still miss it (the server scans sequentially); reload, or create an index.
 
 ## SSH tunnel
 

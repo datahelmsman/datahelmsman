@@ -120,7 +120,9 @@ type response struct {
 // query runs one statement. readonly asks the server itself to refuse
 // anything that changes data.
 func (c *Client) query(ctx context.Context, statement string, args []any, readonly bool) ([]json.RawMessage, error) {
-	body := map[string]any{"statement": statement}
+	// request_plus makes an index include earlier writes before it answers.
+	// Sequential scans of unindexed collections can still lag behind.
+	body := map[string]any{"statement": statement, "scan_consistency": "request_plus"}
 	if len(args) > 0 {
 		body["args"] = args
 	}
